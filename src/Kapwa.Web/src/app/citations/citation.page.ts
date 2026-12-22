@@ -3,10 +3,9 @@ import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, un
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
-import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
-import { HlmBadge } from '@spartan-ng/helm/badge';
+import { lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -69,7 +68,7 @@ import { CitationPersons } from './citation-persons';
 import { ImagePanel } from './image-panel';
 import { ImageCopy, ImageCopyChoice } from './image-viewer';
 import { SupportLine } from './supports';
-import { Section, counted, isTextProblem, sectionsWith, whereSummary } from './section-summaries';
+import { isDetailsProblem, isTextProblem } from './problem-places';
 import { Typeahead } from './typeahead';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmItemImports } from '@spartan-ng/helm/item';
@@ -100,9 +99,9 @@ function writeSplit(key: string, sizes: number[]): void {
   }
 }
 
-/** The sections open when a citation opens: where it is for a new one, none for a stored one. */
-function openSections(stored: boolean): Record<Section, boolean> {
-  return { where: !stored };
+/** Whether a new citation's folded away part holds anything, so it has to be seen. */
+function holdsRepositoriesOrNotes(form: CitationForm): boolean {
+  return form.locator.repositories.length > 0 || form.locator.notes.trim() !== '';
 }
 
 /**
@@ -124,9 +123,8 @@ function openSections(stored: boolean): Record<Section, boolean> {
     NgTemplateOutlet,
     RowMenu,
     Typeahead,
-    HlmAccordionImports,
-    HlmBadge,
     HlmButton,
+    HlmCollapsibleImports,
     HlmDropdownMenuImports,
     HlmFieldImports,
     HlmInput,
@@ -137,7 +135,7 @@ function openSections(stored: boolean): Record<Section, boolean> {
     WebLink,
     LinkedResearch,
   ],
-  providers: [CitationPersons, provideIcons({ lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
+  providers: [CitationPersons, provideIcons({ lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -186,15 +184,14 @@ export class CitationPage {
   /** Where the citation is in its source, which is its heading, or just that it is a citation when it does not say. */
   protected readonly heading = computed(() => this.loaded().locator.locator.trim() || 'Citation');
 
-  /** Which sections are open. A stored citation opens with where it is folded away, since that is rarely what is changed. */
-  protected readonly opened = signal<Record<Section, boolean>>(openSections(this.citationId() !== null));
-  /** The stored citation the open sections were set for. */
-  private sectionsFor: string | null = this.citationId();
+  /** Whether a stored citation shows the boxes of its own details in place of their text. */
+  protected readonly detailsOpen = signal(false);
   /** Whether the Source box holds a source other than the one the stored citation is under. */
   protected readonly sourceChanged = computed(() => {
     return sourceChanged(this.form().source, this.loaded());
   });
-  protected readonly whereSummary = computed(() => whereSummary(this.form(), !this.existing() || this.sourceChanged()));
+  /** Whether a new citation's repositories and notes are unfolded. Nothing but the user folds them again. */
+  protected readonly repositoriesOpen = signal(false);
   private readonly attempted = signal(false);
   /** A new citation's chosen image, held until the citation is saved. */
   private readonly file = signal<File | null>(null);
@@ -215,6 +212,8 @@ export class CitationPage {
   protected readonly hasRecord = computed(() => this.hasImage() || this.hasText() || this.textStarted());
   /** Shows the side-by-side split whenever the record pane has something and is not hidden. */
   protected readonly showSplit = computed(() => this.hasRecord() && !this.imageHidden());
+  /** Whether the form holds the buttons that add an image or a transcription: the citation has no image, and the record pane is not showing. */
+  protected readonly offersRecord = computed(() => !this.hasImage() && !this.showSplit() && this.session.canEdit());
   /** Formatted record date shown in the header metadata line. */
   protected readonly recordDateDisplay = computed(() => formatDate(this.loaded().locator.date.trim()));
   /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
@@ -247,7 +246,7 @@ export class CitationPage {
 
   /** Counts forms started in place, so the name rows, which keep their own searches, begin again with each. */
   protected readonly round = signal(0);
-  /** Whether an editor pressed Write a transcription on a citation with neither an image nor a text. */
+  /** Whether an editor pressed Add transcription on a citation with neither an image nor a text. */
   protected readonly textStarted = signal(false);
   /** How many saves a problem in a text has blocked. */
   protected readonly blockedSaves = signal(0);
@@ -274,6 +273,11 @@ export class CitationPage {
     });
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'citationId', (citation) => citation?.source.untrusted.title ?? '');
+    // Another citation opens with its image showing; the same one read again keeps it hidden.
+    effect(() => {
+      this.citationId();
+      untracked(() => this.imageHidden.set(false));
+    });
     // A load of the stored citation, by a route change or after a save, replaces the form and the copy it is compared with.
     effect(() => {
       const current = this.state();
@@ -359,7 +363,11 @@ export class CitationPage {
       this.attempted.set(false);
       this.nextRound();
       const loaded = this.loaded();
-      this.form.set(withStoredTextFrom(withStoredRepositoriesFrom(withStoredCitesFrom(draft.form, loaded), loaded), loaded));
+      const restored = withStoredTextFrom(withStoredRepositoriesFrom(withStoredCitesFrom(draft.form, loaded), loaded), loaded);
+      this.form.set(restored);
+      if (holdsRepositoriesOrNotes(restored)) {
+        this.repositoriesOpen.set(true);
+      }
     }
   }
 
@@ -369,15 +377,10 @@ export class CitationPage {
     this.persons.forget();
     this.attempted.set(false);
     this.message.set(null);
+    this.detailsOpen.set(false);
     this.nextRound();
     this.form.set(form);
     this.loaded.set(form);
-    // Another citation opens as a stored one does; the same one read again after a save keeps the sections as they were.
-    if (this.sectionsFor !== view.id) {
-      this.sectionsFor = view.id;
-      this.opened.set(openSections(true));
-      this.imageHidden.set(false);
-    }
     this.media.set(view.media);
     this.copies.set(view.repositories ?? []);
     this.sourceDate.set(sourceDateOf(view.source));
@@ -405,6 +408,7 @@ export class CitationPage {
   protected discard(): void {
     this.attempted.set(false);
     this.message.set(null);
+    this.detailsOpen.set(false);
     this.nextRound();
     this.form.set(this.loaded());
     this.forgetDraft();
@@ -417,24 +421,6 @@ export class CitationPage {
   }
 
   protected readonly shownProblems = computed(() => (this.attempted() ? problems(this.form()) : {}));
-  /** The sections that hold a problem being shown, which their headings flag. */
-  protected readonly troubled = computed(() => sectionsWith(Object.keys(this.shownProblems())));
-
-  protected setOpened(section: Section, open: boolean): void {
-    this.opened.update((opened) => ({ ...opened, [section]: open }));
-  }
-
-  /** How many names, facts and relationships a save would send, formatted for the header subtitle. */
-  protected readonly countsSummary = computed(() => {
-    if (this.existing()) {
-      return '';
-    }
-    const request = toSaveRequest(this.form());
-    const names = request.names?.length ?? 0;
-    const facts = request.facts?.length ?? 0;
-    const relationships = request.relationships?.length ?? 0;
-    return `${counted(names, 'name', 'names')} · ${counted(facts, 'fact', 'facts')} · ${counted(relationships, 'relationship', 'relationships')}`;
-  });
 
   protected onFormDragOver(event: Event): void {
     const types = (event as DragEvent).dataTransfer?.types;
@@ -754,14 +740,15 @@ export class CitationPage {
     const form = this.form();
     const found = Object.keys(problems(form));
     if (found.length > 0) {
-      // A problem in a folded section would go unseen, so its section opens.
-      this.opened.update((opened) => {
-        const next = { ...opened };
-        sectionsWith(found).forEach((section) => (next[section] = true));
-        return next;
-      });
+      // A problem in something folded away would go unseen, so it opens.
+      if (found.some(isDetailsProblem)) {
+        this.detailsOpen.set(true);
+      }
+      if (found.includes('repositories')) {
+        this.repositoriesOpen.set(true);
+      }
       this.blockedSaves.update((n) => n + 1);
-      if (found.some((key) => isTextProblem(key))) {
+      if (found.some(isTextProblem)) {
         this.imageHidden.set(false);
       }
       return;
@@ -868,6 +855,9 @@ export class CitationPage {
     this.form.set(next);
     // The prefilled form is where the next citation starts, so it alone is not a change.
     this.loaded.set(next);
+    if (holdsRepositoriesOrNotes(next)) {
+      this.repositoriesOpen.set(true);
+    }
     this.imageNotSaved.set(imageFailed ? { citationId, locator: saved.locator.locator.trim() } : null);
     // Below the wide layout the page scrolls; from it the form scrolls in its own panel.
     window.scrollTo(0, 0);

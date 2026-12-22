@@ -14,29 +14,31 @@
       @if (existing()) {
         <h1 class="min-w-0 flex-1 text-2xl font-semibold tracking-tight leading-tight">{{ heading() }}</h1>
         <!-- A row of its own, so that the buttons that come with unsaved changes do not squeeze it. -->
-        <dl class="order-last flex basis-full flex-wrap gap-x-5 gap-y-1 text-xs" data-citation-details>
+        <dl class="text-muted-foreground order-last flex basis-full flex-wrap gap-x-5 gap-y-1 text-xs" data-citation-details>
           <div class="flex gap-x-1.5">
-            <dt class="text-muted-foreground shrink-0">Source</dt>
+            <dt class="shrink-0">Source</dt>
             <dd class="min-w-0 wrap-anywhere"><a data-source-link [routerLink]="['/sources', loaded().source.id]">{{ loaded().source.title }}</a></dd>
           </div>
           @if (recordDateDisplay(); as dated) {
             <div class="flex gap-x-1.5" data-record-date>
-              <dt class="text-muted-foreground shrink-0">Record date</dt>
+              <dt class="shrink-0">Record date</dt>
               <dd class="min-w-0 wrap-anywhere">{{ dated }}</dd>
             </div>
           }
           @if (copies().length > 0) {
-            <div class="flex gap-x-1.5" data-copies>
-              <dt class="text-muted-foreground shrink-0">{{ copies().length === 1 ? 'Repository' : 'Repositories' }}</dt>
+            <div class="flex basis-full gap-x-1.5" data-copies>
+              <dt class="shrink-0">{{ copies().length === 1 ? 'Repository' : 'Repositories' }}</dt>
               <dd class="min-w-0 wrap-anywhere">
-                <ul class="flex flex-wrap gap-x-1.5 gap-y-1">
+                <ul class="grid gap-y-1">
                   @for (copy of copies(); track copy.id) {
-                    <li>
-                      <a [routerLink]="['/repositories', copy.repositoryId]">{{ copy.untrusted.repositoryName }}</a>
-                      @if (copy.untrusted.url || copy.untrusted.holdingUrl; as url) {
-                        <app-web-link class="text-muted-foreground ms-1.5" [url]="url" label="View online ↗" />
+                    <li class="flex flex-wrap gap-x-3">
+                      <a class="text-foreground" [routerLink]="['/repositories', copy.repositoryId]">{{ copy.untrusted.repositoryName }}</a>
+                      @if (copy.untrusted.locator; as place) {
+                        <span>{{ place }}</span>
                       }
-                      @if (!$last) {<span>,</span>}
+                      @if (copy.untrusted.url || copy.untrusted.holdingUrl; as url) {
+                        <app-web-link [url]="url" label="View online ↗" />
+                      }
                     </li>
                   }
                 </ul>
@@ -45,10 +47,7 @@
           }
         </dl>
       } @else {
-        <div class="min-w-0 flex-1 space-y-1">
-          <h1 class="text-2xl font-semibold tracking-tight leading-tight">New citation</h1>
-          <p class="text-muted-foreground text-xs" data-counts>{{ countsSummary() }}</p>
-        </div>
+        <h1 class="min-w-0 flex-1 text-2xl font-semibold tracking-tight leading-tight">New citation</h1>
       }
       <!-- On a phone a new citation's Cancel stays beside the title, and its saves take a row of their own. -->
       <div class="ml-auto flex flex-wrap items-center gap-2" [class.max-sm:contents]="!existing()">
@@ -93,6 +92,7 @@
           <ng-container [ngTemplateOutlet]="saveButtons" />
         </div>
         @if (existing() && session.canEdit()) {
+          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="detailsOpen()" (click)="detailsOpen.set(true)">Edit details</button>
           <app-row-menu label="More for this citation" [menu]="citationMenu" [data]="{}" />
         }
       </div>
@@ -141,16 +141,7 @@
       [minSize]="30"
     >
       <div [class]="showSplit() ? 'contents' : 'mx-auto grid w-full max-w-4xl min-w-0 content-start gap-4'">
-        @if (!hasImage() && !showSplit() && session.canEdit()) {
-          <div class="grid gap-3">
-            <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
-            @if (!hasRecord()) {
-              <div>
-                <button hlmBtn variant="outline" size="sm" type="button" data-start-text (click)="startText()">Write a transcription</button>
-              </div>
-            }
-          </div>
-        } @else if (!showSplit() && uploadMessage(); as text) {
+        @if (!showSplit() && !offersRecord() && uploadMessage(); as text) {
           <div hlmAlert variant="destructive">{{ text }}</div>
         }
         <ng-container [ngTemplateOutlet]="formBody" />
@@ -201,7 +192,18 @@
     (copyChosen)="imageCopyChosen($event)"
   />
   @if (uploadMessage(); as text) {
-    <div hlmAlert variant="destructive" class="mt-2">{{ text }}</div>
+    <div hlmAlert variant="destructive" class="mt-2 basis-full">{{ text }}</div>
+  }
+</ng-template>
+
+<!-- What adds an image or a transcription from the form, while the record pane is not there to do it. -->
+<ng-template #recordButtons>
+  <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
+  @if (!hasRecord()) {
+    <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1.5" data-start-text (click)="startText()">
+      <ng-icon name="lucideFileText" aria-hidden="true" />
+      <span>Add transcription</span>
+    </button>
   }
 </ng-template>
 
@@ -230,153 +232,47 @@
   }
   @if (imageFailed()) {
     <div hlmAlert variant="destructive" data-image-failed>
-      The citation was saved, but its image was not. Add it again in the image panel.
+      The citation was saved, but its image was not. Add it again with Add image.
     </div>
   }
 
-  <!-- Where it is folds under a calm heading that sums it up. Open, it grows with what is typed and lets a search's
-       list hang below it; closed, it clips to nothing. -->
-  <div hlmAccordion type="multiple">
-    <div hlmAccordionItem data-section="where" [isOpened]="opened().where" (openedChange)="setOpened('where', $event)">
-      <hlm-accordion-trigger triggerClass="items-center py-3.5 hover:no-underline">
-        <ng-container [ngTemplateOutlet]="sectionHeading" [ngTemplateOutletContext]="{ $implicit: 'Where it is', summary: whereSummary(), section: 'where' }" />
-      </hlm-accordion-trigger>
-      <hlm-accordion-content class="text-sm data-[state=open]:h-auto! data-[state=open]:overflow-visible!">
-        <fieldset class="grid min-w-0 gap-4 pb-2.5 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
-        <div class="grid gap-1.5">
-          <app-typeahead
-            kind="source"
-            label="Source"
-            placeholder="Search sources by title"
-            extra="New source"
-            [text]="form().source.title"
-            (typed)="typedSource($event)"
-            (picked)="pickedSource($event)"
-            (extraPicked)="newSource($event)"
-          />
-          @if (form().source.mode === 'new') {
-            <hlm-field-description>A new source, "{{ form().source.title }}", is made when you save.</hlm-field-description>
-          } @else if (existing() && sourceChanged() && form().source.mode === 'existing') {
-            <hlm-field-description data-source-moves>Moves to "{{ form().source.title }}" when you save.</hlm-field-description>
-          }
-          @if (shownProblems()['source']; as text) {
-            <hlm-field-error forceShow>{{ text }}</hlm-field-error>
-          }
+  @if (existing()) {
+    @if (detailsOpen() && session.canEdit()) {
+      <div class="grid gap-4" data-detail-boxes>
+        <ng-container [ngTemplateOutlet]="detailBoxes" />
+        <div class="flex justify-end">
+          <button hlmBtn variant="outline" size="sm" type="button" (click)="detailsOpen.set(false)">Done</button>
         </div>
-
-        @if (form().source.mode === 'new') {
-          <hlm-field>
-            <label hlmFieldLabel for="citation-source-notes">Source notes</label>
-            <textarea hlmTextarea id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceNotes($event)"></textarea>
-          </hlm-field>
-        }
-
-        <hlm-field>
-          <label hlmFieldLabel for="citation-locator">Where in the source</label>
-          <input hlmInput id="citation-locator" type="text" [value]="form().locator.locator" (input)="setLocator('locator', $event)" />
-        </hlm-field>
-        <hlm-field>
-          <label hlmFieldLabel for="citation-date">Record date</label>
-          <app-date-input
-            inputId="citation-date"
-            [value]="form().locator.date"
-            [forceError]="!!shownProblems()['recordDate']"
-            (valueChange)="setLocatorValue('date', $event)"
-          />
-          @if (existing() && !sourceChanged() && form().locator.date.trim() === '') {
-            @if (sourceDate().date; as dated) {
-              <hlm-field-description>The source is dated {{ formatDate(dated) }}</hlm-field-description>
-            }
-          }
-        </hlm-field>
-
-        <div class="grid gap-2.5" data-repositories>
-          <div class="flex items-center justify-between gap-2">
-            <span hlmLabel>Repositories</span>
-            @if (session.canEdit()) {
-              <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addRepository()">
-                <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
-                <span>Add repository</span>
-              </button>
-            }
-          </div>
-          @if (form().locator.repositories.length > 0) {
-            <div class="divide-y divide-border/70 border-y border-border/70">
-              @for (row of form().locator.repositories; track row.key) {
-                <div class="grid gap-3 py-3" data-repository-row>
-                  <div class="flex justify-between gap-2" [class]="row.id !== null ? 'items-center' : 'items-end'">
-                    @if (row.id !== null) {
-                      <p class="text-sm font-medium" data-repository-name>{{ row.repositoryName }}</p>
-                    } @else {
-                      <div class="min-w-0 flex-1">
-                        <app-typeahead
-                          kind="repository"
-                          label="Repository"
-                          placeholder="Search repositories by name"
-                          extra="New repository"
-                          [text]="row.repositoryName"
-                          (typed)="typedRepository(row.key, $event)"
-                          (picked)="pickedRepository(row.key, $event)"
-                          (extraPicked)="newRepository(row.key, $event)"
-                        />
-                      </div>
-                    }
-                    @if (session.canEdit()) {
-                      <button
-                        hlmBtn
-                        type="button"
-                        variant="ghost"
-                        [size]="row.id !== null ? 'xs' : 'default'"
-                        class="text-muted-foreground hover:text-foreground shrink-0"
-                        [attr.aria-label]="'Remove ' + (row.repositoryName || 'repository')"
-                        (click)="removeRepository(row)"
-                      >
-                        Remove
-                      </button>
-                    }
-                  </div>
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <hlm-field>
-                      <label hlmFieldLabel [for]="'repository-' + row.key + '-locator'">Where in this copy</label>
-                      <input hlmInput type="text" [id]="'repository-' + row.key + '-locator'" [value]="row.locator" (input)="setRepositoryText(row.key, 'locator', $event)" />
-                    </hlm-field>
-                    <hlm-field>
-                      <label hlmFieldLabel [for]="'repository-' + row.key + '-url'">Link</label>
-                      <input hlmInput type="text" [id]="'repository-' + row.key + '-url'" [value]="row.url" (input)="setRepositoryText(row.key, 'url', $event)" />
-                    </hlm-field>
-                  </div>
-                </div>
-              }
-            </div>
-          }
-          @if (shownProblems()['repositories']; as text) {
-            <hlm-field-error forceShow>{{ text }}</hlm-field-error>
-          }
-        </div>
-
-        <hlm-field>
-          <label hlmFieldLabel for="citation-notes">Notes</label>
-          <textarea hlmTextarea id="citation-notes" rows="4" class="min-h-20 resize-y" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
-        </hlm-field>
-        </fieldset>
-      </hlm-accordion-content>
+      </div>
+    } @else if (loaded().locator.notes; as notes) {
+      <p class="text-sm wrap-anywhere whitespace-pre-wrap" data-citation-notes>{{ notes }}</p>
+    }
+    @if (offersRecord()) {
+      <div class="flex flex-wrap items-center gap-1">
+        <ng-container [ngTemplateOutlet]="recordButtons" />
+      </div>
+    }
+  } @else {
+    <div data-detail-boxes>
+      <ng-container [ngTemplateOutlet]="detailBoxes" />
     </div>
-    <div class="py-3.5" [class.border-b]="existing()" [class.border-border]="existing()">
-      @for (current of [round()]; track current) {
-        <app-citation-people
-          [names]="form().names"
-          [form]="form()"
-          [shown]="shownProblems()"
-          [alwaysOpen]="!existing()"
-          [blocked]="blockedSaves()"
-          (changed)="setNames($event)"
-          (supportOpened)="openSupport($event)"
-          (unlinkChanged)="setUnlinked($event)"
-          (factsChanged)="setFacts($event)"
-          (familiesChanged)="setFamilies($event)"
-        />
-      }
-    </div>
+  }
+
+  <div class="py-3.5" [class.border-b]="existing()" [class.border-border]="existing()">
+    @for (current of [round()]; track current) {
+      <app-citation-people
+        [names]="form().names"
+        [form]="form()"
+        [shown]="shownProblems()"
+        [alwaysOpen]="!existing()"
+        [blocked]="blockedSaves()"
+        (changed)="setNames($event)"
+        (supportOpened)="openSupport($event)"
+        (unlinkChanged)="setUnlinked($event)"
+        (factsChanged)="setFacts($event)"
+        (familiesChanged)="setFamilies($event)"
+      />
+    }
   </div>
 
   @if (citationId(); as id) {
@@ -384,20 +280,149 @@
   }
 </ng-template>
 
-<!-- A section's heading: its name, what it holds in a few words, and a flag while it holds something to fix. -->
-<ng-template #sectionHeading let-title let-summary="summary" let-section="section">
-  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
-    <span class="text-sm font-semibold">{{ title }}</span>
-    <!-- Where it is, open, shows its fields right below, so its summary would only repeat them. -->
-    @if (section !== 'where' || !opened().where) {
-      <span class="sr-only">, </span>
-      <span class="text-muted-foreground text-xs font-normal" data-summary>{{ summary }}</span>
+<ng-template #detailBoxes>
+  <fieldset class="grid min-w-0 gap-4 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
+  <div class="grid gap-1.5">
+    <app-typeahead
+      kind="source"
+      label="Source"
+      placeholder="Search sources by title"
+      extra="New source"
+      [text]="form().source.title"
+      (typed)="typedSource($event)"
+      (picked)="pickedSource($event)"
+      (extraPicked)="newSource($event)"
+    />
+    @if (form().source.mode === 'new') {
+      <hlm-field-description>A new source, "{{ form().source.title }}", is made when you save.</hlm-field-description>
+    } @else if (existing() && sourceChanged() && form().source.mode === 'existing') {
+      <hlm-field-description data-source-moves>Moves to "{{ form().source.title }}" when you save.</hlm-field-description>
     }
-    @if (troubled().has(section)) {
-      <span class="sr-only">, </span>
-      <span hlmBadge variant="destructive" class="font-normal">Needs attention</span>
+    @if (shownProblems()['source']; as text) {
+      <hlm-field-error forceShow>{{ text }}</hlm-field-error>
     }
-  </span>
+  </div>
+
+  @if (form().source.mode === 'new') {
+    <hlm-field>
+      <label hlmFieldLabel for="citation-source-notes">Source notes</label>
+      <textarea hlmTextarea id="citation-source-notes" rows="3" [value]="form().source.notes" (input)="setSourceNotes($event)"></textarea>
+    </hlm-field>
+  }
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <hlm-field>
+      <label hlmFieldLabel for="citation-locator">Where in the source</label>
+      <input hlmInput id="citation-locator" type="text" [value]="form().locator.locator" (input)="setLocator('locator', $event)" />
+    </hlm-field>
+    <hlm-field>
+      <label hlmFieldLabel for="citation-date">Record date</label>
+      <app-date-input
+        inputId="citation-date"
+        [value]="form().locator.date"
+        [forceError]="!!shownProblems()['recordDate']"
+        (valueChange)="setLocatorValue('date', $event)"
+      />
+      @if (existing() && !sourceChanged() && form().locator.date.trim() === '') {
+        @if (sourceDate().date; as dated) {
+          <hlm-field-description>The source is dated {{ formatDate(dated) }}</hlm-field-description>
+        }
+      }
+    </hlm-field>
+  </div>
+
+  @if (existing()) {
+    <ng-container [ngTemplateOutlet]="repositoriesAndNotes" />
+  } @else {
+    <hlm-collapsible class="block" [expanded]="repositoriesOpen()" (expandedChange)="repositoriesOpen.set($event)">
+      <div class="flex flex-wrap items-center gap-1">
+        <button hlmCollapsibleTrigger hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1.5">
+          <span>Repositories and notes</span>
+          <ng-icon name="lucideChevronDown" class="text-sm transition-transform" [class.rotate-180]="repositoriesOpen()" aria-hidden="true" />
+        </button>
+        @if (offersRecord()) {
+          <ng-container [ngTemplateOutlet]="recordButtons" />
+        }
+      </div>
+      <hlm-collapsible-content class="block">
+        <div class="grid gap-4 pt-4">
+          <ng-container [ngTemplateOutlet]="repositoriesAndNotes" />
+        </div>
+      </hlm-collapsible-content>
+    </hlm-collapsible>
+  }
+  </fieldset>
+</ng-template>
+
+<ng-template #repositoriesAndNotes>
+  <div class="grid gap-2.5" data-repositories>
+    <div class="flex items-center justify-between gap-2">
+      <span hlmLabel>Repositories</span>
+      @if (session.canEdit()) {
+        <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addRepository()">
+          <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+          <span>Add repository</span>
+        </button>
+      }
+    </div>
+    @if (form().locator.repositories.length > 0) {
+      <div class="divide-y divide-border/70 border-y border-border/70">
+        @for (row of form().locator.repositories; track row.key) {
+          <div class="grid gap-3 py-3" data-repository-row>
+            <div class="flex justify-between gap-2" [class]="row.id !== null ? 'items-center' : 'items-end'">
+              @if (row.id !== null) {
+                <p class="text-sm font-medium" data-repository-name>{{ row.repositoryName }}</p>
+              } @else {
+                <div class="min-w-0 flex-1">
+                  <app-typeahead
+                    kind="repository"
+                    label="Repository"
+                    placeholder="Search repositories by name"
+                    extra="New repository"
+                    [text]="row.repositoryName"
+                    (typed)="typedRepository(row.key, $event)"
+                    (picked)="pickedRepository(row.key, $event)"
+                    (extraPicked)="newRepository(row.key, $event)"
+                  />
+                </div>
+              }
+              @if (session.canEdit()) {
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="ghost"
+                  [size]="row.id !== null ? 'xs' : 'default'"
+                  class="text-muted-foreground hover:text-foreground shrink-0"
+                  [attr.aria-label]="'Remove ' + (row.repositoryName || 'repository')"
+                  (click)="removeRepository(row)"
+                >
+                  Remove
+                </button>
+              }
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <hlm-field>
+                <label hlmFieldLabel [for]="'repository-' + row.key + '-locator'">Where in this copy</label>
+                <input hlmInput type="text" [id]="'repository-' + row.key + '-locator'" [value]="row.locator" (input)="setRepositoryText(row.key, 'locator', $event)" />
+              </hlm-field>
+              <hlm-field>
+                <label hlmFieldLabel [for]="'repository-' + row.key + '-url'">Link</label>
+                <input hlmInput type="text" [id]="'repository-' + row.key + '-url'" [value]="row.url" (input)="setRepositoryText(row.key, 'url', $event)" />
+              </hlm-field>
+            </div>
+          </div>
+        }
+      </div>
+    }
+    @if (shownProblems()['repositories']; as text) {
+      <hlm-field-error forceShow>{{ text }}</hlm-field-error>
+    }
+  </div>
+
+  <hlm-field>
+    <label hlmFieldLabel for="citation-notes">Notes</label>
+    <textarea hlmTextarea id="citation-notes" rows="4" class="min-h-20 resize-y" [value]="form().locator.notes" (input)="setLocator('notes', $event)"></textarea>
+  </hlm-field>
 </ng-template>
 
 <ng-template #citationMenu>

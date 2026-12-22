@@ -59,7 +59,7 @@ export function namesRepository(row: RepositoryRow): boolean {
   return row.id !== null || (row.chosen && row.repositoryName.trim() !== '');
 }
 
-/** The "Where it is" boxes as typed. */
+/** The boxes of the citation's own details as typed: where in the source, record date, repositories and notes. */
 export interface LocatorForm {
   /** Where in the source the citation is, in one line of free text. */
   locator: string;

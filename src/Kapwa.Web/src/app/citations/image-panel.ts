@@ -10,8 +10,9 @@ import { chosenFile, droppedFile, imageTypes, notAnImageMessage, pastedFile } fr
 import { MediaView } from '../core/models';
 
 /**
- * The image side of the citation screen: a drop area with a file picker while no image is held, and a preview of the
- * held image after, whose toolbar holds the picker's button. An image can be chosen, dropped on the panel or pasted from the clipboard. It sends nothing; the
+ * The image side of the citation screen: a drop area with a file picker while no image is held, or in its compact form
+ * only the Add image button, and a preview of the held image after, whose toolbar holds the picker's button. An image can
+ * be chosen, dropped on the panel or pasted from the clipboard. It sends nothing; the
  * page around it uploads what `chosen` reports. An image belongs to the citation, whether or not it has repositories;
  * the viewer's From choice names the copy a stored image was taken from.
  */
@@ -21,7 +22,8 @@ import { MediaView } from '../core/models';
   providers: [provideIcons({ lucideImage })],
   host: { '(document:paste)': 'onPaste($event)' },
   template: `
-    <div data-drop-area class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
+    <!-- The lone button keeps its own width, so only the full panel stretches. -->
+    <div data-drop-area [class]="compact() && !holdsImage() ? '' : 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col'" (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
       <input
         #picker
         class="hidden"
@@ -33,7 +35,7 @@ import { MediaView } from '../core/models';
       <ng-template #tools>
         @if (canEdit()) {
           <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
-            {{ localUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : compact() ? 'Attach image' : 'Choose an image' }}
+            {{ localUrl() ? 'Choose a different image' : media().length > 0 ? 'Add an image' : 'Choose an image' }}
           </button>
         }
         @if (holdsImage()) {
@@ -53,15 +55,10 @@ import { MediaView } from '../core/models';
         </app-image-viewer>
       } @else if (compact()) {
         @if (canEdit()) {
-          <hlm-empty class="border p-4">
-            <hlm-empty-header>
-              <p hlmEmptyTitle>No image attached</p>
-              <p hlmEmptyDescription>Drop an image here, paste from the clipboard, or choose a file.</p>
-            </hlm-empty-header>
-            <hlm-empty-content>
-              <ng-container [ngTemplateOutlet]="tools" />
-            </hlm-empty-content>
-          </hlm-empty>
+          <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1.5" [disabled]="busy()" (click)="picker.click()">
+            <ng-icon name="lucideImage" aria-hidden="true" />
+            <span>Add image</span>
+          </button>
         }
       } @else {
         <hlm-empty class="h-[40vh] border lg:h-auto lg:min-h-0">
@@ -91,7 +88,7 @@ export class ImagePanel {
   readonly media = input<MediaView[]>([]);
   /** The citation's copies, which a stored image can be said to be taken from. */
   readonly copies = input<ImageCopy[]>([]);
-  /** Whether to render as a compact single-row attach strip when no image is attached. */
+  /** Whether to render as the Add image button alone when no image is attached. */
   readonly compact = input(false);
   /** An externally managed local preview URL (e.g. preserved across layout switches on a new citation). */
   readonly localUrl = input<string | null>(null);

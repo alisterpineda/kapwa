@@ -107,7 +107,7 @@ describe('CitationPage', () => {
   it('starts centered without an image and opens resizable panels once an image is attached', () => {
     const imagePane = root.querySelector<HTMLElement>('[data-image-pane]')!;
     expect(imagePane.classList).toContain('hidden');
-    expect(findButton(root, 'Attach image')).toBeDefined();
+    expect(findButton(root, 'Add image')).toBeDefined();
 
     drop(new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' }));
     const group = root.querySelector('hlm-resizable-group')!;
@@ -115,12 +115,48 @@ describe('CitationPage', () => {
     expect(panels.length).toBe(2);
     expect(imagePane.classList).not.toContain('hidden');
     expect(panels[0].querySelector('app-image-panel')).not.toBeNull();
-    expect(panels[1].querySelector('[data-section="where"]')).not.toBeNull();
+    expect(panels[1].querySelector('[data-detail-boxes]')).not.toBeNull();
     expect(group.querySelector('hlm-resizable-handle')!.getAttribute('role')).toBe('separator');
   });
 
-  it('opens where it is on a new citation', () => {
-    expect(root.querySelector('[data-section="where"] button[brnAccordionTrigger]')!.getAttribute('aria-expanded')).toBe('true');
+  it('opens New citation ready to type, with repositories and notes folded', async () => {
+    const boxes = [
+      root.querySelector('input[role="combobox"]'),
+      root.querySelector('#citation-locator'),
+      root.querySelector('#citation-date'),
+      root.querySelector('[data-name-box]'),
+    ];
+    for (const [i, box] of boxes.entries()) {
+      expect(box).not.toBeNull();
+      if (i > 0) {
+        expect(boxes[i - 1]!.compareDocumentPosition(box!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    }
+    expect(root.querySelectorAll('[data-name-box]').length).toBe(1);
+    expect(disclosed()).toBe('false');
+    expect(root.querySelector('[data-counts]')).toBeNull();
+
+    await chooseNewSource('Libro de bautismos');
+    addRepositoryRow();
+    typeRepository(0, 'Parish archive');
+    await answerRepositorySearch(http, 'Parish archive', []);
+    toggleDisclosure();
+    expect(disclosed()).toBe('false');
+    press('Save citation');
+    http.match((r) => r.url === '/api/search');
+    http.expectNone('/api/citations');
+    expect(disclosed()).toBe('true');
+    expect(root.textContent).toContain('Choose a repository or add a new one.');
+
+    await pickRepository(0, 'Family', 'FamilySearch');
+    toggleDisclosure();
+    expect(disclosed()).toBe('false');
+    press('Save and start the next citation');
+    http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's2' });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(disclosed()).toBe('true');
+    expect(repositoryBox(0).value).toBe('FamilySearch');
   });
 
   it('shows no link to a source on a new citation', () => {
@@ -131,8 +167,20 @@ describe('CitationPage', () => {
     type('#citation-locator', 'f. 84, no. 461');
   }
 
+  /** The button that folds a new citation's repositories and notes away, and opens them. */
+  const disclosure = () => findButton(root, 'Repositories and notes')!;
+  const disclosed = () => disclosure().getAttribute('aria-expanded');
+
+  function toggleDisclosure(): void {
+    disclosure().click();
+    harness.detectChanges();
+  }
+
   /** Adds a row to the Repositories list and gives the number of rows there are. */
   function addRepositoryRow(): number {
+    if (disclosed() === 'false') {
+      toggleDisclosure();
+    }
     press('Add repository');
     return root.querySelectorAll('[data-repository-row]').length;
   }
@@ -159,8 +207,8 @@ describe('CitationPage', () => {
     harness.detectChanges();
   }
 
-  function drop(file: File): void {
-    const area = root.querySelector<HTMLElement>('[data-drop-area]')!;
+  function drop(file: File, target = '[data-drop-area]'): void {
+    const area = root.querySelector<HTMLElement>(target)!;
     const event = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: { files: [file] } });
     area.dispatchEvent(event);
@@ -341,7 +389,6 @@ describe('CitationPage', () => {
     for (const gone of ['#citation-film', '#citation-folio', '#citation-entry-number', '#citation-book', '#citation-url', '#citation-access-date', '#citation-record-id', '#citation-date-as-written']) {
       expect(root.querySelector(gone)).toBeNull();
     }
-    expect(root.querySelector('hlm-collapsible-content')).toBeNull();
     expect(findButton(root, 'More details')).toBeUndefined();
     expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
     expect(addRepositoryRow()).toBe(1);
@@ -349,6 +396,18 @@ describe('CitationPage', () => {
     expect(row.querySelector('input[role="combobox"]')).not.toBeNull();
     expect(row.querySelector('label[for="repository-0-locator"]')!.textContent).toContain('Where in this copy');
     expect(row.querySelector('label[for="repository-0-url"]')!.textContent).toContain('Link');
+  });
+
+  it('offers an image and a transcription as two buttons and still takes a dropped image', () => {
+    const line = disclosure().parentElement!;
+    expect(findButton(line, 'Add image')).toBeDefined();
+    expect(findButton(line, 'Add transcription')).toBeDefined();
+    expect(root.textContent).not.toContain('No image attached');
+
+    drop(new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' }), '#citation-locator');
+    expect(root.querySelector('[data-image-pane]')!.classList).not.toContain('hidden');
+    expect(root.querySelector('[data-image-pane] img')!.getAttribute('src')).toContain('blob:');
+    expect(findButton(root, 'Add image')).toBeUndefined();
   });
 
   it('does not save without a source, and asks for no place in it', () => {
@@ -1097,17 +1156,12 @@ describe('CitationPage', () => {
     expect(childSelect().value).toBe('0');
     const parents = parentSelects();
     choose(parents[0], '1');
-    harness.detectChanges();
-    expect(root.textContent).toContain('3 names · 0 facts · 1 relationship');
     choose(parents[1], '2');
     const type = line.querySelector<HTMLSelectElement>('[data-type] select')!;
     expect(type.value).toBe('birth');
     expect(type.options[0].textContent?.trim()).toBe('By birth');
     choose(type, 'step');
     expect(boxLabels(line)).not.toContain('Quote');
-
-    harness.detectChanges();
-    expect(root.textContent).toContain('3 names · 0 facts · 2 relationships');
 
     press('Save citation');
     const post = http.expectOne('/api/citations');
@@ -1590,9 +1644,9 @@ describe('CitationPage on an existing citation', () => {
     harness.detectChanges();
   }
 
-  /** Whether the section's heading says it is open. */
-  function isOpen(section: string): boolean {
-    return root.querySelector(`[data-section="${section}"] button[brnAccordionTrigger]`)!.getAttribute('aria-expanded') === 'true';
+  /** Opens the boxes of the citation's own details. */
+  function editDetails(): void {
+    press('Edit details');
   }
 
   it('opens the row that blocks a save', async () => {
@@ -1715,12 +1769,80 @@ describe('CitationPage on an existing citation', () => {
     });
   });
 
+  /** A citation with everything its details can hold: notes, a record date and one copy with a place in it and a link. */
+  function detailed(): CitationView {
+    const base = stored();
+    return {
+      ...base,
+      date: { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' },
+      untrusted: { ...base.untrusted, notes: 'Margin note.\nSecond line.' },
+      repositories: [
+        {
+          id: 'h1',
+          holdingId: 'hd1',
+          repositoryId: 'r1',
+          untrusted: { repositoryName: 'FamilySearch', locator: 'film 7, image 12', url: 'https://example.org/ark/1', holdingUrl: null },
+        },
+      ],
+    };
+  }
+
+  /** What the details of `detailed` read as while their boxes are closed. */
+  function expectDetailsAsText(): void {
+    const header = root.querySelector<HTMLElement>('[data-citation-header]')!;
+    expect(header.querySelector('h1')!.textContent!.trim()).toBe('f. 84, no. 461');
+    expect(header.querySelector('[data-source-link]')!.getAttribute('href')).toBe('/sources/s1');
+    expect(header.querySelector('[data-record-date]')!.textContent).toContain('14 October 1917');
+    const copy = header.querySelector<HTMLElement>('[data-copies] li')!;
+    expect(copy.querySelector('a[href="/repositories/r1"]')!.textContent).toContain('FamilySearch');
+    expect(copy.textContent).toContain('film 7, image 12');
+    expect(copy.querySelector('app-web-link a')!.getAttribute('href')).toBe('https://example.org/ark/1');
+    expect(root.querySelector('[data-citation-notes]')!.textContent).toContain('Margin note.\nSecond line.');
+    expect(root.querySelector('#citation-locator')).toBeNull();
+    expect(root.querySelector('#citation-notes')).toBeNull();
+  }
+
+  it('reads as text until its details are edited', async () => {
+    await open('', detailed());
+    expectDetailsAsText();
+
+    editDetails();
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 84, no. 461');
+    expect(root.querySelector<HTMLTextAreaElement>('#citation-notes')!.value).toBe('Margin note.\nSecond line.');
+    expect(root.querySelector('[data-citation-notes]')).toBeNull();
+
+    press('Done', root.querySelector('[data-detail-boxes]')!);
+    expectDetailsAsText();
+
+    editDetails();
+    type('#citation-date', 'sometime');
+    press('Done', root.querySelector('[data-detail-boxes]')!);
+    press('Save changes');
+    await settle();
+    expect(root.querySelector('[data-detail-boxes]')!.textContent).toContain('Use a date like');
+    http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
+  });
+
+  it('shows a viewer the details as text', async () => {
+    await open('', detailed(), 'viewer');
+    expectDetailsAsText();
+    expect(findButton(root, 'Edit details')).toBeUndefined();
+  });
+
+  it('closes the details when the changes to them are discarded', async () => {
+    await open();
+    editDetails();
+    type('#citation-locator', 'f. 85, no. 461');
+    press('Discard changes');
+    expect(root.querySelector('#citation-locator')).toBeNull();
+    editDetails();
+    expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 84, no. 461');
+  });
+
   it('shows a viewer the citation without a way to change it', async () => {
     await open('', stored(), 'viewer');
-    const inputs = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-section] input, [data-section] textarea'));
-    expect(inputs.length).toBeGreaterThan(0);
-    expect(inputs.filter((box) => !box.matches(':disabled'))).toEqual([]);
-    expect(root.querySelector('#citation-locator')!.matches(':disabled')).toBe(true);
+    expect(root.querySelector('[data-detail-boxes]')).toBeNull();
+    expect(findButton(root, 'Edit details')).toBeUndefined();
     expect(findButton(root, 'Save changes')).toBeUndefined();
     expect(findButton(root, 'Discard changes')).toBeUndefined();
     expect(root.querySelector('[data-citation-header] button.row-menu')).toBeNull();
@@ -1734,56 +1856,20 @@ describe('CitationPage on an existing citation', () => {
     expect(names.querySelectorAll('[data-name-row]').length).toBe(2);
   });
 
-  it('folds where it is away under a heading that sums it up', async () => {
+  it('closes the details when the citation is read again after a save', async () => {
     await open();
-    expect(isOpen('where')).toBe(false);
-    const where = root.querySelector<HTMLElement>('[data-section="where"]')!;
-    expect(where.querySelector('h3')!.textContent).toContain('Where it is');
-    expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 84, no. 461');
-
-    // Open, its fields are right below, so the summary steps aside until it folds again.
-    const trigger = where.querySelector<HTMLButtonElement>('button[brnAccordionTrigger]')!;
-    trigger.click();
-    await settle();
-    expect(isOpen('where')).toBe(true);
-    expect(where.querySelector('[data-summary]')).toBeNull();
-    type('#citation-locator', 'f. 85, no. 461');
-    trigger.click();
-    await settle();
-    expect(where.querySelector('[data-summary]')!.textContent).toBe('f. 85, no. 461');
-  });
-
-  it('lays out the accordion section inside its fieldset without inert contentClass attributes', async () => {
-    await open();
-    const content = root.querySelector<HTMLElement>('[data-section="where"] hlm-accordion-content')!;
-    expect(content.hasAttribute('contentClass')).toBe(false);
-    expect(content.querySelector<HTMLFieldSetElement>('fieldset')!.classList.contains('grid')).toBe(true);
-  });
-
-  it('opens and flags a folded section when a save finds something to fix in it', async () => {
-    await open();
-    type('#citation-date', 'sometime');
-    expect(isOpen('where')).toBe(false);
-    press('Save changes');
-    expect(isOpen('where')).toBe(true);
-    expect(root.querySelector('[data-section="where"] h3')!.textContent).toContain('Needs attention');
-    http.expectNone('/api/citations/c1');
-  });
-
-  it('keeps the section as it was when the citation is read again after a save', async () => {
-    await open();
-    root.querySelector<HTMLButtonElement>('[data-section="where"] button[brnAccordionTrigger]')!.click();
-    await settle();
+    editDetails();
     type('#citation-locator', 'f. 85, no. 461');
     press('Save changes');
     http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').flush(null, noContent);
     (await pendingRequest(http, '/api/citations/c1')).flush(stored());
     await settle();
-    expect(isOpen('where')).toBe(true);
+    expect(root.querySelector('[data-detail-boxes]')).toBeNull();
   });
 
   it('pins a save bar only while something is unsaved, and lets the header scroll away', async () => {
     await open();
+    editDetails();
     const header = root.querySelector<HTMLElement>('[data-citation-header]')!;
     const status = header.querySelector('[role="status"]')!;
     const saveBar = () => root.querySelector<HTMLElement>('[data-save-bar]');
@@ -1803,6 +1889,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('says in a toast that a stored citation was saved, once it has been read again', async () => {
     await open();
+    editDetails();
     const shown = vi.spyOn(TestBed.inject(Toasts), 'success').mockImplementation(() => undefined);
     type('#citation-locator', 'f. 85, no. 461');
     press('Save changes');
@@ -1816,6 +1903,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('saves from the header instead of the bar in the wide split', async () => {
     await open();
+    editDetails();
     const headerSaves = root.querySelector<HTMLElement>('[data-header-saves]')!;
     type('#citation-locator', 'f. 85, no. 461');
     const split = !root.querySelector('[data-image-pane]')!.classList.contains('hidden');
@@ -1972,8 +2060,7 @@ describe('CitationPage on an existing citation', () => {
       expect(tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')!.textContent!.trim()).toBe('Spanish');
       expect(shownText().textContent).toBe('El 3 de mayo\nbauticé');
       expect(shownText().classList).toContain('whitespace-pre-wrap');
-      expect(root.querySelectorAll('[data-section]').length).toBe(1);
-      expect(root.querySelector('[data-section="text"]')).toBeNull();
+      expect(root.querySelector('[data-section]')).toBeNull();
       expect(pane.querySelector('textarea')).toBeNull();
     });
 
@@ -2115,26 +2202,26 @@ describe('CitationPage on an existing citation', () => {
       await open('', stored({ media: [] }));
       const pane = () => root.querySelector<HTMLElement>('[data-image-pane]')!;
       expect(pane().classList).toContain('hidden');
-      expect(findButton(root, 'Write a transcription')).toBeDefined();
+      expect(findButton(root, 'Add transcription')).toBeDefined();
       expect(root.querySelector('[data-drop-area]')).not.toBeNull();
-      press('Write a transcription');
+      press('Add transcription');
       expect(pane().classList).not.toContain('hidden');
       expect(pane().querySelector('[data-drop-area]')).not.toBeNull();
       expect(root.querySelectorAll('[data-drop-area]').length).toBe(1);
-      expect(findButton(root, 'Write a transcription')).toBeUndefined();
+      expect(findButton(root, 'Add transcription')).toBeUndefined();
       typeIn(shownBox(), 'line one\nline two');
       press('Save changes');
       const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
       expect(put.request.body.citation.transcription).toBe('line one\nline two');
     });
 
-    it('goes back to Write a transcription when the started text is discarded', async () => {
+    it('goes back to Add transcription when the started text is discarded', async () => {
       await open('', stored({ media: [] }));
-      press('Write a transcription');
+      press('Add transcription');
       typeIn(shownBox(), 'word');
       press('Discard changes');
       expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
-      expect(findButton(root, 'Write a transcription')).toBeDefined();
+      expect(findButton(root, 'Add transcription')).toBeDefined();
     });
 
     it('keeps the pane and the box when a stored transcription is emptied', async () => {
@@ -2161,7 +2248,23 @@ describe('CitationPage on an existing citation', () => {
   it('uses a centered single-column layout when a stored citation has no image', async () => {
     await open('', { ...stored(), media: [] });
     expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
-    expect(findButton(root, 'Attach image')).toBeDefined();
+    expect(findButton(root, 'Add image')).toBeDefined();
+  });
+
+  it('puts the image and transcription buttons under the notes and the open details', async () => {
+    const base = stored({ media: [] });
+    await open('', { ...base, untrusted: { ...base.untrusted, notes: 'Margin note.' } });
+    const follows = (selector: string) =>
+      root.querySelector(selector)!.compareDocumentPosition(findButton(root, 'Add image')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows('[data-citation-notes]')).toBeTruthy();
+    editDetails();
+    expect(follows('[data-detail-boxes]')).toBeTruthy();
+  });
+
+  it('offers a viewer no image or transcription button', async () => {
+    await open('', stored({ media: [] }), 'viewer');
+    expect(findButton(root, 'Add image')).toBeUndefined();
+    expect(findButton(root, 'Add transcription')).toBeUndefined();
   });
 
   it('toggles the image pane on desktop, keeps Show image reachable at narrow widths, and preserves viewer and editor state', async () => {
@@ -2205,6 +2308,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('accepts an image dropped on the form even while the image pane is hidden, and leaves non-file drops alone', async () => {
     await open();
+    editDetails();
     root.querySelector<HTMLButtonElement>('[data-toggle-image-pane]')!.click();
     await settle();
     expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
@@ -2276,6 +2380,7 @@ describe('CitationPage on an existing citation', () => {
         media: [{ ...base.media[0], citationHoldingId: 'h2' }],
       });
       press('Restore');
+      editDetails();
       harness.detectChanges();
       expect(root.querySelectorAll('[data-repository-row]').length).toBe(3);
 
@@ -2335,6 +2440,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('creates the places a new fact line typed before it saves the citation, and only once', async () => {
     await open();
+    editDetails();
     createForLinked(nameRow(0), 'Residence');
     type('[data-fact-editor] app-place-picker input', 'Tinago, Jandig');
     (await pendingRequest(http, '/api/places/match?q=Tinago,%20Jandig')).flush({
@@ -2403,6 +2509,7 @@ describe('CitationPage on an existing citation', () => {
     expect(baptism.textContent).toContain('14 October 1917');
     expect(saveChanges().disabled).toBe(true);
 
+    editDetails();
     type('#citation-locator', 'f. 85, no. 461');
     expect(saveChanges().disabled).toBe(false);
 
@@ -2427,6 +2534,7 @@ describe('CitationPage on an existing citation', () => {
     await settle();
     expect(saveChanges().disabled).toBe(true);
 
+    editDetails();
     type('#citation-locator', 'f. 86, no. 461');
     press('Save changes');
     const second = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
@@ -2457,6 +2565,7 @@ describe('CitationPage on an existing citation', () => {
       repositories: [familySearch, parish],
       media: [image('m1'), image('m2')],
     });
+    editDetails();
     expect(root.querySelector<HTMLInputElement>('#citation-locator')!.value).toBe('f. 84, no. 461');
     for (const gone of ['#citation-film', '#citation-record-id', '#citation-url', '#citation-access-date', '#citation-book']) {
       expect(root.querySelector(gone)).toBeNull();
@@ -2496,6 +2605,7 @@ describe('CitationPage on an existing citation', () => {
     const base = stored();
     const copy = { id: 'h1', holdingId: 'hd1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } };
     await open('', { ...base, repositories: [copy], media: [{ ...base.media[0], mediaId: 'm1', citationHoldingId: 'h1' }] });
+    editDetails();
 
     findButton(root.querySelector<HTMLElement>('[data-repository-row]')!, 'Remove')!.click();
     harness.detectChanges();
@@ -2512,24 +2622,21 @@ describe('CitationPage on an existing citation', () => {
   it("says the source's date under a stored citation that has none", async () => {
     const dated = { ...stored().source, date: { normalized: '1903', sortDate: '1903-01-01', qualifier: 'exact', calendar: 'gregorian' } };
     await open('', stored({ source: dated }));
+    editDetails();
     expect(root.textContent).toContain('The source is dated 1903');
 
     http.verify();
     TestBed.resetTestingModule();
     const own = { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' };
     await open('', stored({ source: dated, date: own }));
+    editDetails();
     expect(root.textContent).not.toContain('The source is dated');
     expect(root.querySelector<HTMLInputElement>('#citation-date')!.value).toBe('1917-10-14');
   });
 
   describe('the Source box', () => {
-    const sourceBox = () => root.querySelector<HTMLInputElement>('[data-section="where"] input[role="combobox"]')!;
+    const sourceBox = () => root.querySelector<HTMLInputElement>('[data-detail-boxes] input[role="combobox"]')!;
     const move = () => http.match((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
-
-    function openWhere(): void {
-      root.querySelector<HTMLButtonElement>('[data-section="where"] button[brnAccordionTrigger]')!.click();
-      harness.detectChanges();
-    }
 
     function typeInSourceBox(text: string): void {
       const box = sourceBox();
@@ -2545,8 +2652,8 @@ describe('CitationPage on an existing citation', () => {
     it('moves a stored citation to the source picked in the Source box', async () => {
       const dated = { ...stored().source, date: { normalized: '1903', sortDate: '1903-01-01', qualifier: 'exact', calendar: 'gregorian' } };
       await open('', stored({ source: dated }));
+      editDetails();
       expect(root.textContent).toContain('The source is dated 1903');
-      openWhere();
       expect(sourceBox().value).toBe('Libro de bautismos');
       expect(root.querySelector('[data-source-moves]')).toBeNull();
 
@@ -2577,7 +2684,7 @@ describe('CitationPage on an existing citation', () => {
     it('starts a new source chosen on a stored citation with empty notes', async () => {
       const base = stored();
       await open('', stored({ source: { ...base.source, untrusted: { title: 'Libro de bautismos', notes: 'Bound volume.' } } }));
-      openWhere();
+      editDetails();
       typeInSourceBox('Loon burials');
       http.match((r) => r.url === '/api/search');
       option('New source').click();
@@ -2594,7 +2701,7 @@ describe('CitationPage on an existing citation', () => {
 
     it('saves a stored citation without a source when the Source box is left alone', async () => {
       await open();
-      openWhere();
+      editDetails();
       type('#citation-locator', 'f. 85');
       press('Save changes');
       const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
@@ -2606,7 +2713,7 @@ describe('CitationPage on an existing citation', () => {
 
     it('blocks the save when the Source box of a stored citation holds text that was not picked', async () => {
       await open();
-      openWhere();
+      editDetails();
       typeInSourceBox('Loon');
       http.match((r) => r.url === '/api/search');
       press('Save changes');
@@ -2636,7 +2743,7 @@ describe('CitationPage on an existing citation', () => {
 
   it('uploads an image added to a saved citation at once and keeps unsaved edits', async () => {
     await open('?imageFailed=1', stored({ repositories: [{ id: 'h1', holdingId: 'hd1', repositoryId: 'r1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } }] }));
-    const sentence = 'The citation was saved, but its image was not. Add it again in the image panel.';
+    const sentence = 'The citation was saved, but its image was not. Add it again with Add image.';
     expect(root.textContent).toContain(sentence);
     rename(1, 'Someone else');
     const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
@@ -2751,6 +2858,7 @@ describe('CitationPage on an existing citation', () => {
     (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: [familySearch], media: [image] }));
     await settle();
 
+    editDetails();
     const row = root.querySelector<HTMLElement>('[data-repository-row]')!;
     findButton(row, 'Remove')!.click();
     harness.detectChanges();
@@ -3273,6 +3381,7 @@ describe('CitationPage on an existing citation', () => {
 
     it('deleting a citation asks what to do with what only it supports', async () => {
       await open('', related());
+      editDetails();
       type('#citation-locator', 'f. 90, no. 461');
       citationMenuItem('Delete citation').click();
       await dialogDrawn('app-delete-citation-dialog');
@@ -3597,6 +3706,18 @@ describe('CitationPage draft', () => {
     expect(noticeShown()).toBe(true);
     press('Restore');
     expect(root.querySelector<HTMLInputElement>('#name-0')!.value).toBe('Kept');
+  });
+
+  it('opens repositories and notes for a restored draft that holds notes', async () => {
+    const disclosed = () => findButton(root, 'Repositories and notes')!.getAttribute('aria-expanded');
+    await go('/');
+    http.match(() => true);
+    const kept = { ...emptyForm(), locator: { ...emptyForm().locator, notes: 'Margin note.' } };
+    window.localStorage.setItem('kapwa.citationDraft.new', JSON.stringify({ savedAt: 1, form: kept }));
+    await go('/citations/new');
+    expect(disclosed()).toBe('false');
+    press('Restore');
+    expect(disclosed()).toBe('true');
   });
 
   it('saving or discarding clears the draft', async () => {

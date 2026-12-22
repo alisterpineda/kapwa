@@ -1,0 +1,226 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router, provideRouter } from '@angular/router';
+import { routes } from '../app.routes';
+import { dateFormsMessage } from '../core/dates';
+import { RelatedPersonView, ResearchNoteCitationView, ResearchNoteView } from '../core/models';
+import { clearOverlays, confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, typeInto } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
+import { openResearchNote, researchNote } from '../testing/research-note';
+
+const url = '/api/research-notes/n1';
+
+function person(personId: string, nameAsWritten: string | null): RelatedPersonView {
+  return { personId, sex: 'female', untrusted: { nameAsWritten } };
+}
+
+function citation(number: number, citationId: string): ResearchNoteCitationView {
+  return {
+    linkId: `l-${citationId}`,
+    number,
+    citationId,
+    sourceId: 's1',
+    recordDate: null,
+    untrusted: { sourceTitle: `Register ${citationId}`, locator: 'f. 2' },
+  };
+}
+
+describe('ResearchNotePage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    });
+    hostConfirmations();
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => clearOverlays());
+
+  const open = (body: ResearchNoteView | null, role = 'editor') => openResearchNote(http, body, role);
+
+  it('links each marker to the citation with its number and leaves other brackets as text', async () => {
+    const text = 'Baptised in 1891 [1], not 1890 [3]. See [2] and [torn].';
+    const el = await open(researchNote({ citations: [citation(3, 'c3'), citation(1, 'c1')], untrusted: { title: 'Ana', text } }));
+    const body = el.querySelector('app-research-text')!;
+    expect(body.textContent!.trim()).toBe(text);
+    const markers = Array.from(body.querySelectorAll('a'));
+    expect(markers.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-label')])).toEqual([
+      ['[1]', '/citations/c1', 'Register c1, f. 2'],
+      ['[3]', '/citations/c3', 'Register c3, f. 2'],
+    ]);
+    const rows = Array.from(el.querySelectorAll('.cited li'));
+    expect(rows.map((li) => [li.querySelector('.number')!.textContent!.trim(), li.querySelector('a')!.getAttribute('href')])).toEqual([
+      ['[1]', '/citations/c1'],
+      ['[3]', '/citations/c3'],
+    ]);
+  });
+
+  it('says when the note does not exist', async () => {
+    const el = await open(null);
+    expect(el.textContent).toContain('No such research note.');
+  });
+
+  it("shows a note's title, state, date and a link to everything it links to", async () => {
+    const el = await open(
+      researchNote({
+        state: 'open',
+        date: '1891-05-14',
+        people: [{ linkId: 'l1', person: person('p1', 'Ana Cruz') }],
+        facts: [
+          { linkId: 'l2', factId: 'f1', type: 'birth', date: null, participants: [person('p2', 'Juan Cruz')], untrusted: { value: null } },
+        ],
+        relationships: [
+          { linkId: 'l3', relationshipId: 'r1', relationshipType: 'birth', status: null, parent: person('p2', 'Juan Cruz'), child: person('p1', 'Ana Cruz') },
+        ],
+        citations: [citation(1, 'c1')],
+        sources: [{ linkId: 'l4', sourceId: 's1', untrusted: { title: 'Loay baptisms' } }],
+        repositories: [{ linkId: 'l5', repositoryId: 'a1', untrusted: { name: 'Archivo de Bohol' } }],
+        notes: [{ linkId: 'l6', noteId: 'n2', state: 'closed', date: null, untrusted: { title: 'Searched the burials' } }],
+      }),
+    );
+    expect(el.querySelector('h1')!.textContent).toContain('When was Ana born?');
+    expect(el.querySelector('header [hlmBadge]')!.textContent!.trim()).toBe('Open');
+    expect(el.querySelector('header')!.textContent).toContain('14 May 1891');
+    const hrefs = (selector: string) => Array.from(el.querySelectorAll(`${selector} li a`)).map((a) => a.getAttribute('href'));
+    expect(hrefs('.people')).toEqual(['/persons/p1']);
+    expect(hrefs('.facts')).toEqual(['/persons/p2#fact-f1', '/persons/p1#relationship-r1']);
+    expect(hrefs('.cited')).toEqual(['/citations/c1']);
+    expect(hrefs('.sources')).toEqual(['/sources/s1']);
+    expect(hrefs('.repositories')).toEqual(['/repositories/a1']);
+    expect(hrefs('.related')).toEqual(['/research/n2']);
+  });
+
+  it('draws no badge, date or empty section, and no link for a fact with nobody on it', async () => {
+    const el = await open(researchNote({ facts: [{ linkId: 'l1', factId: 'f1', type: 'birth', date: null, participants: [], untrusted: { value: null } }] }));
+    expect(el.querySelector('header [hlmBadge]')).toBeNull();
+    expect(el.querySelector('.cited, .people, .sources, .repositories, .related')).toBeNull();
+    expect(el.querySelector('.facts li')!.textContent).toContain('Birth');
+    expect(el.querySelector('.facts a')).toBeNull();
+  });
+
+  it('edits and deletes a note', async () => {
+    const stored = researchNote({
+      state: 'open',
+      date: '1891-05-14',
+      citations: [citation(3, 'c3'), citation(2, 'c2')],
+      untrusted: { title: 'When was Ana born?', text: 'Baptised in 1891 [2].' },
+    });
+    const el = await open(stored);
+    const box = <T extends Element>(selector: string) => document.body.querySelector<T & HTMLElement>(`app-research-note-dialog ${selector}`)!;
+    const save = () => box<HTMLButtonElement>('button[type="submit"]').click();
+    const choose = (value: string) => {
+      const select = box<HTMLSelectElement>('select');
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-research-note-dialog');
+    expect(box('h2').textContent!.trim()).toBe('Edit research note');
+    expect(box<HTMLInputElement>('#research-note-title').value).toBe('When was Ana born?');
+    expect(box<HTMLSelectElement>('select').value).toBe('open');
+    expect(box<HTMLTextAreaElement>('textarea').value).toBe('Baptised in 1891 [2].');
+    expect(Array.from(box('.citations').querySelectorAll('li'), (li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      '[2] Register c2, f. 2',
+      '[3] Register c3, f. 2',
+    ]);
+    expect(box('form').textContent).toContain('Type [2] to point to citation 2.');
+
+    typeInto('#research-note-title', '  ');
+    save();
+    TestBed.tick();
+    http.expectNone(url);
+    expect(box('hlm-field-error').textContent).toContain('Enter a title.');
+
+    typeInto('#research-note-title', 'When was Ana baptised?');
+    typeInto('#research-note-date', 'soon');
+    save();
+    TestBed.tick();
+    http.expectNone(url);
+    expect(box('[role="alert"][hlmAlert]').textContent).toContain(dateFormsMessage);
+
+    typeInto('#research-note-date', '1892');
+    save();
+    const put = http.expectOne(url);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ title: 'When was Ana baptised?', text: 'Baptised in 1891 [2].', date: '1892', state: 'open' });
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush({ ...stored, untrusted: { title: 'When was Ana baptised?', text: null } });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('h1')!.textContent).toContain('When was Ana baptised?');
+      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+    });
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-research-note-dialog');
+    choose('');
+    typeInto('#research-note-date', '');
+    save();
+    const cleared = http.expectOne(url);
+    expect(cleared.request.body).toEqual({ title: 'When was Ana baptised?', text: null, date: null, state: null });
+    cleared.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(stored);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+    });
+
+    menuItem(el, 'Delete research note')!.click();
+    await dialogDrawn(confirmDialog);
+    const confirmation = document.body.querySelector<HTMLElement>(confirmDialog)!;
+    expect(confirmation.textContent).toContain('What it links to stays.');
+    findButton(confirmation, 'Delete')!.click();
+    const request = await pendingRequest(http, url);
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, noContent);
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/research'));
+    (await pendingRequest(http, '/api/research-notes/list?pageSize=50')).flush({ results: [], total: 0, page: 1, pageSize: 50 });
+    // The list page must render once before the test ends: torn down before its first render, its list has no inputs yet.
+    await vi.waitFor(() => expect(document.body.textContent).toContain('No research notes yet.'));
+  });
+
+  it('asks to delete the note by its present title after a rename', async () => {
+    const el = await open(researchNote());
+    const trigger = el.querySelector<HTMLButtonElement>('header button.row-menu')!;
+    trigger.click();
+    TestBed.tick();
+    trigger.click();
+    TestBed.tick();
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-research-note-dialog');
+    typeInto('#research-note-title', 'When was Ana baptised?');
+    document.body.querySelector<HTMLButtonElement>('app-research-note-dialog button[type="submit"]')!.click();
+    http.expectOne(url).flush(null, noContent);
+    (await pendingRequest(http, url)).flush(researchNote({ untrusted: { title: 'When was Ana baptised?', text: null } }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('h1')!.textContent).toContain('When was Ana baptised?');
+      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+    });
+
+    menuItem(el, 'Delete research note')!.click();
+    await dialogDrawn(confirmDialog);
+    expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Delete When was Ana baptised?? What it links to stays.');
+  });
+
+  it('words a dated state on the note as the person page does', async () => {
+    const date = { normalized: '1891', sortDate: '1891-01-01', qualifier: 'exact', calendar: 'gregorian' };
+    const el = await open(
+      researchNote({ facts: [{ linkId: 'l1', factId: 'f1', type: 'occupation', date, participants: [person('p1', 'Ana Cruz')], untrusted: { value: 'farmer' } }] }),
+    );
+    expect(el.querySelector('.facts li a')!.textContent!.trim()).toBe('Occupation: farmer, as of 1891');
+  });
+
+  it('offers a viewer no way to edit or delete a note', async () => {
+    const el = await open(researchNote(), 'viewer');
+    expect(el.querySelector('h1')).not.toBeNull();
+    expect(findButton(el, 'Edit')).toBeUndefined();
+    expect(el.querySelector('button.row-menu')).toBeNull();
+  });
+});

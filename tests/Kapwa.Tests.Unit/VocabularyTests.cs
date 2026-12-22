@@ -117,6 +117,7 @@ public partial class VocabularyTests
             ["eventFactTypes"] = Vocabulary.EventFactTypes,
             ["parentChildTypes"] = Vocabulary.RelationshipTypes,
             ["parentChildStatuses"] = Vocabulary.RelationshipStatuses,
+            ["researchNoteStates"] = Vocabulary.ResearchNoteStates,
         };
         string source = File.ReadAllText(Path.Combine(RepositoryRoot.Find(), "src", "Kapwa.Web", "src", "app", "core", "vocabulary.ts"));
 

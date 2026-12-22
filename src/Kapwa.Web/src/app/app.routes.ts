@@ -8,6 +8,7 @@ import { SearchPage } from './search/search.page';
 import { PersonPage } from './persons/person.page';
 import { PlacePage } from './places/place.page';
 import { RepositoryPage } from './repositories/repository.page';
+import { ResearchNotePage } from './research/research-note.page';
 import { SourcePage } from './sources/source.page';
 
 // The citation screen and the list pages, which carry the table, load when first opened. The citation screen is a
@@ -84,6 +85,17 @@ export const routes: Routes = [
     component: RepositoryPage,
     canActivate: [readGuard],
     data: { trail: { record: 'repositoryId' } satisfies Trail },
+  },
+  {
+    path: 'research',
+    loadComponent: () => import('./research/research.page').then((m) => m.ResearchPage),
+    canActivate: [readGuard],
+  },
+  {
+    path: 'research/:noteId',
+    component: ResearchNotePage,
+    canActivate: [readGuard],
+    data: { trail: { record: 'noteId' } satisfies Trail },
   },
   {
     path: 'files',

@@ -1,0 +1,373 @@
+import '../testing/layout';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { routes } from '../app.routes';
+import { PersonView, ResearchNoteView, SearchHit } from '../core/models';
+import { Toasts } from '../core/toasts';
+import { clearOverlays, dialogDrawn, findButton, menuItem, noContent, typeInto } from '../testing/dialog';
+import { pendingRequest } from '../testing/http';
+import { openResearchNote, researchNote } from '../testing/research-note';
+
+const url = '/api/research-notes/n1';
+const linksUrl = `${url}/links`;
+
+function related(personId: string, nameAsWritten: string) {
+  return { personId, sex: 'female', untrusted: { nameAsWritten } };
+}
+
+/** A note with one link of every kind, each link's ID naming its kind. */
+function linked(): ResearchNoteView {
+  return researchNote({
+    people: [{ linkId: 'lp', person: related('p1', 'Ana Cruz') }],
+    facts: [{ linkId: 'lf', factId: 'f1', type: 'birth', date: null, participants: [related('p1', 'Ana Cruz')], untrusted: { value: null } }],
+    relationships: [
+      { linkId: 'lr', relationshipId: 'r1', relationshipType: 'birth', status: null, parent: related('p2', 'Juan Cruz'), child: related('p1', 'Ana Cruz') },
+    ],
+    citations: [
+      { linkId: 'lc', number: 1, citationId: 'c1', sourceId: 's1', recordDate: null, untrusted: { sourceTitle: 'Loay baptisms', locator: null } },
+    ],
+    sources: [{ linkId: 'ls', sourceId: 's1', untrusted: { title: 'Loay baptisms' } }],
+    repositories: [{ linkId: 'la', repositoryId: 'a1', untrusted: { name: 'Archivo de Bohol' } }],
+    notes: [{ linkId: 'ln', noteId: 'n2', state: null, date: null, untrusted: { title: 'Searched the burials' } }],
+  });
+}
+
+function hit(id: string, name: string): SearchHit {
+  return { id, sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null } };
+}
+
+function personView(id: string, overrides: Partial<PersonView> = {}): PersonView {
+  return {
+    id,
+    sex: 'female',
+    untrusted: { notes: null },
+    lifeStatus: null,
+    version: 1,
+    names: [],
+    facts: [],
+    relationships: [],
+    externalIds: [],
+    namedIn: [],
+    photo: null,
+    couples: [],
+    ...overrides,
+  } as PersonView;
+}
+
+const ana = personView('p1', {
+  facts: [
+    {
+      id: 'f1',
+      type: 'birth',
+      kind: 'event',
+      untrusted: { value: null, notes: null },
+      participants: [],
+      date: { normalized: '1891', calendar: 'gregorian', qualifier: 'exact', sortDate: '1891-01-01' },
+      order: 0,
+      unsourced: true,
+      citations: [],
+    },
+    {
+      id: 'f2',
+      type: 'birth',
+      kind: 'event',
+      untrusted: { value: null, notes: null },
+      participants: [],
+      date: { normalized: '1892', calendar: 'gregorian', qualifier: 'exact', sortDate: '1892-01-01' },
+      order: 1,
+      unsourced: true,
+      citations: [],
+    },
+  ],
+  relationships: [
+    {
+      id: 'r1',
+      relationshipType: 'adopted',
+      status: 'disproven',
+      role: 'child',
+      otherPerson: related('p2', 'Juan Cruz'),
+      coParents: [],
+      untrusted: { notes: null },
+      order: 0,
+      unsourced: true,
+      citations: [],
+    },
+  ],
+});
+
+describe('ResearchLinkDialog', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => clearOverlays());
+
+  const open = (body = researchNote(), role = 'editor') => openResearchNote(http, body, role);
+
+  const dialog = () => document.body.querySelector<HTMLElement>('app-research-link-dialog')!;
+  const box = <T extends HTMLElement = HTMLElement>(selector: string) => dialog().querySelector<T>(selector)!;
+  const save = () => box<HTMLButtonElement>('button[type="submit"]').click();
+  const alert = () => box('[role="alert"][hlmAlert]')?.textContent?.trim();
+
+  /** Waits for something to be drawn, running change detection as it waits. */
+  async function drawn<T>(found: () => T): Promise<T> {
+    return vi.waitFor(() => {
+      TestBed.tick();
+      const value = found();
+      expect(value).toBeTruthy();
+      return value;
+    });
+  }
+
+  async function openDialog(el: HTMLElement, kind?: string): Promise<void> {
+    findButton(el, 'Add link')!.click();
+    await dialogDrawn('app-research-link-dialog');
+    if (kind) {
+      chooseKind(kind);
+    }
+  }
+
+  function chooseKind(kind: string): void {
+    const select = box<HTMLSelectElement>('#research-link-kind');
+    select.value = kind;
+    select.dispatchEvent(new Event('change'));
+    TestBed.tick();
+  }
+
+  /** Searches with the person picker and chooses the one hit. */
+  async function choosePerson(id: string, name: string): Promise<void> {
+    typeInto('app-research-link-dialog #person-picker-search', name);
+    box<HTMLButtonElement>('#person-picker-search + button').click();
+    http.expectOne(`/api/search?q=${encodeURIComponent(name)}&kind=person`).flush({ kind: 'person', truncated: false, results: [hit(id, name)] });
+    (await drawn(() => box<HTMLButtonElement>('button.hit'))).click();
+    TestBed.tick();
+  }
+
+  /** Types into the autocomplete of the dialog and gives the request the search sends. */
+  async function search(text: string, matching: string) {
+    typeInto('app-research-link-dialog input[role="combobox"]', text);
+    TestBed.tick();
+    return vi.waitFor(() => http.expectOne(matching));
+  }
+
+  const options = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
+
+  async function chooseOption(starting: string): Promise<void> {
+    (await drawn(() => options().find((o) => o.textContent!.trim().startsWith(starting))))!.click();
+    TestBed.tick();
+  }
+
+  /** Saves, expects the one request with these links, and answers it and the page's reload. */
+  async function saved(links: object[]): Promise<void> {
+    save();
+    const post = http.expectOne(linksUrl);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ links });
+    post.flush({ ids: links.map((_, i) => `new${i}`) });
+    (await pendingRequest(http, url)).flush(researchNote());
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(dialog()).toBeNull();
+    });
+  }
+
+  it("links a person by the person's ID, after saying to choose one", async () => {
+    const el = await open();
+    await openDialog(el);
+    expect(Array.from(box<HTMLSelectElement>('#research-link-kind').options, (o) => o.textContent!.trim())).toEqual([
+      'Person',
+      'Fact or relationship',
+      'Citation',
+      'Source',
+      'Repository',
+      'Research note',
+    ]);
+    expect(findButton(dialog(), 'New person')).toBeUndefined();
+    save();
+    TestBed.tick();
+    http.expectNone(linksUrl);
+    expect(alert()).toBe('Choose a person.');
+
+    await choosePerson('p1', 'Ana Cruz');
+    await saved([{ personId: 'p1' }]);
+  });
+
+  it('links a fact or a relationship of a chosen person by its own ID', async () => {
+    const el = await open();
+    await openDialog(el, 'factOrRelationship');
+    save();
+    TestBed.tick();
+    expect(alert()).toBe('Choose a person.');
+
+    await choosePerson('p1', 'Ana Cruz');
+    (await pendingRequest(http, '/api/persons/p1')).flush(ana);
+    await drawn(() => dialog().querySelector('hlm-radio'));
+    expect(Array.from(dialog().querySelectorAll('hlm-radio-group label'), (l) => l.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Birth: 1891',
+      'Birth: 1892',
+      'Daughter of Juan Cruz (adopted) disproven',
+    ]);
+    save();
+    TestBed.tick();
+    http.expectNone(linksUrl);
+    expect(alert()).toBe('Choose a fact or relationship.');
+
+    box('label[for="research-link-choice-f2"]').click();
+    TestBed.tick();
+    await saved([{ factId: 'f2' }]);
+
+    await openDialog(el, 'factOrRelationship');
+    await choosePerson('p1', 'Ana Cruz');
+    (await pendingRequest(http, '/api/persons/p1')).flush(ana);
+    (await drawn(() => box('label[for="research-link-choice-r1"]'))).click();
+    TestBed.tick();
+    await saved([{ relationshipId: 'r1' }]);
+  });
+
+  it('drops the choice and any late answer when the person changes, and says when a person cannot be loaded', async () => {
+    const el = await open();
+    await openDialog(el, 'factOrRelationship');
+    await choosePerson('p1', 'Ana Cruz');
+    const first = await pendingRequest(http, '/api/persons/p1');
+    await choosePerson('p3', 'Luis Cruz');
+    const second = await pendingRequest(http, '/api/persons/p3');
+    expect(first.cancelled).toBe(true);
+    second.flush({ code: 'boom', message: 'no' }, { status: 500, statusText: 'Server Error' });
+    await drawn(() => dialog().textContent!.includes("Could not load this person's facts and relationships."));
+    expect(dialog().querySelector('hlm-radio')).toBeNull();
+
+    await choosePerson('p1', 'Ana Cruz');
+    (await pendingRequest(http, '/api/persons/p1')).flush(ana);
+    (await drawn(() => box('label[for="research-link-choice-f1"]'))).click();
+    TestBed.tick();
+    await choosePerson('p4', 'Rosa Cruz');
+    (await pendingRequest(http, '/api/persons/p4')).flush(personView('p4'));
+    await drawn(() => dialog().textContent!.includes('No facts or relationships recorded.'));
+    save();
+    TestBed.tick();
+    http.expectNone(linksUrl);
+    expect(alert()).toBe('Choose a fact or relationship.');
+  });
+
+  it('links two citations in one request, in the order chosen', async () => {
+    const el = await open();
+    await openDialog(el, 'citationId');
+    save();
+    TestBed.tick();
+    expect(alert()).toBe('Choose a citation.');
+
+    for (const [text, id] of [
+      ['Loay', 'c2'],
+      ['Baclayon', 'c1'],
+    ]) {
+      const citations = await search(text, `/api/citations?q=${text}&limit=8`);
+      (await vi.waitFor(() => http.expectOne(`/api/search?q=${text}&kind=source&limit=3`))).flush({ kind: 'source', truncated: false, results: [] });
+      citations.flush({
+        truncated: false,
+        results: [{ citationId: id, sourceId: 's1', createdAt: '2026-01-01T00:00:00Z', date: null, personIds: [], untrusted: { sourceTitle: `${text} book`, locator: null, names: [] } }],
+      });
+      await chooseOption(`${text} book`);
+    }
+    await saved([{ citationId: 'c2' }, { citationId: 'c1' }]);
+  });
+
+  it('links a source, and keeps the dialog open with the message when the server refuses it', async () => {
+    const el = await open();
+    await openDialog(el, 'sourceId');
+    (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
+    await chooseOption('Loay baptisms');
+    save();
+    const post = http.expectOne(linksUrl);
+    expect(post.request.body).toEqual({ links: [{ sourceId: 's1' }] });
+    post.flush({ code: 'already_linked', message: 'The note already links to it.' }, { status: 409, statusText: 'Conflict' });
+    await drawn(() => alert() === 'The note already links to it.');
+
+    await saved([{ sourceId: 's1' }]);
+  });
+
+  it('links a repository, and nothing chosen under another kind or since typed over', async () => {
+    const el = await open();
+    await openDialog(el, 'sourceId');
+    (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
+    await chooseOption('Loay baptisms');
+    chooseKind('repositoryId');
+    save();
+    TestBed.tick();
+    expect(alert()).toBe('Choose a repository.');
+
+    (await search('bohol', '/api/search?q=bohol&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
+    await chooseOption('Archivo de Bohol');
+    typeInto('app-research-link-dialog input[role="combobox"]', 'x');
+    TestBed.tick();
+    save();
+    TestBed.tick();
+    http.expectNone(linksUrl);
+    expect(alert()).toBe('Choose a repository.');
+
+    (await search('archivo', '/api/search?q=archivo&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
+    await chooseOption('Archivo de Bohol');
+    await saved([{ repositoryId: 'a1' }]);
+  });
+
+  it('links another research note, and does not offer the note itself', async () => {
+    const el = await open();
+    await openDialog(el, 'noteId');
+    save();
+    TestBed.tick();
+    expect(alert()).toBe('Choose a research note.');
+
+    const item = (id: string, title: string) => ({ id, state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title } });
+    (await search('bur', '/api/research-notes/list?q=bur&pageSize=8')).flush({
+      results: [item('n1', 'When was Ana born?'), item('n2', 'Searched the burials')],
+      total: 2,
+      page: 1,
+      pageSize: 8,
+    });
+    await drawn(() => options().length > 0);
+    expect(options().map((o) => o.textContent!.trim())).toEqual(['Searched the burials']);
+    await chooseOption('Searched the burials');
+    await saved([{ noteId: 'n2' }]);
+  });
+
+  it("removes each row's link by its link ID", async () => {
+    const el = await open(linked());
+    for (const [section, linkId] of [
+      ['.people li', 'lp'],
+      ['.facts li:nth-child(1)', 'lf'],
+      ['.facts li:nth-child(2)', 'lr'],
+      ['.cited li', 'lc'],
+      ['.sources li', 'ls'],
+      ['.repositories li', 'la'],
+      ['.related li', 'ln'],
+    ]) {
+      menuItem(el.querySelector(section)!, 'Remove link')!.click();
+      const request = http.expectOne(`${linksUrl}/${linkId}`);
+      expect(request.request.method).toBe('DELETE');
+      request.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(linked());
+      await drawn(() => el.querySelector('.related li'));
+    }
+  });
+
+  it('says in a toast when a link cannot be removed', async () => {
+    const error = vi.spyOn(TestBed.inject(Toasts), 'error');
+    const el = await open(linked());
+    menuItem(el.querySelector('.people li')!, 'Remove link')!.click();
+    http.expectOne(`${linksUrl}/lp`).flush({ code: 'record_not_found', message: 'That link is gone.' }, { status: 404, statusText: 'Not Found' });
+    expect(error).toHaveBeenCalledWith('Could not remove the link', 'That link is gone.');
+  });
+
+  it('offers a viewer neither Add link nor any row menu', async () => {
+    const el = await open(linked(), 'viewer');
+    expect(el.querySelector('.related li')).not.toBeNull();
+    expect(findButton(el, 'Add link')).toBeUndefined();
+    expect(el.querySelector('button.row-menu')).toBeNull();
+  });
+});

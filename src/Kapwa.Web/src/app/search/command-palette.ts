@@ -49,7 +49,7 @@ const kinds = (['persons', 'citations', 'places', 'sources', 'repositories', 'fi
   ...recordKinds[key],
 }));
 
-type KindKey = RecordKind;
+type KindKey = Exclude<RecordKind, 'researchNotes'>;
 
 /** The actions, in the order they are listed: adding a record, then going to each kind's list page. */
 const actions: readonly PaletteAction[] = [

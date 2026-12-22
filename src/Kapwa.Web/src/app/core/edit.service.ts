@@ -21,6 +21,8 @@ import {
   PhotoFrameView,
   PlaceDetails,
   RepositoryDetails,
+  ResearchNoteDetails,
+  ResearchNoteTarget,
   SavedCitation,
   SourceSave,
   UnsupportedChoice,
@@ -113,6 +115,29 @@ export class EditService {
 
   deleteRepository(repositoryId: string): Observable<void> {
     return this.http.delete<void>(`/api/repositories/${repositoryId}`);
+  }
+
+  /** Creates a research note, linked to each record in `links`; its citations are numbered from 1 in the order given. */
+  createResearchNote(note: ResearchNoteDetails, links: ResearchNoteTarget[] = []): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/research-notes', { ...note, links });
+  }
+
+  updateResearchNote(noteId: string, note: ResearchNoteDetails): Observable<void> {
+    return this.http.put<void>(`/api/research-notes/${noteId}`, note);
+  }
+
+  deleteResearchNote(noteId: string): Observable<void> {
+    return this.http.delete<void>(`/api/research-notes/${noteId}`);
+  }
+
+  /** Links a research note to each record given, in one request, and answers the links' IDs in the same order. */
+  addResearchNoteLinks(noteId: string, links: ResearchNoteTarget[]): Observable<{ ids: string[] }> {
+    return this.http.post<{ ids: string[] }>(`/api/research-notes/${noteId}/links`, { links });
+  }
+
+  /** Removes one link from a research note, a link another note holds to it included. */
+  removeResearchNoteLink(noteId: string, linkId: string): Observable<void> {
+    return this.http.delete<void>(`/api/research-notes/${noteId}/links/${linkId}`);
   }
 
   /** Saves a new citation whole: its source, locators, names, facts and relationships, in one request. */

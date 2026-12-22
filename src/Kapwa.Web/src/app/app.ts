@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -67,7 +67,7 @@ interface Crumb {
     ConfirmHost,
     Logo,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -108,9 +108,9 @@ export class App {
 
   /**
    * The sidebar's items: each kind of record, with the page that lists it. The tree comes first, then the evidence, from
-   * the citation down to where it is kept.
+   * the citation down to where it is kept, with the research notes on it after the citations.
    */
-  protected readonly kinds = (['persons', 'places', 'citations', 'sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]);
+  protected readonly kinds = (['persons', 'places', 'citations', 'researchNotes', 'sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]);
 
   /** The admin's pages, in the sidebar's Admin group, which only an admin sees. */
   protected readonly adminPages = [

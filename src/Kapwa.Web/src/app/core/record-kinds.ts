@@ -5,6 +5,7 @@
 export const recordKinds = {
   persons: { path: '/persons', label: 'People', icon: 'lucideUsers' },
   citations: { path: '/citations', label: 'Citations', icon: 'lucideFileText' },
+  researchNotes: { path: '/research', label: 'Research', icon: 'lucideNotebookPen' },
   places: { path: '/places', label: 'Places', icon: 'lucideMapPin' },
   sources: { path: '/sources', label: 'Sources', icon: 'lucideBook' },
   repositories: { path: '/repositories', label: 'Repositories', icon: 'lucideLandmark' },

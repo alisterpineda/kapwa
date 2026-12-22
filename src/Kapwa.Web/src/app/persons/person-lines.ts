@@ -1,7 +1,7 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
 import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
 import { kinWord, label, unnamedPersonName, valueText } from '../core/labels';
-import { factOnce, factPeople } from '../core/vocabulary';
+import { factKind, factOnce, factPeople } from '../core/vocabulary';
 
 /**
  * Whether a fact is the person's own: true unless the person is on it as a parent, so a parent named on a child's
@@ -102,8 +102,11 @@ function normalizedDateText(fact: FactView | undefined): string | null {
   return fact?.date ? formatDate(fact.date.normalized) : null;
 }
 
+/** What a line about a fact reads of it, which a fact on a research note has too. */
+export type LineFact = Pick<FactView, 'type' | 'date' | 'place'> & { untrusted: { value: string | null } };
+
 /** A fact's place: its place record's name, else null. */
-export function factPlace(fact: FactView): string | null {
+export function factPlace(fact: LineFact): string | null {
   return fact.place?.untrusted.name ?? null;
 }
 
@@ -285,12 +288,12 @@ export interface LinePiece {
 }
 
 /** A fact's date as the page words it: the normalised date in words, else null. */
-export function factDate(fact: FactView): string | null {
+export function factDate(fact: LineFact): string | null {
   return fact.date ? formatDate(fact.date.normalized) : null;
 }
 
 /** A fact's place as a line piece: a link to its page when the fact names a place record. */
-function placePiece(fact: FactView): LinePiece | null {
+function placePiece(fact: LineFact): LinePiece | null {
   const text = factPlace(fact);
   return text ? { text, placeId: fact.place?.id } : null;
 }
@@ -305,7 +308,7 @@ function typedLine(type: string, pieces: (LinePiece | null)[]): LinePiece[] {
 }
 
 /** An event's line: its title, then its date, place and value. */
-export function eventLine(fact: FactView, title: string): LinePiece[] {
+export function eventLine(fact: LineFact, title: string): LinePiece[] {
   const date = factDate(fact);
   const value = valueText(fact.type, fact.untrusted.value);
   return typedLine(title, [date ? { text: date } : null, placePiece(fact), value ? { text: value } : null]);
@@ -326,7 +329,7 @@ export function citationLine(recordDate: string | undefined, sourceTitle: string
 }
 
 /** A state's line up to "as of": its title, then the value and the place. */
-export function stateHead(fact: FactView, title: string): LinePiece[] {
+export function stateHead(fact: LineFact, title: string): LinePiece[] {
   const value = valueText(fact.type, fact.untrusted.value);
   return typedLine(title, [value ? { text: value } : null, placePiece(fact)]);
 }
@@ -334,6 +337,27 @@ export function stateHead(fact: FactView, title: string): LinePiece[] {
 /** The other people of a pair fact (a marriage, partnership, divorce and the like): none for any other type. */
 export function otherParticipants(fact: FactView, personId: string): FactView['participants'] {
   return factPeople(fact.type) === 'pair' ? fact.participants.filter((p) => p.personId !== personId) : [];
+}
+
+/** A fact in plain text: an event's line, or a state's with the date it is "as of". */
+export function factText(fact: LineFact, title = label(fact.type)): string {
+  const state = factKind(fact.type) === 'state';
+  const line = (state ? stateHead(fact, title) : eventLine(fact, title)).map((piece) => piece.text).join('');
+  const date = state ? factDate(fact) : null;
+  return date ? `${line}, as of ${date}` : line;
+}
+
+/** A person's fact in plain text, as their page words it, with whom an event of a pair was. */
+export function personFactText(person: PersonView, fact: FactView): string {
+  const line = factText(fact, factTitle(person, fact));
+  const others = fact.kind === 'event' ? otherParticipants(fact, person.id).map(relatedName) : [];
+  return others.length > 0 ? `${line} with ${others.join(' and ')}` : line;
+}
+
+/** A person's relationship in plain text, as their page's citations word it: "Daughter of Juan Cruz (adopted) disproven". */
+export function relationshipText(person: PersonView, relationship: RelationshipView): string {
+  const type = relationship.relationshipType !== 'birth' ? `(${label(relationship.relationshipType)})` : null;
+  return joinKnown([`${relationshipKin(person, relationship)} of ${relatedName(relationship.otherPerson)}`, type, relationship.status ?? null], ' ');
 }
 
 /** The role the record writes for the person on a fact, or null. */

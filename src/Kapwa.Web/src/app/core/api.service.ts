@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, ResearchNoteTableResult, ResearchNoteView, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -77,6 +77,10 @@ export class ApiService {
 
   repository(repositoryId: string): Observable<RepositoryPageView> {
     return this.http.get<RepositoryPageView>(`/api/repositories/${repositoryId}`);
+  }
+
+  researchNote(noteId: string): Observable<ResearchNoteView> {
+    return this.http.get<ResearchNoteView>(`/api/research-notes/${noteId}`);
   }
 
   place(placeId: string): Observable<PlacePageView> {
@@ -160,6 +164,11 @@ export class ApiService {
   /** One page of the repositories list. */
   listRepositories(params: Record<string, string | string[]>): Observable<RepositoryTableResult> {
     return this.http.get<RepositoryTableResult>('/api/repositories/list', { params });
+  }
+
+  /** One page of the research notes list. */
+  listResearchNotes(params: Record<string, string | string[]>): Observable<ResearchNoteTableResult> {
+    return this.http.get<ResearchNoteTableResult>('/api/research-notes/list', { params });
   }
 
   /** One page of the source files list. */

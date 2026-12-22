@@ -36,6 +36,8 @@ const words: Record<string, string> = {
   unknown: 'unknown',
   challenged: 'Challenged',
   disproven: 'Disproven',
+  open: 'Open',
+  closed: 'Closed',
   familysearch: 'FamilySearch',
   godparent: 'Godparent',
   witness: 'Witness',

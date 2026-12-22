@@ -814,6 +814,98 @@ export interface RepositoryDetails {
   url: string | null;
 }
 
+/** A research note with what it links to, one list per kind of record. */
+export interface ResearchNoteView {
+  id: string;
+  version: number;
+  state: string | null;
+  date: string | null;
+  addedAt: string;
+  /** The number the next citation the note links to takes. */
+  nextCitationNumber: number;
+  people: ResearchNotePersonView[];
+  facts: ResearchNoteFactView[];
+  relationships: ResearchNoteRelationshipView[];
+  /** Ordered by number. */
+  citations: ResearchNoteCitationView[];
+  sources: ResearchNoteSourceView[];
+  repositories: ResearchNoteRepositoryView[];
+  notes: LinkedResearchNoteView[];
+  untrusted: { title: string; text: string | null };
+}
+
+export interface ResearchNotePersonView {
+  linkId: string;
+  person: RelatedPersonView;
+}
+
+export interface ResearchNoteFactView {
+  linkId: string;
+  factId: string;
+  type: string;
+  date: DateView | null;
+  participants: RelatedPersonView[];
+  untrusted: { value: string | null };
+}
+
+export interface ResearchNoteRelationshipView {
+  linkId: string;
+  relationshipId: string;
+  relationshipType: string;
+  status: string | null;
+  parent: RelatedPersonView;
+  child: RelatedPersonView;
+}
+
+/** `number` is what the note's text cites the citation by, as in `[1]`. */
+export interface ResearchNoteCitationView {
+  linkId: string;
+  number: number;
+  citationId: string;
+  sourceId: string;
+  recordDate: DateView | null;
+  untrusted: { sourceTitle: string; locator: string | null };
+}
+
+export interface ResearchNoteSourceView {
+  linkId: string;
+  sourceId: string;
+  untrusted: { title: string };
+}
+
+export interface ResearchNoteRepositoryView {
+  linkId: string;
+  repositoryId: string;
+  untrusted: { name: string };
+}
+
+/** The note at the other end of a link between two notes, whichever of them holds it. */
+export interface LinkedResearchNoteView {
+  linkId: string;
+  noteId: string;
+  state: string | null;
+  date: string | null;
+  untrusted: { title: string };
+}
+
+/** What a research note is created with, or replaced by. */
+export interface ResearchNoteDetails {
+  title: string;
+  text: string | null;
+  date: string | null;
+  state: string | null;
+}
+
+/** One record a research note is to link to, by the ID of its kind. */
+export type ResearchNoteTarget =
+  | { personId: string }
+  | { factId: string }
+  | { relationshipId: string }
+  | { citationId: string }
+  | { sourceId: string }
+  | { repositoryId: string }
+  | { noteId: string };
+
 /** One person a new fact is about, and the part they play in it. A box left blank is left out. */
 export interface NewFactParticipant {
   personId: string;
@@ -1006,6 +1098,24 @@ export interface RepositoryTableItem {
 
 export interface RepositoryTableResult {
   results: RepositoryTableItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** `factIds` and `relationshipIds` are the facts and relationships the note links to. */
+export interface ResearchNoteTableItem {
+  id: string;
+  state: string | null;
+  date: string | null;
+  addedAt: string;
+  factIds: string[];
+  relationshipIds: string[];
+  untrusted: { title: string };
+}
+
+export interface ResearchNoteTableResult {
+  results: ResearchNoteTableItem[];
   total: number;
   page: number;
   pageSize: number;

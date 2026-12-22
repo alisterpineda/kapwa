@@ -191,6 +191,7 @@ describe('App', () => {
       ['People', '/persons'],
       ['Places', '/places'],
       ['Citations', '/citations'],
+      ['Research', '/research'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
       ['Files', '/files'],
@@ -248,8 +249,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/repositories', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[4].textContent?.trim()).toBe('Repositories');
-    expect(items[4].getAttribute('aria-current')).toBe('page');
+    expect(items[5].textContent?.trim()).toBe('Repositories');
+    expect(items[5].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -257,8 +258,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/files', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[5].textContent?.trim()).toBe('Files');
-    expect(items[5].getAttribute('aria-current')).toBe('page');
+    expect(items[6].textContent?.trim()).toBe('Files');
+    expect(items[6].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -368,7 +369,7 @@ describe('App', () => {
     await visitorFixture.whenStable();
     visitorFixture.detectChanges();
     const visitor = visitorFixture.nativeElement as HTMLElement;
-    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories', 'Files']);
+    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Research', 'Sources', 'Repositories', 'Files']);
     const signIn = Array.from(visitor.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
     expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();

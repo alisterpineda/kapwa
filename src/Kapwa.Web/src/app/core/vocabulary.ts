@@ -62,6 +62,9 @@ export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster'
 
 export const parentChildStatuses: readonly string[] = ['challenged', 'disproven'];
 
+/** Whether the question a research note asks is still open; a note may leave it unsaid. */
+export const researchNoteStates: readonly string[] = ['open', 'closed'];
+
 /** The boxes of a fact that a type uses. */
 export type FactBox = 'value' | 'date' | 'place';
 
@@ -101,6 +104,11 @@ export const factTypeDefinitions: readonly FactTypeDefinition[] = [
 
 function definitionOf(type: string): FactTypeDefinition | undefined {
   return factTypeDefinitions.find((definition) => definition.type === type);
+}
+
+/** Whether a fact of this type is an event, or a state that stands at a date. */
+export function factKind(type: string): 'event' | 'state' {
+  return definitionOf(type)?.kind ?? 'event';
 }
 
 /** Which of a fact's boxes a type of fact uses. */

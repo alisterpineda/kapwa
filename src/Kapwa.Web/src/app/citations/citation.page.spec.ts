@@ -8,6 +8,7 @@ import { routes } from '../app.routes';
 import { splitKey } from './citation.page';
 import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation } from './citation-form';
 import { CitationView } from '../core/models';
+import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, dialogDrawn, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
@@ -79,8 +80,12 @@ describe('CitationPage', () => {
     const header = root.querySelector<HTMLElement>('[data-citation-header]')!;
     expect(Array.from(header.querySelectorAll('a')).some((a) => a.textContent!.trim() === 'Cancel')).toBe(true);
     expect(root.querySelector('[data-save-bar]')).toBeNull();
+    const headerSaves = header.querySelector<HTMLElement>('[data-header-saves]')!;
+    expect(headerSaves.classList).toContain('flex');
+    expect(headerSaves.classList).not.toContain('invisible');
 
     type('#citation-locator', 'f. 85');
+    expect(headerSaves.classList).toContain('invisible');
     const bar = root.querySelector<HTMLElement>('[data-save-bar]')!;
     expect(findButton(bar, 'Save citation')).toBeDefined();
     expect(findButton(bar, 'Save and start the next citation')).toBeDefined();
@@ -1185,6 +1190,9 @@ describe('CitationPage', () => {
       expect(root.querySelectorAll<HTMLInputElement>('[data-name-box]').length).toBe(1);
       expect(nameRow(0).querySelector<HTMLInputElement>('[data-name-box]')!.value).toBe('');
 
+      // Prefilled, it can be saved as it stands, so its saves show although nothing is unsaved.
+      expect(root.querySelector('[data-save-bar]')).toBeNull();
+      expect(root.querySelector('[data-header-saves]')!.classList).not.toContain('invisible');
       press('Save and start the next citation');
       const next = http.expectOne('/api/citations');
       expect(next.request.body.sourceId).toBe('s1');
@@ -1454,6 +1462,19 @@ describe('CitationPage on an existing citation', () => {
     press('Discard changes', saveBar()!);
     expect(saveBar()).toBeNull();
     expect(status.textContent!.trim()).toBe('');
+  });
+
+  it('says in a toast that a stored citation was saved, once it has been read again', async () => {
+    await open();
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'success').mockImplementation(() => undefined);
+    type('#citation-locator', 'f. 85, no. 461');
+    press('Save changes');
+    http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT').flush(null, noContent);
+    const read = await pendingRequest(http, '/api/citations/c1');
+    expect(shown).not.toHaveBeenCalled();
+    read.flush(stored());
+    await settle();
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Saved');
   });
 
   it('saves from the header instead of the bar in the wide split', async () => {

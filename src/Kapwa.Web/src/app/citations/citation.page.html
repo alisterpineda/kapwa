@@ -50,16 +50,14 @@
           <p class="text-muted-foreground text-xs" data-counts>{{ countsSummary() }}</p>
         </div>
       }
-      <div class="ml-auto flex flex-wrap items-center gap-2">
+      <!-- On a phone a new citation's Cancel stays beside the title, and its saves take a row of their own. -->
+      <div class="ml-auto flex flex-wrap items-center gap-2" [class.max-sm:contents]="!existing()">
         <span class="flex items-center gap-1.5 text-xs" role="status">
           @if (unsaved()) {
             <!-- Where the save bar shows, it is what the eye sees; this still tells a screen reader. -->
             <span class="flex items-center gap-1.5" [class]="showSplit() ? 'max-lg:sr-only' : 'sr-only'">
               <ng-container [ngTemplateOutlet]="unsavedMark" />
             </span>
-          } @else if (justSaved()) {
-            <ng-icon name="lucideCheck" class="text-sm" aria-hidden="true" />
-            <span class="text-muted-foreground font-medium">Saved</span>
           }
         </span>
         @if (hasRecord()) {
@@ -88,8 +86,10 @@
         @if (!existing()) {
           <a hlmBtn variant="ghost" size="sm" routerLink="/" (click)="forgetDraft()">Cancel</a>
         }
-        <!-- The wide split never scrolls its header away, so it saves from here. Every other layout saves from the bar below the form. -->
-        <div class="hidden flex-wrap items-center gap-2" [class.lg:flex]="showSplit()" data-header-saves>
+        <!-- The wide split never scrolls its header away, so it saves from here. Every other layout saves from the bar below the
+             form, except that a new citation with nothing unsaved, which may be prefilled and ready to save, has no bar and
+             saves from here too. Its buttons keep their room once the bar takes over, so that the form does not move. -->
+        <div class="flex-wrap items-center gap-2 max-sm:basis-full max-sm:justify-end" [class]="headerSaves()" data-header-saves>
           <ng-container [ngTemplateOutlet]="saveButtons" />
         </div>
         @if (existing() && session.canEdit()) {

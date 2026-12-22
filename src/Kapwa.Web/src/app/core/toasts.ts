@@ -8,4 +8,9 @@ export class Toasts {
   error(title: string, description?: string): void {
     toast.error(title, description ? { description } : undefined);
   }
+
+  /** Says that something was done. It goes sooner than an error, since there is nothing in it to act on. */
+  success(title: string): void {
+    toast.success(title, { duration: 2000 });
+  }
 }

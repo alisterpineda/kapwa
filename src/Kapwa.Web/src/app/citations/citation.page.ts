@@ -3,7 +3,7 @@ import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, un
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
+import { lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -27,6 +27,7 @@ import { LoadFailed } from '../core/load-failed';
 import { CitationHoldingView, CitationView, MediaView, SearchHit } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { WebLink } from '../core/web-link';
 import { openEditDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
@@ -106,7 +107,8 @@ function openSections(stored: boolean): Record<Section, boolean> {
 /**
  * The screen that enters a register citation, or changes a stored one: a header with the citation's name, and under it
  * the image on the left and one form on the right, with a handle between them that moves the split. The save buttons are
- * in the header in the wide split, and otherwise in a bar pinned to the bottom while anything is unsaved.
+ * in the header in the wide split, and otherwise in a bar pinned to the bottom while anything is unsaved. A new citation
+ * with nothing unsaved has them in its header too.
  */
 @Component({
   imports: [HlmItemImports, HlmAlertImports, 
@@ -135,13 +137,14 @@ function openSections(stored: boolean): Record<Section, boolean> {
     HlmTextarea,
     WebLink,
   ],
-  providers: [CitationPersons, provideIcons({ lucideCheck, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
+  providers: [CitationPersons, provideIcons({ lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
   protected readonly session = inject(SessionService);
   private readonly edits = inject(EditService);
   private readonly router = inject(Router);
+  private readonly toasts = inject(Toasts);
   private readonly persons = inject(CitationPersons);
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
@@ -220,10 +223,18 @@ export class CitationPage {
   protected readonly showSplit = computed(() => this.hasRecord() && !this.imageHidden());
   /** Formatted record date shown in the header metadata line. */
   protected readonly recordDateDisplay = computed(() => formatDate(this.loaded().locator.date.trim()));
-  /** Shows a brief Saved check right after saving a stored citation. */
-  protected readonly justSaved = signal(false);
   /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
   protected readonly unsaved = computed(() => this.changed() || this.file() !== null);
+  /** Where the header's save buttons show: always in the wide split, and elsewhere on a new citation while no save bar does. */
+  protected readonly headerSaves = computed(() => {
+    if (this.existing()) {
+      return this.showSplit() ? 'hidden lg:flex' : 'hidden';
+    }
+    if (!this.unsaved()) {
+      return 'flex';
+    }
+    return this.showSplit() ? 'flex max-lg:invisible' : 'flex invisible';
+  });
   /** The copies the From choice lists: the stored citation's, as loaded, since a copy must exist to be named. */
   protected readonly imageCopies = computed<ImageCopy[]>(() =>
     this.copies().map((copy) => ({ id: copy.id, name: copy.untrusted.repositoryName })),
@@ -279,7 +290,7 @@ export class CitationPage {
         if (current.status !== 'loading' && this.reading) {
           this.reading = false;
           this.saving.set(false);
-          this.justSaved.set(true);
+          this.toasts.success('Saved');
         }
       });
     });
@@ -370,7 +381,6 @@ export class CitationPage {
       this.sectionsFor = view.id;
       this.opened.set(openSections(true));
       this.imageHidden.set(false);
-      this.justSaved.set(false);
     }
     this.media.set(view.media);
     this.copies.set(view.repositories ?? []);
@@ -399,7 +409,6 @@ export class CitationPage {
   protected discard(): void {
     this.attempted.set(false);
     this.message.set(null);
-    this.justSaved.set(false);
     this.nextRound();
     this.form.set(this.loaded());
     this.forgetDraft();
@@ -651,7 +660,6 @@ export class CitationPage {
     const id = this.citationId();
     const file = id === null ? this.file() : null;
     this.message.set(null);
-    this.justSaved.set(false);
     this.saving.set(true);
     // New places a fact line typed are created first; the form then holds them, so a save that fails does not create them twice.
     withPlacesCreated(form, (names, parentPlaceId) => this.edits.createPlacePath(names, parentPlaceId)).subscribe({
@@ -712,7 +720,6 @@ export class CitationPage {
 
   private saveChanges(id: string, form: CitationForm): void {
     this.message.set(null);
-    this.justSaved.set(false);
     this.saving.set(true);
     this.edits
       .saveCitation(id, toSaveRequest(form, this.loaded()))

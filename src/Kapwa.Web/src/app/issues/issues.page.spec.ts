@@ -41,20 +41,20 @@ const examples = [
     category: 'privacy',
     detail: 'names',
     record: { type: 'citation', id: 'c1' },
-    untrusted: { record: 'Baptisms', locator: 'p4', people: ['Ana Reyes'] },
+    untrusted: { record: 'Baptisms', locator: 'p4', people: ['Ana Reyes'], records: [] },
   }),
   issueView('b', {
     kind: 'living_name_in_text',
     category: 'privacy',
     detail: 'title',
     record: { type: 'source', id: 's1' },
-    untrusted: { record: 'Photo of Ana', locator: null, people: ['Ana Reyes'] },
+    untrusted: { record: 'Photo of Ana', locator: null, people: ['Ana Reyes'], records: [] },
   }),
   issueView('c', {
     factType: 'baptism',
     date: '1890',
     otherDate: '1892',
-    untrusted: { record: 'Pedro Reyes', locator: null, people: [] },
+    untrusted: { record: 'Pedro Reyes', locator: null, people: [], records: [] },
   }),
 ];
 
@@ -88,12 +88,15 @@ describe('IssuesPage', () => {
       'Parent not older than child',
       'Born after a parent’s death',
       'Relationship recorded twice',
+      'Parent-child loop',
+      'Citation loaded twice',
+      'Couple recorded twice',
       'Citation about a living person',
       'Research note about a living person',
       'Original of a living person’s photo',
       'Living person named in text',
     ]);
-    document.getElementById(options[5].htmlFor)!.click();
+    document.getElementById(options[8].htmlFor)!.click();
     expect(await answer(page(examples))).toEqual({ kind: 'citation_about_living', pageSize: '50' });
     expect(address()).toEqual({ kind: 'citation_about_living' });
 

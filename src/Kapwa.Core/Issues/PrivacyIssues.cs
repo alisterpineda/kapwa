@@ -33,8 +33,9 @@ internal static class PrivacyIssues
             Associations.TryGetValue(id, out (Guid From, Guid To) ends) ? [ends.From, ends.To] : [];
     }
 
-    // One row's text that others can read, and the record whose page shows it. Values are looked through together.
-    private sealed record Text(string Detail, Guid RowId, IssueRecordView Record, params string?[] Values);
+    // One row's text that others can read, and the record whose page shows it, which may be the row itself. Values are looked
+    // through together.
+    private sealed record Text(string Detail, IssueRecordView Row, IssueRecordView Record, params string?[] Values);
 
     public static async Task<List<Issue>> FindAsync(KapwaDbContext db, IQueryable<Guid> livingQuery, bool sourceFiles, CancellationToken ct)
     {
@@ -97,14 +98,19 @@ internal static class PrivacyIssues
         var links = await db.CitationLinks.AsNoTracking()
             .Select(l => new { l.CitationId, l.FactId, l.RelationshipId, l.AssociationId })
             .ToListAsync(ct);
-        ILookup<Guid, Guid> livingBackedBy = links
+        var backed = links
             .SelectMany(
                 l => l.FactId is { } fact ? ties.OwnersOfFact[fact]
                     : l.RelationshipId is { } relationship ? ties.EndsOfRelationship(relationship)
                     : ties.EndsOfAssociation(l.AssociationId!.Value),
-                (l, person) => (l.CitationId, Person: person))
+                (l, person) => (
+                    l.CitationId,
+                    Person: person,
+                    Record: Target(l.FactId, l.RelationshipId, l.AssociationId)!))
             .Where(l => ties.Living.Contains(l.Person))
-            .ToLookup(l => l.CitationId, l => l.Person);
+            .ToList();
+        ILookup<Guid, Guid> livingBackedBy = backed.ToLookup(l => l.CitationId, l => l.Person);
+        ILookup<Guid, IssueRecordView> backedRecords = backed.ToLookup(l => l.CitationId, l => l.Record);
 
         return openCitations
             .Where(c => livingNamedOn.Contains(c) || livingBackedBy.Contains(c))
@@ -113,6 +119,7 @@ internal static class PrivacyIssues
                 livingNamedOn.Contains(c) ? Names : Backs,
                 new(RecordTypes.Citation, c),
                 livingNamedOn.Contains(c) ? livingNamedOn[c] : livingBackedBy[c],
+                livingNamedOn.Contains(c) ? [] : backedRecords[c],
                 c));
     }
 
@@ -129,20 +136,31 @@ internal static class PrivacyIssues
             .Where(l => l.CitationId != null)
             .Select(l => new { l.NoteId, CitationId = l.CitationId!.Value })
             .ToListAsync(ct);
-        ILookup<Guid, Guid> peopleOfNote = about
+        // A link to a person leads nowhere beyond that person, so it has no record of its own.
+        var led = about
             .SelectMany(
                 l => l.PersonId is { } person ? [person]
                     : l.FactId is { } fact ? ties.InFact[fact]
                     : ties.EndsOfRelationship(l.RelationshipId!.Value),
-                (l, person) => (l.NoteId, Person: person))
+                (l, person) => (
+                    l.NoteId,
+                    Person: person,
+                    Record: Target(l.FactId, l.RelationshipId, null)))
             .Where(l => ties.Living.Contains(l.Person))
-            .Concat(cited.SelectMany(l => livingNamedOn[l.CitationId], (l, person) => (l.NoteId, Person: person)))
-            .ToLookup(l => l.NoteId, l => l.Person);
+            .Concat(cited.SelectMany(
+                l => livingNamedOn[l.CitationId],
+                (l, person) => (l.NoteId, Person: person, Record: (IssueRecordView?)new(RecordTypes.Citation, l.CitationId))))
+            .ToList();
+        ILookup<Guid, Guid> peopleOfNote = led.ToLookup(l => l.NoteId, l => l.Person);
+        ILookup<Guid, IssueRecordView> recordsOfNote = led
+            .Where(l => l.Record is not null)
+            .ToLookup(l => l.NoteId, l => l.Record!);
 
         List<Guid> openNotes = await db.ResearchNotes.AsNoTracking().Where(n => !n.IsPrivate).Select(n => n.Id).ToListAsync(ct);
         return openNotes
             .Where(peopleOfNote.Contains)
-            .Select(note => Found(IssueKinds.NoteAboutLiving, null, new(RecordTypes.ResearchNote, note), peopleOfNote[note], note));
+            .Select(note => Found(
+                IssueKinds.NoteAboutLiving, null, new(RecordTypes.ResearchNote, note), peopleOfNote[note], recordsOfNote[note], note));
     }
 
     // The source files a living person's photo was framed from, which anyone who may open source files can see whole.
@@ -159,7 +177,13 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         return files
             .Where(f => peopleOfFile.Contains(f.Id))
-            .Select(f => Found(IssueKinds.PhotoOriginal, null, new(RecordTypes.Source, f.SourceId), peopleOfFile[f.Id], f.Id));
+            .Select(f => Found(
+                IssueKinds.PhotoOriginal,
+                null,
+                new(RecordTypes.Source, f.SourceId),
+                peopleOfFile[f.Id],
+                [new(RecordTypes.Media, f.Id)],
+                f.Id));
     }
 
     // One issue for each text that writes a living person's full name.
@@ -185,7 +209,8 @@ internal static class PrivacyIssues
             Guid[] people = [.. named];
             if (people.Length > 0)
             {
-                issues.Add(Found(IssueKinds.LivingNameInText, text.Detail, text.Record, people, text.Detail, text.RowId));
+                IEnumerable<IssueRecordView> row = text.Row == text.Record ? [] : [text.Row];
+                issues.Add(Found(IssueKinds.LivingNameInText, text.Detail, text.Record, people, row, text.Detail, text.Row.Id));
             }
         }
 
@@ -223,15 +248,15 @@ internal static class PrivacyIssues
         foreach (var source in sources)
         {
             IssueRecordView record = new(RecordTypes.Source, source.Id);
-            texts.Add(new Text(Title, source.Id, record, source.Title));
-            texts.Add(new Text(Notes, source.Id, record, source.Notes));
+            texts.Add(new Text(Title, record, record, source.Title));
+            texts.Add(new Text(Notes, record, record, source.Notes));
         }
 
         var holdings = await db.Holdings.AsNoTracking()
             .Where(h => h.Note != null && db.Sources.Any(s => s.Id == h.SourceId && !s.IsPrivate))
             .Select(h => new { h.Id, h.SourceId, h.Note })
             .ToListAsync(ct);
-        texts.AddRange(holdings.Select(h => new Text(Notes, h.Id, new(RecordTypes.Source, h.SourceId), h.Note)));
+        texts.AddRange(holdings.Select(h => new Text(Notes, new(RecordTypes.Holding, h.Id), new(RecordTypes.Source, h.SourceId), h.Note)));
 
         if (sourceFiles)
         {
@@ -242,8 +267,9 @@ internal static class PrivacyIssues
             foreach (var file in files)
             {
                 IssueRecordView record = new(RecordTypes.Source, file.SourceId);
-                texts.Add(new Text(FileName, file.Id, record, file.Name, file.OriginalFileName));
-                texts.Add(new Text(Notes, file.Id, record, file.Notes));
+                IssueRecordView row = new(RecordTypes.Media, file.Id);
+                texts.Add(new Text(FileName, row, record, file.Name, file.OriginalFileName));
+                texts.Add(new Text(Notes, row, record, file.Notes));
             }
         }
 
@@ -251,7 +277,7 @@ internal static class PrivacyIssues
             .Where(c => c.Notes != null)
             .Select(c => new { c.Id, c.Notes })
             .ToListAsync(ct);
-        texts.AddRange(citations.Select(c => new Text(Notes, c.Id, new(RecordTypes.Citation, c.Id), c.Notes)));
+        texts.AddRange(citations.Select(c => Own(Notes, RecordTypes.Citation, c.Id, c.Notes)));
 
         var citationNames = await db.CitationNames.AsNoTracking()
             .Where(n => n.Notes != null)
@@ -259,26 +285,27 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         texts.AddRange(citationNames
             .Where(n => openCitations.Contains(n.CitationId))
-            .Select(n => new Text(Notes, n.Id, new(RecordTypes.Citation, n.CitationId), n.Notes)));
+            .Select(n => new Text(Notes, new(RecordTypes.CitationName, n.Id), new(RecordTypes.Citation, n.CitationId), n.Notes)));
 
         var images = await db.CitationImages.AsNoTracking()
             .Select(i => new { i.Id, i.CitationId, i.Name, i.OriginalFileName })
             .ToListAsync(ct);
         texts.AddRange(images
             .Where(i => openCitations.Contains(i.CitationId))
-            .Select(i => new Text(FileName, i.Id, new(RecordTypes.Citation, i.CitationId), i.Name, i.OriginalFileName)));
+            .Select(i => new Text(
+                FileName, new(RecordTypes.CitationImage, i.Id), new(RecordTypes.Citation, i.CitationId), i.Name, i.OriginalFileName)));
 
         var repositories = await db.Repositories.AsNoTracking()
             .Where(r => r.Notes != null)
             .Select(r => new { r.Id, r.Notes })
             .ToListAsync(ct);
-        texts.AddRange(repositories.Select(r => new Text(Notes, r.Id, new(RecordTypes.Repository, r.Id), r.Notes)));
+        texts.AddRange(repositories.Select(r => Own(Notes, RecordTypes.Repository, r.Id, r.Notes)));
 
         var places = await db.Places.AsNoTracking()
             .Where(p => p.Notes != null)
             .Select(p => new { p.Id, p.Notes })
             .ToListAsync(ct);
-        texts.AddRange(places.Select(p => new Text(Notes, p.Id, new(RecordTypes.Place, p.Id), p.Notes)));
+        texts.AddRange(places.Select(p => Own(Notes, RecordTypes.Place, p.Id, p.Notes)));
 
         var persons = await db.Persons.AsNoTracking()
             .Where(p => p.Notes != null)
@@ -286,7 +313,7 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         texts.AddRange(persons
             .Where(p => !ties.Living.Contains(p.Id))
-            .Select(p => new Text(Notes, p.Id, new(RecordTypes.Person, p.Id), p.Notes)));
+            .Select(p => Own(Notes, RecordTypes.Person, p.Id, p.Notes)));
 
         var facts = await db.Facts.AsNoTracking()
             .Where(f => f.Notes != null)
@@ -299,7 +326,7 @@ internal static class PrivacyIssues
                 ? ties.OwnersOfFact[fact.Id]
                 : ties.InFact[fact.Id].Where(id => !ties.Living.Contains(id));
             Guid[] ids = [.. people.Order().Take(1)];
-            texts.AddRange(ids.Select(id => new Text(Notes, fact.Id, new(RecordTypes.Person, id), fact.Notes)));
+            texts.AddRange(ids.Select(id => new Text(Notes, new(RecordTypes.Fact, fact.Id), new(RecordTypes.Person, id), fact.Notes)));
         }
 
         var relationships = await db.Relationships.AsNoTracking()
@@ -308,7 +335,7 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         texts.AddRange(relationships
             .Where(r => !ties.Living.Contains(r.FromPersonId) && !ties.Living.Contains(r.ToPersonId))
-            .Select(r => new Text(Notes, r.Id, new(RecordTypes.Person, r.ToPersonId), r.Notes)));
+            .Select(r => new Text(Notes, new(RecordTypes.Relationship, r.Id), new(RecordTypes.Person, r.ToPersonId), r.Notes)));
 
         var associations = await db.Associations.AsNoTracking()
             .Where(a => a.Notes != null)
@@ -316,7 +343,7 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         texts.AddRange(associations
             .Where(a => !ties.Living.Contains(a.FromPersonId) && !ties.Living.Contains(a.ToPersonId))
-            .Select(a => new Text(Notes, a.Id, new(RecordTypes.Person, a.FromPersonId), a.Notes)));
+            .Select(a => new Text(Notes, new(RecordTypes.Association, a.Id), new(RecordTypes.Person, a.FromPersonId), a.Notes)));
 
         var notes = await db.ResearchNotes.AsNoTracking()
             .Where(n => !n.IsPrivate)
@@ -325,14 +352,35 @@ internal static class PrivacyIssues
         foreach (var note in notes)
         {
             IssueRecordView record = new(RecordTypes.ResearchNote, note.Id);
-            texts.Add(new Text(Title, note.Id, record, note.Title));
-            texts.Add(new Text(Body, note.Id, record, note.Text));
+            texts.Add(new Text(Title, record, record, note.Title));
+            texts.Add(new Text(Body, record, record, note.Text));
         }
 
         return texts;
     }
 
-    private static Issue Found(string kind, string? detail, IssueRecordView record, IEnumerable<Guid> people, params object[] keyParts)
+    // The fact, relationship or association a link is to, or null when it is to something else.
+    private static IssueRecordView? Target(Guid? factId, Guid? relationshipId, Guid? associationId) =>
+        factId is { } fact ? new(RecordTypes.Fact, fact)
+        : relationshipId is { } relationship ? new(RecordTypes.Relationship, relationship)
+        : associationId is { } association ? new(RecordTypes.Association, association)
+        : null;
+
+    // Text a record holds itself, such as its own notes.
+    private static Text Own(string detail, string type, Guid id, string? value)
+    {
+        IssueRecordView record = new(type, id);
+        return new Text(detail, record, record, value);
+    }
+
+    // Leads are the records through which the record exposes the people, beside the record and the people themselves.
+    private static Issue Found(
+        string kind,
+        string? detail,
+        IssueRecordView record,
+        IEnumerable<Guid> people,
+        IEnumerable<IssueRecordView> leads,
+        params object[] keyParts)
     {
         Guid[] ids = [.. people.Distinct().Order()];
         return new Issue(
@@ -340,7 +388,11 @@ internal static class PrivacyIssues
             kind,
             Issue.FingerprintOf([detail, .. ids.Select(id => id.ToString())]),
             record,
-            [record, .. ids.Select(id => new IssueRecordView(RecordTypes.Person, id))],
+            [
+                record,
+                .. ids.Select(id => new IssueRecordView(RecordTypes.Person, id)),
+                .. leads.Distinct().OrderBy(r => r.Type, StringComparer.Ordinal).ThenBy(r => r.Id),
+            ],
             detail);
     }
 }

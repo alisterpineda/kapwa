@@ -289,6 +289,343 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_issue_names_each_record_involved()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
+
+        Task<JsonElement> EditAsync(string tool, string arguments) => McpTestClient.CallOkAsync(mcp, tool, arguments, ct);
+        Task<Guid> PersonAsync(string name) => McpTestClient.CreatePersonAsync(mcp, name, ct);
+        Task<Guid> FactAsync(Guid person, string type, string date) =>
+            McpTestClient.AddFactAsync(mcp, type, type is "birth" or "baptism" ? "child" : "subject", person, date, ct);
+
+        async Task<Guid> RelateAsync(Guid parent, Guid child, string type = "birth") =>
+            (await EditAsync(
+                "create_relationship",
+                $$$"""{"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "relationshipType": "{{{type}}}"}"""))
+                .GetProperty("relationshipId").GetGuid();
+
+        // A baptism before the earlier of two births.
+        Guid pedro = await PersonAsync("Pedro Reyes");
+        Guid pedroBirth = await FactAsync(pedro, "birth", "1892");
+        await FactAsync(pedro, "birth", "1900");
+        Guid pedroBaptism = await FactAsync(pedro, "baptism", "1890");
+
+        // A father born after his child, and a child born after their mother's death.
+        Guid jose = await PersonAsync("Jose Young");
+        Guid joseBirth = await FactAsync(jose, "birth", "1890");
+        Guid elder = await PersonAsync("Elder Child");
+        Guid elderBirth = await FactAsync(elder, "birth", "1885");
+        Guid young = await RelateAsync(jose, elder);
+        Guid maria = await PersonAsync("Maria Mother");
+        await EditAsync("update_person", $$$"""{"personId": "{{{maria}}}", "sex": "female"}""");
+        Guid mariaDeath = await FactAsync(maria, "death", "1900");
+        Guid late = await PersonAsync("Lorenzo Late");
+        Guid lateBirth = await FactAsync(late, "birth", "1905");
+        Guid posthumous = await RelateAsync(maria, late);
+
+        // The same parent and child twice.
+        Guid carmen = await PersonAsync("Carmen Parent");
+        Guid dario = await PersonAsync("Dario Doubled");
+        Guid[] doubled = [await RelateAsync(carmen, dario), await RelateAsync(carmen, dario, "adopted")];
+
+        // Ana is living and Carlos is dead.
+        Guid ana = await PersonAsync("Ana Cruz");
+        Guid anaBirth = await FactAsync(ana, "birth", "1990");
+        Guid carlos = await PersonAsync("Carlos Lim");
+        Guid carlosBirth = await FactAsync(carlos, "birth", "1850");
+        Guid carlosDeath = await FactAsync(carlos, "death", "1900");
+        await EditAsync("update_fact", $$$"""{"factId": "{{{carlosDeath}}}", "notes": "Told by Ana Cruz."}""");
+
+        async Task<Guid> LoadAsync(string title, string names = "") =>
+            (await EditAsync(
+                "add_citation",
+                $$$"""{"source": {"title": "{{{title}}}"}, "citation": {"locator": "folio 1"}, "names": [{{{names}}}]}"""))
+                .GetProperty("citationId").GetGuid();
+
+        Guid naming = await LoadAsync("Alpha register", $$$"""{"ref": "a", "personId": "{{{ana}}}"}""");
+        Guid backing = await LoadAsync("Beta register");
+        async Task BackAsync(string kind, object body) =>
+            Assert.True((await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/citations/{backing}/{kind}", body, ct)).IsSuccessStatusCode);
+
+        await BackAsync("facts", new { factId = anaBirth });
+        await BackAsync("facts", new { factId = carlosBirth });
+        Guid step = await RelateAsync(ana, carlos, "step");
+        await BackAsync("relationships", new { fromPersonId = ana, toPersonId = carlos });
+        Guid friendship = (await EditAsync(
+            "create_association",
+            $$$"""{"fromPersonId": "{{{carlos}}}", "toPersonId": "{{{ana}}}", "role": "friend", "citations": [{"citationId": "{{{backing}}}"}]}"""))
+            .GetProperty("associationId").GetGuid();
+
+        Guid note = (await EditAsync(
+            "create_research_note",
+            $$$"""
+            {"title": "Her birth", "links": [
+              {"relationshipId": "{{{step}}}"}, {"factId": "{{{anaBirth}}}"}, {"personId": "{{{ana}}}"},
+              {"citationId": "{{{naming}}}"}, {"factId": "{{{carlosBirth}}}"}]}
+            """)).GetProperty("noteId").GetGuid();
+
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
+
+        JsonElement Issue(string kind, Guid record) => Assert.Single(issues, i =>
+            i.GetProperty("kind").GetString() == kind && i.GetProperty("record").GetProperty("id").GetGuid() == record);
+
+        static string[] Titles(JsonElement issue) =>
+        [
+            .. issue.GetProperty("untrusted").GetProperty("records").EnumerateArray()
+                .Select(r => $"{r.GetProperty("title").GetString()}|{r.GetProperty("locator").GetString()}"),
+        ];
+
+        Assert.Equal(
+            [$"person {pedro}", $"fact {pedroBaptism}", $"fact {pedroBirth}"],
+            Records(Issue("fact_before_birth", pedro)));
+        Assert.Equal(
+            [$"person {elder}", $"person {jose}", $"relationship {young}", $"fact {joseBirth}", $"fact {elderBirth}"],
+            Records(Issue("parent_not_older", elder)));
+        Assert.Equal(
+            [$"person {late}", $"person {maria}", $"relationship {posthumous}", $"fact {lateBirth}", $"fact {mariaDeath}"],
+            Records(Issue("born_after_parent_death", late)));
+        Assert.Equal(
+            [$"person {dario}", $"person {carmen}", .. ById("relationship", doubled)],
+            Records(Issue("duplicate_relationship", dario)));
+        Assert.Equal([$"citation {naming}", $"person {ana}"], Records(Issue("citation_about_living", naming)));
+        Assert.Equal(
+            [$"citation {backing}", $"person {ana}", $"association {friendship}", $"fact {anaBirth}", $"relationship {step}"],
+            Records(Issue("citation_about_living", backing)));
+        Assert.Equal(
+            [$"research_note {note}", $"person {ana}", $"citation {naming}", $"fact {anaBirth}", $"relationship {step}"],
+            Records(Issue("note_about_living", note)));
+        Assert.Equal(
+            [$"person {carlos}", $"person {ana}", $"fact {carlosDeath}"],
+            Records(Issue("living_name_in_text", carlos)));
+
+        Assert.Equal(
+            ["Elder Child|", "Jose Young|", "|", "|", "|"],
+            Titles(Issue("parent_not_older", elder)));
+        Assert.Equal(
+            ["Her birth|", "Ana Cruz|", "Alpha register|folio 1", "|", "|"],
+            Titles(Issue("note_about_living", note)));
+        Assert.Equal(
+            ["Alpha register|folio 1", "Ana Cruz|"],
+            Titles(Issue("citation_about_living", naming)));
+    }
+
+    [Fact]
+    public async Task A_person_who_is_their_own_ancestor_is_one_issue()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        Task<Guid> PersonAsync(string name) => McpTestClient.CreatePersonAsync(mcp, name, ct);
+
+        async Task<Guid> RelateAsync(Guid parent, Guid child, string type = "birth", string? status = null) =>
+            (await McpTestClient.CallOkAsync(
+                mcp,
+                "create_relationship",
+                $$$"""{"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}", "relationshipType": "{{{type}}}"{{{(status is null ? "" : $", \"status\": \"{status}\"")}}}}""",
+                ct)).GetProperty("relationshipId").GetGuid();
+
+        // Two people who are each other's parent, and three in a ring.
+        Guid ana = await PersonAsync("Ana Pair");
+        Guid ben = await PersonAsync("Ben Pair");
+        Guid[] pair = [await RelateAsync(ana, ben), await RelateAsync(ben, ana, "adopted")];
+        Guid carlos = await PersonAsync("Carlos Ring");
+        Guid dolores = await PersonAsync("Dolores Ring");
+        Guid elena = await PersonAsync("Elena Ring");
+        Guid[] ring = [await RelateAsync(carlos, dolores), await RelateAsync(dolores, elena, "unknown"), await RelateAsync(elena, carlos)];
+
+        // A loop that needs a disproven relationship, and one that needs a step relationship.
+        Guid felix = await PersonAsync("Felix Disproven");
+        Guid gloria = await PersonAsync("Gloria Disproven");
+        await RelateAsync(felix, gloria);
+        await RelateAsync(gloria, felix, status: "disproven");
+        Guid hector = await PersonAsync("Hector Step");
+        Guid ines = await PersonAsync("Ines Step");
+        await RelateAsync(hector, ines);
+        await RelateAsync(ines, hector, "step");
+
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
+
+        Assert.All(issues, i => Assert.Equal("parent_child_loop", i.GetProperty("kind").GetString()));
+        Assert.Equal(2, issues.Length);
+        foreach ((Guid[] people, Guid[] relationships) in new[] { (new[] { ana, ben }, pair), (new[] { carlos, dolores, elena }, ring) })
+        {
+            Guid[] byId = [.. people.Order()];
+            JsonElement issue = Assert.Single(issues, i => i.GetProperty("record").GetProperty("id").GetGuid() == byId[0]);
+            Assert.Equal("data", issue.GetProperty("category").GetString());
+            Assert.False(issue.GetProperty("canMakePrivate").GetBoolean());
+            Assert.Equal(
+                [.. ById("person", people), .. ById("relationship", relationships)],
+                Records(issue));
+            Assert.Equal(byId[1..].Order(), issue.GetProperty("personIds").EnumerateArray().Select(p => p.GetGuid()).Order());
+        }
+    }
+
+    [Fact]
+    public async Task A_citation_loaded_twice_is_listed_with_both_citations()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // The same record saved twice, its names linked to different people, both dead so that neither citation shows the living.
+        async Task<Guid> LoadAsync(string title, string locator, string name)
+        {
+            Guid person = await McpTestClient.CreatePersonAsync(mcp, name, ct);
+            await McpTestClient.AddFactAsync(mcp, "death", "subject", person, "1900", ct);
+            HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+            {
+                source = new { title },
+                citation = new { locator, repositories = new[] { new { repositoryName = "Archive", url = "https://example.org/page" } } },
+                names = new[] { new { @ref = "a", nameAsWritten = "José Cruz", personId = person } },
+            }, ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            return (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+        }
+
+        Guid first = await LoadAsync("Baptisms", "f. 23v", "Jose Cruz");
+        Guid second = await LoadAsync("Parish box", "F. 23V", "Another Cruz");
+
+        JsonElement issue = Assert.Single(await IssuesAsync(factory, web, ct));
+
+        Guid[] ids = [.. new[] { first, second }.Order()];
+        Assert.Equal("duplicate_citation", issue.GetProperty("kind").GetString());
+        Assert.Equal("data", issue.GetProperty("category").GetString());
+        Assert.Equal("citation", issue.GetProperty("record").GetProperty("type").GetString());
+        Assert.Equal(ids[0], issue.GetProperty("record").GetProperty("id").GetGuid());
+        Assert.Equal(ById("citation", ids), Records(issue));
+        Assert.Empty(issue.GetProperty("personIds").EnumerateArray());
+        Assert.False(issue.GetProperty("canMakePrivate").GetBoolean());
+
+        HttpResponseMessage refused = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Post, "/api/issues/make-private", new { keys = new[] { issue.GetProperty("key").GetString() } }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Single(await IssuesAsync(factory, web, ct));
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{second}", null, ct)).StatusCode);
+        Assert.Empty(await IssuesAsync(factory, web, ct));
+    }
+
+    [Fact]
+    public async Task A_parent_or_child_added_again_is_saved_and_listed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+
+        Task<Guid> PersonAsync(string name) => WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = name }, ct);
+
+        // A parent added twice from the child's page, and a child added twice from the parent's.
+        Guid rosa = await PersonAsync("Rosa Child");
+        Guid pedro = await PersonAsync("Pedro Parent");
+        Guid[] fromChild =
+        [
+            await RelativeAsync(web, rosa, "parent", pedro, "relationshipId", ct),
+            await RelativeAsync(web, rosa, "parent", pedro, "relationshipId", ct),
+        ];
+        Guid ana = await PersonAsync("Ana Parent");
+        Guid luis = await PersonAsync("Luis Child");
+        Guid[] fromParent =
+        [
+            await RelativeAsync(web, ana, "child", luis, "relationshipId", ct),
+            await RelativeAsync(web, ana, "child", luis, "relationshipId", ct),
+        ];
+
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
+
+        Assert.Equal(2, issues.Length);
+        Assert.All(issues, i => Assert.Equal("duplicate_relationship", i.GetProperty("kind").GetString()));
+        foreach ((Guid child, Guid parent, Guid[] relationships) in new[] { (rosa, pedro, fromChild), (luis, ana, fromParent) })
+        {
+            JsonElement issue = Assert.Single(issues, i => i.GetProperty("record").GetProperty("id").GetGuid() == child);
+            Assert.Equal([$"person {child}", $"person {parent}", .. ById("relationship", relationships)], Records(issue));
+        }
+    }
+
+    [Fact]
+    public async Task A_couple_recorded_twice_is_listed_unless_every_fact_is_dated()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+
+        Task<Guid> PersonAsync(string name) => WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = name }, ct);
+
+        Task<Guid> CoupleAsync(Guid one, Guid other, string type = "marriage") =>
+            RelativeAsync(web, one, "spouse", other, "factId", ct, type);
+
+        async Task DateAsync(Guid fact, string date) =>
+            Assert.Equal(
+                HttpStatusCode.NoContent,
+                (await WebTestClient.SendJsonAsync(
+                    web, HttpMethod.Put, $"/api/facts/{fact}", new { value = (string?)null, date, placeId = (Guid?)null }, ct)).StatusCode);
+
+        // Two undated marriages, one dated beside one undated, and a marriage with a partnership.
+        Guid ana = await PersonAsync("Ana Undated");
+        Guid ben = await PersonAsync("Ben Undated");
+        Guid[] undated = [await CoupleAsync(ana, ben), await CoupleAsync(ben, ana)];
+        Guid carlos = await PersonAsync("Carlos Halfdated");
+        Guid dolores = await PersonAsync("Dolores Halfdated");
+        Guid[] halfDated = [await CoupleAsync(carlos, dolores, "partnership"), await CoupleAsync(carlos, dolores, "partnership")];
+        await DateAsync(halfDated[0], "1900");
+        Guid elena = await PersonAsync("Elena Both");
+        Guid felix = await PersonAsync("Felix Both");
+        await CoupleAsync(elena, felix);
+        await CoupleAsync(elena, felix, "partnership");
+
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
+
+        static JsonElement About(JsonElement[] issues, params Guid[] people) =>
+            Assert.Single(issues, i => i.GetProperty("record").GetProperty("id").GetGuid() == people.Order().First());
+
+        Assert.Equal(2, issues.Length);
+        Assert.All(issues, i => Assert.Equal("duplicate_couple_fact", i.GetProperty("kind").GetString()));
+        foreach ((Guid[] people, Guid[] facts, string type) in new[]
+        {
+            (new[] { ana, ben }, undated, "marriage"), (new[] { carlos, dolores }, halfDated, "partnership"),
+        })
+        {
+            JsonElement issue = About(issues, people);
+            Assert.Equal("data", issue.GetProperty("category").GetString());
+            Assert.Equal(type, issue.GetProperty("factType").GetString());
+            Assert.False(issue.GetProperty("canMakePrivate").GetBoolean());
+            Assert.Equal([.. ById("person", people), .. ById("fact", facts)], Records(issue));
+            Assert.Equal([people.Order().Last()], issue.GetProperty("personIds").EnumerateArray().Select(p => p.GetGuid()));
+        }
+
+        // Once every fact of a couple is dated, they are no longer listed.
+        await DateAsync(halfDated[1], "1905");
+        JsonElement left = Assert.Single(await IssuesAsync(factory, web, ct));
+        Assert.Equal(ById("person", ana, ben), Records(left).Take(2));
+        await DateAsync(undated[0], "1890");
+        await DateAsync(undated[1], "1891");
+        Assert.Empty(await IssuesAsync(factory, web, ct));
+
+        // A third marriage with no date joins the others in one issue.
+        Guid third = await CoupleAsync(ana, ben);
+        JsonElement joined = Assert.Single(await IssuesAsync(factory, web, ct));
+        Assert.Equal([.. ById("person", ana, ben), .. ById("fact", [.. undated, third])], Records(joined));
+    }
+
+    [Fact]
     public async Task The_list_reports_living_people_s_names_in_text_others_can_read()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -419,6 +756,16 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Equal(Sorted([.. otherRows, .. fileRows]), Sorted(issues.Select(Row)));
         Assert.Equal(issues.Length, issues.Select(i => i.GetProperty("key").GetString()).Distinct().Count());
 
+        // Text on a row beside the record it is reported on names that row too.
+        Assert.Equal(
+            ["association", "citation_image", "citation_name", "fact", "holding", "media", "relationship"],
+            Sorted(issues
+                .Where(i => i.GetProperty("kind").GetString() == "living_name_in_text")
+                .SelectMany(i => i.GetProperty("records").EnumerateArray().Skip(1))
+                .Select(r => r.GetProperty("type").GetString()!)
+                .Where(type => type != "person")
+                .Distinct()));
+
         JsonElement title = issues.Single(i => i.GetProperty("record").GetProperty("id").GetGuid() == titled);
         Assert.Equal([ana], title.GetProperty("personIds").EnumerateArray().Select(p => p.GetGuid()));
         Assert.True(title.GetProperty("canMakePrivate").GetBoolean());
@@ -495,8 +842,8 @@ public class IssueTests(PostgresFixture postgres)
         }
     }
 
-    // Fills a tree with so many people, half of them living: two facts and one child each, and a citation of its own source
-    // for every second person, which names two people, backs a fact and writes a living person's full name in its notes.
+    // Fills a tree with so many people, half of them living: two facts each, a child for all but the last born, and a citation of
+    // its own source for every second person, which names two people, backs a fact and writes a living person's full name in its notes.
     private static async Task FillAsync(TestDb db, int people, CancellationToken ct)
     {
         int living = people / 2;
@@ -540,7 +887,7 @@ public class IssueTests(PostgresFixture postgres)
             """,
             $"""
             INSERT INTO "Relationships" ("Id", "Version", "CreatedAt", "FromPersonId", "ToPersonId", "RelationshipType", "Order")
-            SELECT {Id(6, "n")}, 1, now(), {Id(1, "n")}, {Id(1, $"1 + (n + 30) % {people}")}, 'birth', 0 {Rows(people)}
+            SELECT {Id(6, "n")}, 1, now(), {Id(1, "n")}, {Id(1, "n + 31")}, 'birth', 0 {Rows(people - 31)}
             """,
             $"""
             INSERT INTO "Sources" ("Id", "Version", "CreatedAt", "Title", "Calendar", "SearchText")
@@ -952,6 +1299,26 @@ public class IssueTests(PostgresFixture postgres)
         issue.GetProperty("record").GetProperty("type").GetString(),
         issue.GetProperty("untrusted").GetProperty("record").GetString(),
         string.Join(", ", issue.GetProperty("untrusted").GetProperty("people").EnumerateArray().Select(p => p.GetString())));
+
+    // Adds a person already in the tree as a relative from another's page, and gives the ID of what that wrote.
+    private static async Task<Guid> RelativeAsync(
+        HttpClient web, Guid page, string relation, Guid personId, string written, CancellationToken ct, string? factType = null)
+    {
+        HttpResponseMessage added = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Post, $"/api/persons/{page}/relatives", new { relation, personId, factType }, ct);
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        return (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty(written).GetGuid();
+    }
+
+    // The records an issue names, each by its type and ID.
+    private static string[] Records(JsonElement issue) =>
+    [
+        .. issue.GetProperty("records").EnumerateArray()
+            .Select(r => $"{r.GetProperty("type").GetString()} {r.GetProperty("id").GetGuid()}"),
+    ];
+
+    // Records of one type as an issue names them, in the order of their IDs.
+    private static string[] ById(string type, params Guid[] ids) => [.. ids.Order().Select(id => $"{type} {id}")];
 
     // The open issues, as a check of the tree as it is now lists them.
     private static async Task<JsonElement[]> IssuesAsync(KapwaApiFactory factory, HttpClient web, CancellationToken ct)

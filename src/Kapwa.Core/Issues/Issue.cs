@@ -14,6 +14,9 @@ public static class IssueKinds
     public const string ParentNotOlder = "parent_not_older";
     public const string BornAfterParentDeath = "born_after_parent_death";
     public const string DuplicateRelationship = "duplicate_relationship";
+    public const string ParentChildLoop = "parent_child_loop";
+    public const string DuplicateCitation = "duplicate_citation";
+    public const string DuplicateCoupleFact = "duplicate_couple_fact";
     public const string CitationAboutLiving = "citation_about_living";
     public const string NoteAboutLiving = "note_about_living";
     public const string PhotoOriginal = "photo_original";
@@ -23,7 +26,10 @@ public static class IssueKinds
     public const string Privacy = "privacy";
 
     private static readonly string[] DataKinds =
-        [FactBeforeBirth, FactAfterDeath, ParentNotOlder, BornAfterParentDeath, DuplicateRelationship];
+    [
+        FactBeforeBirth, FactAfterDeath, ParentNotOlder, BornAfterParentDeath, DuplicateRelationship, ParentChildLoop, DuplicateCitation,
+        DuplicateCoupleFact,
+    ];
 
     private static readonly string[] PrivacyKinds = [CitationAboutLiving, NoteAboutLiving, PhotoOriginal, LivingNameInText];
 

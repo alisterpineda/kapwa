@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Kapwa.Core.Dates;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
@@ -6,12 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Issues;
 
-// The contradictions in the tree's data. One is reported only when it is impossible across every day each date involved can
-// mean: a comparison with an open end is never true, and an undated record says nothing. Several births or deaths recorded
-// for one person together cover the earliest to the latest of them.
+// The contradictions, loops and repeats in the tree's data. Dates contradict each other only when that holds across every day
+// each can mean: a comparison with an open end is never true, and an undated fact contradicts nothing. Several births or deaths
+// recorded for one person together cover the earliest to the latest of them.
 internal static class DataIssues
 {
-    private sealed record Dated(string Type, string Text, DateSpan Span);
+    private sealed record Dated(Guid FactId, string Type, string Text, DateSpan Span);
 
     // The births and deaths that bound what else can be true of a person: the one that may be earliest or latest.
     private sealed record Life(Dated? EarliestBirth, Dated? LatestBirth, Dated? LatestDeath);
@@ -29,7 +31,7 @@ internal static class DataIssues
         {
             if (DateParser.TryParseSpan(fact.Date!, out DateSpan span))
             {
-                facts[fact.Id] = new Dated(fact.Type, fact.Date!, span);
+                facts[fact.Id] = new Dated(fact.Id, fact.Type, fact.Date!, span);
             }
         }
 
@@ -39,18 +41,18 @@ internal static class DataIssues
             .Select(p => new { p.FactId, p.PersonId })
             .Distinct()
             .ToListAsync(ct);
-        ILookup<Guid, (Guid FactId, Dated Fact)> factsOf = participants
+        ILookup<Guid, Dated> factsOf = participants
             .Where(p => facts.ContainsKey(p.FactId) && sexes.ContainsKey(p.PersonId))
             .OrderBy(p => p.FactId)
-            .ToLookup(p => p.PersonId, p => (p.FactId, facts[p.FactId]));
+            .ToLookup(p => p.PersonId, p => facts[p.FactId]);
 
         List<Issue> issues = [];
         Dictionary<Guid, Life> lives = [];
-        foreach (IGrouping<Guid, (Guid FactId, Dated Fact)> person in factsOf)
+        foreach (IGrouping<Guid, Dated> person in factsOf)
         {
-            Life life = LifeOf(person.Select(f => f.Fact));
+            Life life = LifeOf(person);
             lives[person.Key] = life;
-            issues.AddRange(person.Select(f => FactIssue(person.Key, f.FactId, f.Fact, life)).OfType<Issue>());
+            issues.AddRange(person.Select(f => FactIssue(person.Key, f, life)).OfType<Issue>());
         }
 
         var relationships = await db.Relationships.AsNoTracking()
@@ -69,13 +71,13 @@ internal static class DataIssues
 
             if (parent.EarliestBirth is { } born && born.Span.Earliest >= latest.Span.Latest)
             {
-                issues.Add(ParentIssue(IssueKinds.ParentNotOlder, relationship.Id, relationship.FromPersonId, relationship.ToPersonId, born.Text, latest.Text));
+                issues.Add(ParentIssue(IssueKinds.ParentNotOlder, relationship.Id, relationship.FromPersonId, relationship.ToPersonId, born, latest));
             }
 
             if (parent.LatestDeath is { } died
                 && earliest.Span.Earliest > LastBirthDay(died.Span.Latest, sexes[relationship.FromPersonId]))
             {
-                issues.Add(ParentIssue(IssueKinds.BornAfterParentDeath, relationship.Id, relationship.FromPersonId, relationship.ToPersonId, earliest.Text, died.Text));
+                issues.Add(ParentIssue(IssueKinds.BornAfterParentDeath, relationship.Id, relationship.FromPersonId, relationship.ToPersonId, earliest, died));
             }
         }
 
@@ -88,9 +90,102 @@ internal static class DataIssues
                 IssueKinds.DuplicateRelationship,
                 Issue.FingerprintOf([.. g.Select(r => r.Id).Order().Select(id => id.ToString())]),
                 PersonRecord(g.Key.Child),
-                [PersonRecord(g.Key.Child), PersonRecord(g.Key.Parent)])));
+                [
+                    PersonRecord(g.Key.Child),
+                    PersonRecord(g.Key.Parent),
+                    .. g.Select(r => r.Id).Order().Select(id => new IssueRecordView(RecordTypes.Relationship, id)),
+                ])));
+
+        // An ancestor is whoever a walk of the tree would reach, so a loop through a step, foster or guardian parent is none.
+        issues.AddRange(ParentLoops
+            .Find(relationships
+                .Where(r => Lineage.Follows(r.RelationshipType) && sexes.ContainsKey(r.FromPersonId) && sexes.ContainsKey(r.ToPersonId))
+                .Select(r => new ParentTie(r.Id, r.FromPersonId, r.ToPersonId)))
+            .Select(LoopIssue));
+
+        issues.AddRange(await DuplicateCitationsAsync(db, ct));
+
+        string[] beginning = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple == Vocabulary.CoupleBegins).Select(d => d.Type)];
+        var couples = await db.Facts.AsNoTracking()
+            .Where(f => beginning.Contains(f.Type))
+            .Select(f => new { f.Id, f.Type, f.Date })
+            .ToDictionaryAsync(f => f.Id, ct);
+        issues.AddRange(participants
+            .Where(p => couples.ContainsKey(p.FactId) && sexes.ContainsKey(p.PersonId))
+            .GroupBy(p => p.FactId)
+            .SelectMany(fact =>
+            {
+                Guid[] people = [.. fact.Select(p => p.PersonId).Order()];
+                return people.SelectMany((first, i) => people.Skip(i + 1)
+                    .Select(second => (couples[fact.Key].Type, First: first, Second: second, Fact: (Id: fact.Key, couples[fact.Key].Date))));
+            })
+            .GroupBy(c => (c.Type, c.First, c.Second), c => c.Fact)
+            .Where(couple => couple.Count() > 1 && couple.Any(f => f.Date is null))
+            .Select(couple => CoupleIssue(couple.Key.Type, couple.Key.First, couple.Key.Second, [.. couple.OrderBy(f => f.Id)])));
         return issues;
     }
+
+    // The marriages, or the partnerships, of one couple, which may be one recorded more than once when any has no date. The issue
+    // is about the person with the lower ID.
+    private static Issue CoupleIssue(string type, Guid firstId, Guid secondId, IReadOnlyList<(Guid Id, string? Date)> facts) =>
+        new(
+            Issue.KeyOf(IssueKinds.DuplicateCoupleFact, type, firstId, secondId),
+            IssueKinds.DuplicateCoupleFact,
+            Issue.FingerprintOf([.. facts.SelectMany(f => new[] { f.Id.ToString(), f.Date })]),
+            PersonRecord(firstId),
+            [PersonRecord(firstId), PersonRecord(secondId), .. facts.Select(f => new IssueRecordView(RecordTypes.Fact, f.Id))],
+            FactType: type);
+
+    private static async Task<IEnumerable<Issue>> DuplicateCitationsAsync(KapwaDbContext db, CancellationToken ct)
+    {
+        ILookup<Guid, string> links = (await db.CitationHoldings.AsNoTracking()
+                .Where(h => h.Url != null)
+                .Select(h => new { h.CitationId, h.Url })
+                .ToListAsync(ct))
+            .ToLookup(h => h.CitationId, h => h.Url!);
+        ILookup<Guid, string> names = (await db.CitationNames.AsNoTracking()
+                .Where(n => n.NameAsWritten != null && db.CitationHoldings.Any(h => h.CitationId == n.CitationId && h.Url != null))
+                .Select(n => new { n.CitationId, n.NameAsWritten })
+                .ToListAsync(ct))
+            .ToLookup(n => n.CitationId, n => n.NameAsWritten!);
+        Dictionary<Guid, LoadedCitation> citations = (await db.Citations.AsNoTracking()
+                .Where(c => db.CitationHoldings.Any(h => h.CitationId == c.Id && h.Url != null))
+                .Select(c => new { c.Id, c.Locator })
+                .ToListAsync(ct))
+            .ToDictionary(c => c.Id, c => new LoadedCitation(c.Id, c.Locator, [.. links[c.Id]], [.. names[c.Id]]));
+        return LoadedTwice.Find(citations.Values).Select(p => CitationIssue(citations[p.First], citations[p.Second]));
+    }
+
+    // The issue is about the citation with the lower ID. Each citation's values are counted, so that a value moved from one to
+    // the other, or from a name to a place, changes the fingerprint.
+    private static Issue CitationIssue(LoadedCitation first, LoadedCitation second)
+    {
+        IEnumerable<string> Values(LoadedCitation citation)
+        {
+            string[] names = [.. LoadedTwice.ComparedNames(citation.Names)];
+            return [LoadedTwice.ComparedPlace(citation.Locator), names.Length.ToString(CultureInfo.InvariantCulture), .. names];
+        }
+
+        IssueRecordView record = new(RecordTypes.Citation, first.Id);
+        return new Issue(
+            Issue.KeyOf(IssueKinds.DuplicateCitation, first.Id, second.Id),
+            IssueKinds.DuplicateCitation,
+            Issue.FingerprintOf([.. Values(first), .. Values(second)]),
+            record,
+            [record, new(RecordTypes.Citation, second.Id)]);
+    }
+
+    // The loop is about the person in it with the lowest ID.
+    private static Issue LoopIssue(ParentLoop loop) =>
+        new(
+            Issue.KeyOf(IssueKinds.ParentChildLoop, loop.PersonIds[0]),
+            IssueKinds.ParentChildLoop,
+            Issue.FingerprintOf([.. loop.RelationshipIds.Select(id => id.ToString())]),
+            PersonRecord(loop.PersonIds[0]),
+            [
+                .. loop.PersonIds.Select(PersonRecord),
+                .. loop.RelationshipIds.Select(id => new IssueRecordView(RecordTypes.Relationship, id)),
+            ]);
 
     private static Life LifeOf(IEnumerable<Dated> facts)
     {
@@ -102,29 +197,29 @@ internal static class DataIssues
     }
 
     // At most one issue for a person's fact. Births are checked against nothing, and a death only against the birth.
-    private static Issue? FactIssue(Guid personId, Guid factId, Dated fact, Life life)
+    private static Issue? FactIssue(Guid personId, Dated fact, Life life)
     {
         if (fact.Type == Vocabulary.Birth)
         {
             return null;
         }
 
-        (string Kind, string OtherDate)? found =
-            life.EarliestBirth is { } birth && fact.Span.Latest < birth.Span.Earliest ? (IssueKinds.FactBeforeBirth, birth.Text)
+        (string Kind, Dated Other)? found =
+            life.EarliestBirth is { } birth && fact.Span.Latest < birth.Span.Earliest ? (IssueKinds.FactBeforeBirth, birth)
             : fact.Type is not (Vocabulary.Death or Vocabulary.Burial)
-                && life.LatestDeath is { } death && fact.Span.Earliest > death.Span.Latest ? (IssueKinds.FactAfterDeath, death.Text)
+                && life.LatestDeath is { } death && fact.Span.Earliest > death.Span.Latest ? (IssueKinds.FactAfterDeath, death)
             : null;
         return found is not { } issue
             ? null
             : new Issue(
-                Issue.KeyOf(issue.Kind, factId, personId),
+                Issue.KeyOf(issue.Kind, fact.FactId, personId),
                 issue.Kind,
-                Issue.FingerprintOf(fact.Text, issue.OtherDate),
+                Issue.FingerprintOf(fact.Text, issue.Other.Text),
                 PersonRecord(personId),
-                [PersonRecord(personId)],
+                [PersonRecord(personId), FactRecord(fact), FactRecord(issue.Other)],
                 FactType: fact.Type,
                 Date: fact.Text,
-                OtherDate: issue.OtherDate);
+                OtherDate: issue.Other.Text);
     }
 
     // The last day a child can be born to a parent who died by the day given: that day for a mother, a year later otherwise.
@@ -132,15 +227,23 @@ internal static class DataIssues
         death is not { } day || parentSex == Vocabulary.Female ? death
         : DateParser.AddYears(day, 1);
 
-    private static Issue ParentIssue(string kind, Guid relationshipId, Guid parentId, Guid childId, string date, string otherDate) =>
+    // Date and other are the facts the two dates come from, which are one fact when the parent and child share it.
+    private static Issue ParentIssue(string kind, Guid relationshipId, Guid parentId, Guid childId, Dated date, Dated other) =>
         new(
             Issue.KeyOf(kind, relationshipId),
             kind,
-            Issue.FingerprintOf(date, otherDate),
+            Issue.FingerprintOf(date.Text, other.Text),
             PersonRecord(childId),
-            [PersonRecord(childId), PersonRecord(parentId)],
-            Date: date,
-            OtherDate: otherDate);
+            [
+                PersonRecord(childId),
+                PersonRecord(parentId),
+                new(RecordTypes.Relationship, relationshipId),
+                .. new[] { FactRecord(date), FactRecord(other) }.Distinct(),
+            ],
+            Date: date.Text,
+            OtherDate: other.Text);
 
     private static IssueRecordView PersonRecord(Guid personId) => new(RecordTypes.Person, personId);
+
+    private static IssueRecordView FactRecord(Dated fact) => new(RecordTypes.Fact, fact.FactId);
 }

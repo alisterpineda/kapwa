@@ -1164,6 +1164,9 @@ export type IssueKind =
   | 'parent_not_older'
   | 'born_after_parent_death'
   | 'duplicate_relationship'
+  | 'parent_child_loop'
+  | 'duplicate_citation'
+  | 'duplicate_couple_fact'
   | 'citation_about_living'
   | 'note_about_living'
   | 'photo_original'
@@ -1172,7 +1175,8 @@ export type IssueKind =
 /**
  * A contradiction in the data or a possible leak about a living person. `detail` says which way the kind applies, such as
  * `names` or `backs`; `date` and `otherDate` are the two dates that contradict each other, as written. `untrusted.record`
- * is what the record is called, and `untrusted.people` the names of `personIds`, in the same order.
+ * is what the record is called, and `untrusted.people` the names of `personIds`, in the same order. `records` is every
+ * record involved, `record` first, and `untrusted.records` what each is called, in the same order.
  */
 export interface IssueView {
   key: string;
@@ -1182,12 +1186,33 @@ export interface IssueView {
   category: 'data' | 'privacy';
   detail: string | null;
   record: { type: 'person' | 'place' | 'source' | 'citation' | 'repository' | 'research_note'; id: string };
+  records: IssueRecordView[];
   personIds: string[];
   factType: string | null;
   date: string | null;
   otherDate: string | null;
   canMakePrivate: boolean;
-  untrusted: { record: string | null; locator: string | null; people: string[] };
+  untrusted: { record: string | null; locator: string | null; people: string[]; records: UntrustedIssueRecord[] };
+}
+
+/** A record an issue involves, which unlike the issue's own `record` need not have a page. */
+export interface IssueRecordView {
+  type:
+    | IssueView['record']['type']
+    | 'fact'
+    | 'relationship'
+    | 'association'
+    | 'holding'
+    | 'media'
+    | 'citation_name'
+    | 'citation_image';
+  id: string;
+}
+
+/** A person's first name, or a titled record's title and a citation's locator; nulls for a record with no name. */
+export interface UntrustedIssueRecord {
+  title: string | null;
+  locator: string | null;
 }
 
 export interface IssueListResult {

@@ -71,7 +71,8 @@ public class RelativeTests(PostgresFixture postgres)
             Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
 
-        await AssertRejectedAsync(luz, new { relation = "parent", personId = pedro }, "relationship_exists");
+        HttpResponseMessage again = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{luz}/relatives", new { relation = "parent", personId = pedro }, ct);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         await AssertRejectedAsync(luz, new { relation = "parent", personId = pedro, person = new { nameAsWritten = "X" } }, "invalid_value");
         await AssertRejectedAsync(luz, new { relation = "parent" }, "invalid_value");
         await AssertRejectedAsync(luz, new { relation = "cousin", personId = pedro }, "invalid_value");
@@ -132,7 +133,8 @@ public class RelativeTests(PostgresFixture postgres)
             Assert.DoesNotContain(read.GetProperty("relationships").EnumerateArray(), r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid() == other);
         }
 
-        await AssertRejectedAsync(maria, new { relation = "spouse", personId = luz }, "relationship_exists");
+        HttpResponseMessage again = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{maria}/relatives", new { relation = "spouse", personId = luz }, ct);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         await AssertRejectedAsync(luz, new { relation = "spouse", personId = luz }, "invalid_participants");
         await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, relationshipType = "unknown" }, "invalid_value");
         await AssertRejectedAsync(luz, new { relation = "spouse", personId = maria, status = "challenged" }, "invalid_value");
@@ -146,14 +148,14 @@ public class RelativeTests(PostgresFixture postgres)
 
         using IServiceScope scope = factory.Services.CreateScope();
         KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-        Assert.Equal(1, (await db.Facts.SingleAsync(f => f.Id == secondFact, ct)).Order);
+        Assert.Equal(2, (await db.Facts.SingleAsync(f => f.Id == secondFact, ct)).Order);
         List<AuditEntry> rows = await db.AuditEntries.Where(a => a.RecordId == ana || a.RecordId == secondFact).ToListAsync(ct);
         Guid batchId = rows.Single(a => a.RecordId == ana && a.OperationType == AuditOperationType.Create).BatchId;
         Assert.Equal(batchId, rows.Single(a => a.RecordId == secondFact && a.OperationType == AuditOperationType.Create).BatchId);
     }
 
     [Fact]
-    public async Task A_partner_is_added_as_an_unsourced_partnership_and_a_second_couple_with_them_is_refused()
+    public async Task A_partner_is_added_as_an_unsourced_partnership_and_a_second_couple_with_them_is_saved()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -194,7 +196,9 @@ public class RelativeTests(PostgresFixture postgres)
         Assert.Equal(new[] { luz, pedro }.Order(), participants.Select(p => p.GetProperty("personId").GetGuid()).Order());
         Assert.Equal("partner", Assert.Single(read.GetProperty("couples").EnumerateArray()).GetProperty("relation").GetString());
 
-        await AssertRejectedAsync(pedro, new { relation = "spouse", personId = luz, factType = "marriage" }, "relationship_exists");
+        HttpResponseMessage married = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Post, $"/api/persons/{pedro}/relatives", new { relation = "spouse", personId = luz, factType = "marriage" }, ct);
+        Assert.Equal(HttpStatusCode.OK, married.StatusCode);
         await AssertRejectedAsync(luz, new { relation = "spouse", personId = ana, factType = "divorce" }, "invalid_value");
         await AssertRejectedAsync(luz, new { relation = "parent", personId = ana, factType = "partnership" }, "invalid_value");
     }

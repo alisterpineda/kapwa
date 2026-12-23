@@ -11,6 +11,9 @@ export const issueKindLabels: Record<IssueKind, string> = {
   parent_not_older: 'Parent not older than child',
   born_after_parent_death: 'Born after a parent’s death',
   duplicate_relationship: 'Relationship recorded twice',
+  parent_child_loop: 'Parent-child loop',
+  duplicate_citation: 'Citation loaded twice',
+  duplicate_couple_fact: 'Couple recorded twice',
   citation_about_living: 'Citation about a living person',
   note_about_living: 'Research note about a living person',
   photo_original: 'Original of a living person’s photo',
@@ -34,6 +37,13 @@ function whenWords(date: string): string {
   return decomposeDate(date).qualifier === 'exact' ? `in ${words}` : words;
 }
 
+/** The citation an issue names beside its own record, by its title and where in its source it is, if it still exists. */
+function otherCitation(issue: IssueView): string {
+  const at = issue.records.findIndex((r) => r.type === 'citation' && r.id !== issue.record.id);
+  const other = issue.untrusted.records[at];
+  return joinKnown([other.title, other.locator], ' ') || 'another citation';
+}
+
 /** What is wrong, in a sentence. */
 export function issueProblem(issue: IssueView): string {
   const names = issue.untrusted.people.map((name) => name || unnamedPersonName);
@@ -53,6 +63,12 @@ export function issueProblem(issue: IssueView): string {
       return `Born ${date}, after the death of ${people} ${whenWords(issue.otherDate ?? '')}`;
     case 'duplicate_relationship':
       return `${people} is recorded as a parent twice`;
+    case 'parent_child_loop':
+      return `Is their own ancestor, through ${people}`;
+    case 'duplicate_citation':
+      return `Also loaded as ${otherCitation(issue)}`;
+    case 'duplicate_couple_fact':
+      return `${label(issue.factType)} with ${people} is recorded twice`;
     case 'citation_about_living':
       return issue.detail === 'backs' ? `Backs a fact or relationship of ${living}: ${people}` : `Names ${living}: ${people}`;
     case 'note_about_living':

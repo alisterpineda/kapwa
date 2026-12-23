@@ -3,7 +3,7 @@ import { issueView } from '../testing/issue';
 import { issueProblem, issueRecord } from './issue-words';
 
 describe('issue words', () => {
-  const people = (...names: string[]) => ({ untrusted: { record: null, locator: null, people: names } });
+  const people = (...names: string[]) => ({ untrusted: { record: null, locator: null, people: names, records: [] } });
   const problem = (overrides: Partial<IssueView>) => issueProblem(issueView('k', overrides));
 
   it('says what contradicts what in a data issue', () => {
@@ -20,6 +20,29 @@ describe('issue words', () => {
     expect(bornAfter('1899-03-05')).toBe('Born 1905, after the death of Jose Reyes on 5 March 1899');
     expect(bornAfter('abt 1880')).toBe('Born 1905, after the death of Jose Reyes about 1880');
     expect(problem({ kind: 'duplicate_relationship', ...people('Jose Reyes') })).toBe('Jose Reyes is recorded as a parent twice');
+  });
+
+  it('says what is recorded twice or loops', () => {
+    expect(problem({ kind: 'parent_child_loop', ...people('Ana Reyes', 'Ben Cruz') })).toBe('Is their own ancestor, through Ana Reyes and Ben Cruz');
+    expect(problem({ kind: 'duplicate_couple_fact', factType: 'marriage', ...people('Ana Reyes') })).toBe('Marriage with Ana Reyes is recorded twice');
+    expect(problem({ kind: 'duplicate_couple_fact', factType: 'partnership', ...people('') })).toBe(
+      'Partnership with Unnamed person is recorded twice',
+    );
+
+    const loadedTwice = (title: string | null, locator: string | null) =>
+      problem({
+        kind: 'duplicate_citation',
+        record: { type: 'citation', id: 'c1' },
+        records: [
+          { type: 'citation', id: 'c1' },
+          { type: 'citation', id: 'c2' },
+        ],
+        untrusted: { record: 'Register of Loay', locator: 'no. 4', people: [], records: [{ title: 'Register of Loay', locator: 'no. 4' }, { title, locator }] },
+      });
+    expect(loadedTwice('Baptisms', 'f. 23v')).toBe('Also loaded as Baptisms f. 23v');
+    expect(loadedTwice('Baptisms', null)).toBe('Also loaded as Baptisms');
+    // Deleted since the check that found it.
+    expect(loadedTwice(null, null)).toBe('Also loaded as another citation');
   });
 
   it('names the living people a record leads to', () => {
@@ -47,7 +70,7 @@ describe('issue words', () => {
 
   it('calls a record by its kind, its name and where in its source it is', () => {
     const record = (type: IssueView['record']['type'], name: string | null, locator: string | null = null) =>
-      issueRecord(issueView('k', { record: { type, id: 'r1' }, untrusted: { record: name, locator, people: [] } }));
+      issueRecord(issueView('k', { record: { type, id: 'r1' }, untrusted: { record: name, locator, people: [], records: [] } }));
 
     expect(record('person', null)).toEqual({ text: 'Person · Unnamed person', path: '/persons' });
     expect(record('place', 'Loay')).toEqual({ text: 'Place · Loay', path: '/places' });

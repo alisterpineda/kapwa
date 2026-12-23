@@ -15,6 +15,7 @@ public sealed record IssueView(
     string Category,
     string? Detail,
     IssueRecordView Record,
+    IReadOnlyList<IssueRecordView> Records,
     IReadOnlyList<Guid> PersonIds,
     string? FactType,
     string? Date,
@@ -22,11 +23,17 @@ public sealed record IssueView(
     bool CanMakePrivate,
     UntrustedIssueText Untrusted);
 
-// Type is person, place, source, citation, repository or research_note: the page the record opens on.
+// Records lists every record the issue involves, the one it is about first, and any of them can be of any type, such as
+// fact or holding. An issue's own Record is one with a page: person, place, source, citation, repository or research_note.
 public sealed record IssueRecordView(string Type, Guid Id);
 
-// People holds the names of PersonIds, in the same order.
-public sealed record UntrustedIssueText(string? Record, string? Locator, IReadOnlyList<string> People);
+// People holds the names of PersonIds and Records what the records are called, each in the same order.
+public sealed record UntrustedIssueText(
+    string? Record, string? Locator, IReadOnlyList<string> People, IReadOnlyList<UntrustedIssueRecord> Records);
+
+// Title is a person's first name, a citation's source title or the title of another record with a page, and Locator where
+// in its source a citation sits. Both are null for a record with no name of its own.
+public sealed record UntrustedIssueRecord(string? Title, string? Locator);
 
 // An issue as it was read: which one, and the values it had then.
 public sealed record ReadIssue(string? Key = null, string? Fingerprint = null);

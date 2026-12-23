@@ -14,7 +14,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
     // The most issues one write may name.
     private const int MaxKeys = 100;
 
-    private sealed record Named(Issue Issue, string? Title, string? Locator, IReadOnlyList<Guid> PersonIds, IReadOnlyList<string> People);
+    private sealed record Named(Issue Issue, UntrustedIssueRecord Record, IReadOnlyList<Guid> PersonIds, IReadOnlyList<string> People);
 
     private sealed class PageRecord
     {
@@ -50,16 +50,20 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
         if (query.Text is not null)
         {
             string wanted = ListRules.NormalizeQuery(query.Text);
-            matching = matching.Where(n => n.People.Prepend(n.Title ?? "")
+            matching = matching.Where(n => n.People.Prepend(n.Record.Title ?? "")
                 .Any(text => TextNormalizer.Normalize(text).Contains(wanted, StringComparison.Ordinal)));
         }
 
         List<Named> sorted = [.. matching
             .OrderBy(n => IssueKinds.OrderOf(n.Issue.Kind))
-            .ThenBy(n => TextNormalizer.Normalize(n.Title ?? ""), StringComparer.Ordinal)
+            .ThenBy(n => TextNormalizer.Normalize(n.Record.Title ?? ""), StringComparer.Ordinal)
             .ThenBy(n => n.Issue.Key, StringComparer.Ordinal)];
         long skip = (long)(query.Page - 1) * query.PageSize;
-        List<IssueView> page = skip >= sorted.Count ? [] : [.. sorted.Skip((int)skip).Take(query.PageSize).Select(View)];
+        List<Named> onPage = skip >= sorted.Count ? [] : [.. sorted.Skip((int)skip).Take(query.PageSize)];
+
+        // Only the page's issues have all their records named.
+        Dictionary<IssueRecordView, UntrustedIssueRecord> called = await CalledAsync(onPage.SelectMany(n => n.Issue.Records), ct);
+        List<IssueView> page = [.. onPage.Select(n => View(n, called))];
         return new IssueListResult(page, sorted.Count, query.Page, query.PageSize, checkedAt, behind);
     }
 
@@ -98,13 +102,20 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
             },
             ct);
 
-    // Makes private the records the issues are about, each once. One record that cannot be private refuses them all.
+    // Makes private the records the issues are about, each once. One issue that does not offer it refuses them all.
     public Task<int> MakePrivateAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
         ChangeAsync(
             actor,
             keys,
             async (issues, ct) =>
             {
+                // Making a record private answers only what it shows of the living, so no other issue offers it.
+                if (!issues.All(CanMakePrivate))
+                {
+                    throw new WriteRejectedException(
+                        "invalid_value", "Only a privacy issue about a source, citation or research note can be made private.");
+                }
+
                 foreach (IssueRecordView record in issues.Select(i => i.Record).Distinct())
                 {
                     await writes.SetPrivateAsync(record.Type, record.Id, ct);
@@ -178,35 +189,47 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
             row.OtherDate)),
     ];
 
-    // Each issue with its record's title and its people's names, the people in the order of their names, then IDs.
+    // Each issue with what its own record is called and its people's names, the people in the order of their names, then IDs.
     private async Task<IEnumerable<Named>> NameAsync(List<Issue> issues, CancellationToken ct)
     {
-        Guid[] personIds =
-        [
-            .. issues.SelectMany(i => i.PersonIds)
-                .Concat(issues.Where(i => i.Record.Type == RecordTypes.Person).Select(i => i.Record.Id))
-                .Distinct(),
-        ];
-        Dictionary<Guid, string?> names = await ReadQueries.FirstNamesAsync(db, personIds, ct);
-        Guid[] recordIds = [.. issues.Select(i => i.Record.Id).Distinct()];
-        Dictionary<IssueRecordView, PageRecord> records = await PageRecords()
-            .Where(r => recordIds.Contains(r.Id))
-            .ToDictionaryAsync(r => new IssueRecordView(r.Type, r.Id), ct);
+        Dictionary<IssueRecordView, UntrustedIssueRecord> called = await CalledAsync(
+            issues.SelectMany(i => i.Records.Where(r => r.Type == RecordTypes.Person).Prepend(i.Record)), ct);
+        string NameOf(Guid personId) => called[new(RecordTypes.Person, personId)].Title ?? "";
         return issues.Select(i =>
         {
             Guid[] people =
             [
                 .. i.PersonIds
-                    .OrderBy(id => TextNormalizer.Normalize(names.GetValueOrDefault(id) ?? ""), StringComparer.Ordinal)
+                    .OrderBy(id => TextNormalizer.Normalize(NameOf(id)), StringComparer.Ordinal)
                     .ThenBy(id => id),
             ];
-            PageRecord? record = records.GetValueOrDefault(i.Record);
-            string? title = i.Record.Type == RecordTypes.Person ? names.GetValueOrDefault(i.Record.Id) : record?.Title;
-            return new Named(i, title, record?.Locator, people, [.. people.Select(id => names.GetValueOrDefault(id) ?? "")]);
+            return new Named(i, called[i.Record], people, [.. people.Select(NameOf)]);
         });
     }
 
-    private static IssueView View(Named named)
+    // What each record is called: a person by their first name, a record with a page by its title and a citation's locator
+    // too, and a record of any other type by nothing, since it has no name of its own.
+    private async Task<Dictionary<IssueRecordView, UntrustedIssueRecord>> CalledAsync(
+        IEnumerable<IssueRecordView> records, CancellationToken ct)
+    {
+        IssueRecordView[] wanted = [.. records.Distinct()];
+        Guid[] personIds = [.. wanted.Where(r => r.Type == RecordTypes.Person).Select(r => r.Id)];
+        Dictionary<Guid, string?> names = await ReadQueries.FirstNamesAsync(db, personIds, ct);
+        Guid[] otherIds = [.. wanted.Where(r => r.Type != RecordTypes.Person).Select(r => r.Id)];
+        Dictionary<IssueRecordView, PageRecord> titled = await PageRecords()
+            .Where(r => otherIds.Contains(r.Id))
+            .ToDictionaryAsync(r => new IssueRecordView(r.Type, r.Id), ct);
+        return wanted.ToDictionary(r => r, r =>
+            r.Type == RecordTypes.Person ? new UntrustedIssueRecord(names.GetValueOrDefault(r.Id), null)
+            : titled.GetValueOrDefault(r) is { } found ? new UntrustedIssueRecord(found.Title, found.Locator)
+            : new UntrustedIssueRecord(null, null));
+    }
+
+    // Whether making the issue's own record private would answer it.
+    private static bool CanMakePrivate(Issue issue) =>
+        IssueKinds.CategoryOf(issue.Kind) == IssueKinds.Privacy && RecordTypes.CanBePrivate(issue.Record.Type);
+
+    private static IssueView View(Named named, IReadOnlyDictionary<IssueRecordView, UntrustedIssueRecord> called)
     {
         Issue issue = named.Issue;
         return new IssueView(
@@ -216,11 +239,13 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
             IssueKinds.CategoryOf(issue.Kind),
             issue.Detail,
             issue.Record,
+            issue.Records,
             named.PersonIds,
             issue.FactType,
             issue.Date,
             issue.OtherDate,
-            CanMakePrivate: RecordTypes.CanBePrivate(issue.Record.Type),
-            new UntrustedIssueText(named.Title, named.Locator, named.People));
+            CanMakePrivate(issue),
+            new UntrustedIssueText(
+                named.Record.Title, named.Record.Locator, named.People, [.. issue.Records.Select(r => called[r])]));
     }
 }

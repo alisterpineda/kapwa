@@ -380,7 +380,8 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
     }
 
     // A spouse or partner is added as an undated marriage or partnership fact that cites nothing, with the two people in its type's
-    // role and the notes given. A pair already holding a fact that begins a couple is already related.
+    // role and the notes given. A pair that already has one of the type gets another, and they are listed as an
+    // issue while any of them has no date.
     private async Task<AddedRelative> AddSpouseAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
         string type = relative.FactType ?? Vocabulary.Marriage;
@@ -401,20 +402,9 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             throw new WriteRejectedException("invalid_value", $"{label} added here cites nothing; cite it from the citation's page.");
         }
 
-        if (relative.PersonId is { } existingId)
+        if (relative.PersonId == personId)
         {
-            if (existingId == personId)
-            {
-                throw new WriteRejectedException("invalid_participants", $"{label} needs two different people.");
-            }
-
-            string[] beginning = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple == Vocabulary.CoupleBegins).Select(d => d.Type)];
-            if (await db.Facts.AnyAsync(f => beginning.Contains(f.Type)
-                && db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == personId)
-                && db.FactParticipants.Any(p => p.FactId == f.Id && p.PersonId == existingId), ct))
-            {
-                throw AlreadyRelated();
-            }
+            throw new WriteRejectedException("invalid_participants", $"{label} needs two different people.");
         }
 
         (_, AddedRelative added) = await writer.RunAsync(
@@ -435,15 +425,6 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
     private async Task<AddedRelative> AddParentOrChildAsync(Actor actor, Guid personId, NewRelative relative, CancellationToken ct)
     {
         bool isParent = relative.Relation == Vocabulary.Parent;
-        if (relative.PersonId is { } existingId)
-        {
-            (Guid fromId, Guid toId) = isParent ? (existingId, personId) : (personId, existingId);
-            if (await db.Relationships.AnyAsync(r => r.FromPersonId == fromId && r.ToPersonId == toId, ct))
-            {
-                throw AlreadyRelated();
-            }
-        }
-
         (_, AddedRelative added) = await writer.RunAsync(
             actor,
             async ct =>
@@ -471,9 +452,6 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         relative.Person is { } person
             ? (await AddPersonAsync(writes, person, ct)).PersonId
             : relative.PersonId!.Value;
-
-    private static WriteRejectedException AlreadyRelated() =>
-        new("relationship_exists", "That person already has this relationship with them.");
 
     public async Task OrderNamesAsync(Actor actor, Guid personId, IReadOnlyList<Guid> nameIds, CancellationToken ct)
     {

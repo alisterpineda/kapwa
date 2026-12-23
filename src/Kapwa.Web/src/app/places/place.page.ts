@@ -8,7 +8,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
-import { Subject, tap } from 'rxjs';
+import { Subject } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PlaceChildView, PlacePageView } from '../core/models';
 import { label } from '../core/labels';
@@ -17,7 +17,7 @@ import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { LoadFailed } from '../core/load-failed';
 import { RailNotes } from '../core/rail-notes';
-import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
+import { loadMergeableByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { CitationChip } from '../persons/citation-chip';
@@ -267,17 +267,12 @@ export class PlacePage {
   /** Fires when a write has succeeded, so the page loads again. */
   private readonly saved = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => {
-    const requested = params.get('placeId') ?? '';
-    return this.api.place(requested).pipe(
-      tap((view) => {
-        // A merged place's address answers with the place it was merged into: the address follows it.
-        if (view.id !== requested) {
-          void this.router.navigate(['/places', view.id], { replaceUrl: true });
-        }
-      }),
-    );
-  }, this.saved);
+  protected readonly state = loadMergeableByRoute(
+    'placeId',
+    (id) => this.api.place(id),
+    (keptId) => void this.router.navigate(['/places', keptId], { replaceUrl: true }),
+    this.saved,
+  );
   protected readonly ready = readyValue(this.state);
 
   /** The place shown; the filter, the order and the opened citations start afresh when it changes. */

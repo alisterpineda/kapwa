@@ -7,7 +7,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroupImports } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
-import { Subject, forkJoin } from 'rxjs';
+import { Subject, filter, forkJoin, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
@@ -89,7 +89,17 @@ export class TreePage {
       return forkJoin({
         pedigree: this.api.pedigree(id, rootAncestorGenerations),
         descendants: this.api.descendants(id, rootDescendantGenerations),
-      });
+      }).pipe(
+        tap(({ pedigree }) => {
+          // A merged person's address answers with the tree of the person kept: the address follows, without the
+          // query, whose IDs are the old tree's.
+          if (pedigree.rootPersonId !== id) {
+            void this.router.navigate(['/persons', pedigree.rootPersonId, 'tree'], { replaceUrl: true });
+          }
+        }),
+        // That tree is drawn once the address names it, so it is centred as any tree opened.
+        filter(({ pedigree }) => pedigree.rootPersonId === id),
+      );
     },
     this.saved,
   );

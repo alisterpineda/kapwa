@@ -91,6 +91,78 @@ export interface UntrustedMarkText {
   kind: string | null;
 }
 
+/**
+ * What merging a person into another would do: both people as they are, the version of them the answer was worked out from, what
+ * they differ in, the ties between them that would be removed, and what would move or be combined.
+ */
+export interface PersonMergePreview {
+  person: PersonView;
+  into: PersonView;
+  fingerprint: string;
+  differences: PersonMergeDifferences;
+  removed: PersonMergeTies;
+  citationIdsNamingBoth: string[];
+  moved: PersonMergeMoves;
+  combined: PersonMergeCombined;
+}
+
+/** `facts` holds each fact type whose preferred fact differs, in the order birth, baptism, death, burial. */
+export interface PersonMergeDifferences {
+  sex: boolean;
+  photo: boolean;
+  name: boolean;
+  notes: boolean;
+  facts: PersonMergeFactChoice[];
+}
+
+export interface PersonMergeFactChoice {
+  type: string;
+  personFactId: string;
+  intoFactId: string;
+}
+
+export interface PersonMergeTies {
+  relationshipIds: string[];
+  factIds: string[];
+  associationIds: string[];
+}
+
+/** `citations` and `researchNotes` count each citation that names the person and each note that links to them once. */
+export interface PersonMergeMoves {
+  facts: number;
+  relationships: number;
+  associations: number;
+  names: number;
+  externalIds: number;
+  citations: number;
+  researchNotes: number;
+}
+
+export interface PersonMergeCombined {
+  facts: number;
+  relationships: number;
+  associations: number;
+}
+
+/** Whose value a merge keeps: the merged person's (`person`) or that of the person kept (`into`). */
+export type PersonMergeChoice = 'person' | 'into';
+
+/** A choice left out is `into`, and `both` for notes. `personFactTypes` are the fact types whose preferred fact is the merged person's. */
+export interface PersonMergeChoices {
+  sex?: PersonMergeChoice;
+  photo?: PersonMergeChoice;
+  name?: PersonMergeChoice;
+  notes?: PersonMergeChoice | 'both';
+  personFactTypes?: string[];
+}
+
+/** What a merge of a person into another is sent with: the fingerprint of the preview it was made from, and the choices. */
+export interface PersonMerge {
+  intoPersonId: string;
+  fingerprint: string;
+  choices?: PersonMergeChoices;
+}
+
 /** A square frame as fractions of the image: left and width of its width, top and height of its height. */
 export interface PhotoFrameView {
   left: number;

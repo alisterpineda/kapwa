@@ -1,8 +1,8 @@
-import { Component, inject, input, viewChild } from '@angular/core';
+import { Component, inject, input, output, viewChild } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
 import type { PersonToName } from './new-citation-dialog';
-import { NewPerson } from '../core/models';
+import { NewPerson, SearchHit } from '../core/models';
 import { PersonForm } from './person-form';
 import { PickerSearch } from './picker-search';
 import { RecordPicker } from './record-picker';
@@ -22,6 +22,8 @@ import { RecordPicker } from './record-picker';
       placeholder="Search people by name"
       [unnamed]="unnamedPersonName"
       [describes]="describes()"
+      [except]="except()"
+      (picked)="picked.emit($event)"
     >
       <ng-template><app-person-form /></ng-template>
     </app-record-picker>
@@ -30,6 +32,10 @@ import { RecordPicker } from './record-picker';
 export class PersonPicker {
   /** Whether the user may describe a new person; without it only a person in the tree can be chosen. */
   readonly describes = input(true);
+  /** The ID of a person left out of the hits, or null to show them all. */
+  readonly except = input<string | null>(null);
+  /** The hit the user pressed. */
+  readonly picked = output<SearchHit>();
   protected readonly found = new PickerSearch(inject(ApiService), 'person');
   private readonly picker = viewChild.required(RecordPicker);
   private readonly form = viewChild(PersonForm);

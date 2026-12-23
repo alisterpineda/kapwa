@@ -16,7 +16,7 @@
               [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
               (click)="editPhoto(person)"
             >
-              <ng-container *ngTemplateOutlet="photoOf; context: { $implicit: person }" />
+              <app-person-photo [personId]="person.id" [photo]="person.photo" [name]="personName(person)" />
               <span
                 class="bg-background/80 text-foreground absolute inset-0 flex items-center justify-center rounded-full opacity-0 transition-opacity group-hover/photo:opacity-100"
                 aria-hidden="true"
@@ -26,7 +26,7 @@
             </button>
           } @else {
             <span class="shrink-0 rounded-full">
-              <ng-container *ngTemplateOutlet="photoOf; context: { $implicit: person }" />
+              <app-person-photo [personId]="person.id" [photo]="person.photo" [name]="personName(person)" />
             </span>
           }
           <div class="min-w-0 space-y-1">
@@ -111,27 +111,7 @@
             <ul class="divide-y divide-border/70">
               @for (name of person.names; track name.id; let first = $first) {
                 <li class="name-row flex items-start gap-2 py-2 first:pt-0">
-                  <div class="min-w-0 flex-1">
-                    <p class="flex flex-wrap items-center gap-1.5 text-sm font-medium leading-snug">
-                      <span>{{ name.untrusted.nameAsWritten }}</span>
-                      @if (first && person.names.length > 1) {
-                        <span hlmBadge variant="secondary" class="font-normal">Preferred</span>
-                      }
-                      @if (name.type) {
-                        <span hlmBadge variant="outline" class="name-type font-normal">{{ nameTypeLabel(name.type) }}</span>
-                      }
-                    </p>
-                    @if (name.parts.length > 0) {
-                      <div class="name-parts mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                        @for (part of name.parts; track $index) {
-                          <span class="name-part inline-flex flex-col">
-                            <span class="part-value text-foreground">{{ part.untrusted.value }}</span>
-                            <span class="part-label text-muted-foreground">{{ label(part.type) }}</span>
-                          </span>
-                        }
-                      </div>
-                    }
-                  </div>
+                  <app-name-with-parts class="min-w-0 flex-1" [name]="name" [preferred]="first && person.names.length > 1" />
                   @if (session.canEdit()) {
                     <app-row-menu class="row-action" [label]="'Actions for the name ' + name.untrusted.nameAsWritten" [menu]="nameMenu" [data]="{ $implicit: name, person: person, first: first }" />
                   }
@@ -201,7 +181,9 @@
 }
 
 <ng-template #personMenu let-person>
-  <hlm-dropdown-menu class="min-w-40">
+  <hlm-dropdown-menu class="min-w-52">
+    <button hlmDropdownMenuItem type="button" (triggered)="merge(person)">Merge into another person…</button>
+    <hlm-dropdown-menu-separator />
     <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="deletePerson(person)">Delete person</button>
   </hlm-dropdown-menu>
 </ng-template>
@@ -223,13 +205,4 @@
     <button hlmDropdownMenuItem type="button" (triggered)="editExternalId(person, externalId)">Edit ID</button>
     <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="removeExternalId(externalId)">Remove ID</button>
   </hlm-dropdown-menu>
-</ng-template>
-
-<ng-template #photoOf let-person>
-  <span hlmAvatar class="size-16">
-    @if (person.photo; as photo) {
-      <img hlmAvatarImage [src]="photoUrl(person.id, photo.key)" [alt]="'Photo of ' + personName(person)" />
-    }
-    <span hlmAvatarFallback><ng-icon name="lucideUserRound" class="text-2xl" aria-hidden="true" /></span>
-  </span>
 </ng-template>

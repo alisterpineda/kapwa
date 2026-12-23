@@ -2,7 +2,7 @@ import { ElementRef, Signal, computed, effect, inject, signal } from '@angular/c
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
-import { EMPTY, Observable, catchError, map, merge, of, startWith, switchMap } from 'rxjs';
+import { EMPTY, Observable, catchError, map, merge, of, startWith, switchMap, tap } from 'rxjs';
 import { PageNames } from './page-names';
 
 export type Loaded<T> =
@@ -69,6 +69,28 @@ export function loadByRoute<T>(
     { status: 'loading' },
     ({ quiet }) => quiet,
   );
+}
+
+/**
+ * Loads a page's record as `loadByRoute` does, for a kind whose records can be merged: the ID of a merged one answers
+ * with the record kept, and `goToKept` then takes the address there. `idParam` is the route parameter holding the ID.
+ */
+export function loadMergeableByRoute<T extends { id: string }>(
+  idParam: string,
+  fetch: (id: string) => Observable<T>,
+  goToKept: (keptId: string) => void,
+  again?: Observable<unknown>,
+): Signal<Loaded<T>> {
+  return loadByRoute((params) => {
+    const requested = params.get(idParam) ?? '';
+    return fetch(requested).pipe(
+      tap((record) => {
+        if (record.id !== requested) {
+          goToKept(record.id);
+        }
+      }),
+    );
+  }, again);
 }
 
 /** The loaded record, or null when there is none: while the page is loading, and when the record is missing or could not be loaded. */

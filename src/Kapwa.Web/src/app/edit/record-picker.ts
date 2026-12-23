@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, TemplateRef, contentChild, input, signal } from '@angular/core';
+import { Component, TemplateRef, computed, contentChild, input, output, signal } from '@angular/core';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -35,7 +35,7 @@ import { PickerSearch } from './picker-search';
             <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
           }
         </hlm-field>
-        @if (found().hits(); as hits) {
+        @if (hits(); as hits) {
           @if (hits.length === 0) {
             <p class="text-muted-foreground text-sm">No {{ plural() }} match.</p>
           } @else {
@@ -49,7 +49,7 @@ import { PickerSearch } from './picker-search';
                     [variant]="chosen()?.id === hit.id ? 'secondary' : 'ghost'"
                     size="sm"
                     [attr.aria-pressed]="chosen()?.id === hit.id"
-                    (click)="chosen.set(hit)"
+                    (click)="choose(hit)"
                   >
                     {{ hit.untrusted.nameAsWritten ?? unnamed() }}
                   </button>
@@ -88,6 +88,10 @@ export class RecordPicker {
   readonly unnamed = input('');
   /** Whether the user may describe a new record; without it only a found one can be chosen. */
   readonly describes = input(true);
+  /** The ID of a record left out of the hits, or null to show them all. */
+  readonly except = input<string | null>(null);
+  /** The hit the user pressed. */
+  readonly picked = output<SearchHit>();
 
   /** The form that describes a new record. */
   protected readonly describe = contentChild.required(TemplateRef);
@@ -95,4 +99,11 @@ export class RecordPicker {
   /** Whether the user is describing a new record, not choosing a found one. */
   readonly creating = signal(false);
   readonly chosen = signal<SearchHit | null>(null);
+  /** The hits of the last search but the one left out, or null before the first search answers. */
+  protected readonly hits = computed(() => this.found().hits()?.filter((hit) => hit.id !== this.except()) ?? null);
+
+  protected choose(hit: SearchHit): void {
+    this.chosen.set(hit);
+    this.picked.emit(hit);
+  }
 }

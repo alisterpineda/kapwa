@@ -18,6 +18,7 @@ import {
   NewPersonFact,
   NewRelative,
   PersonChoiceRequest,
+  PersonMerge,
   PhotoFrameView,
   PlaceDetails,
   RepositoryDetails,
@@ -349,6 +350,11 @@ export class EditService {
 
   deletePerson(personId: string): Observable<void> {
     return this.http.delete<void>(`/api/persons/${personId}`);
+  }
+
+  /** Folds the person into another: what is on them moves there, and they are removed. */
+  mergePerson(personId: string, body: PersonMerge): Observable<void> {
+    return this.http.post<void>(`/api/persons/${personId}/merge`, body);
   }
 
   addRelative(personId: string, relative: NewRelative): Observable<{ relationshipId: string | null; factId: string | null; personId: string }> {

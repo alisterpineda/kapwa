@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, ResearchNoteTableResult, ResearchNoteView, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, ResearchNoteTableResult, ResearchNoteView, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -35,6 +35,11 @@ export class ApiService {
 
   person(personId: string): Observable<PersonView> {
     return this.http.get<PersonView>(`/api/persons/${personId}`);
+  }
+
+  /** What merging the person into the other would do; nothing is written. */
+  mergePreview(personId: string, intoPersonId: string): Observable<PersonMergePreview> {
+    return this.http.get<PersonMergePreview>(`/api/persons/${personId}/merge-preview`, { params: { into: intoPersonId } });
   }
 
   /** The files and citation images a photo can be taken from: `q` searches them, `sha256` finds one set of bytes. */

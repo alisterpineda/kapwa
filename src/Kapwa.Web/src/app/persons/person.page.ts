@@ -1,26 +1,24 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound } from '@ng-icons/lucide';
+import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
-import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
-import { ApiService, photoUrl } from '../core/api.service';
+import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, ResearchNoteTableItem } from '../core/models';
-import { label, nameTypeLabel } from '../core/labels';
+import { label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
-import { loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { loadMergeableByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { ConfirmContext, Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openReloadingDialog } from '../edit/open-dialog';
@@ -37,18 +35,19 @@ import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
 import { citationCount, factTitle, isOwnFact, personName, relatedName, writtenAs } from './person-lines';
 import { PhotoDialog } from './photo-dialog';
+import { NameWithParts } from './name-with-parts';
 import { PersonNameDialog } from './person-name-dialog';
+import { PersonPhoto } from './person-photo';
 import { ExternalIdDialog } from './external-id-dialog';
 import { externalIdUrl } from './external-ids';
 import { AddFactDialog } from './add-fact-dialog';
 import { CoupleFactDialog } from './couple-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
-import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [HlmAvatarImports, IssueNotice, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedResearch],
-  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
+  imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedResearch],
+  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
@@ -63,7 +62,12 @@ export class PersonPage {
   /** Fires when a write has succeeded, so the page loads again. */
   protected readonly saved = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => this.api.person(params.get('personId') ?? ''), this.saved);
+  protected readonly state = loadMergeableByRoute(
+    'personId',
+    (id) => this.api.person(id),
+    (keptId) => void this.router.navigate(['/persons', keptId], { replaceUrl: true, queryParamsHandling: 'preserve', preserveFragment: true }),
+    this.saved,
+  );
   protected readonly readyPerson = readyValue(this.state);
 
   /** The research notes last read, and whose they are: a fact two people share must not show one's on the other's page. */
@@ -80,9 +84,7 @@ export class PersonPage {
   protected readonly showCitations = computed(() => this.viewParam().get('view') === 'citations' && !this.fragment());
 
   protected readonly personName = personName;
-  protected readonly photoUrl = photoUrl;
   protected readonly label = label;
-  protected readonly nameTypeLabel = nameTypeLabel;
   protected readonly writtenAs = writtenAs;
   protected readonly citationCount = citationCount;
   protected readonly externalIdUrl = externalIdUrl;
@@ -213,6 +215,10 @@ export class PersonPage {
 
   protected editRelationship(person: PersonView, rel: PersonView['relationships'][number]): void {
     this.open(RelationshipDialog, relationshipContext(rel, { id: person.id, name: personName(person) }));
+  }
+
+  protected merge(person: PersonView): void {
+    void this.router.navigate(['/persons', person.id, 'merge']);
   }
 
   protected deletePerson(person: PersonView): void {

@@ -115,6 +115,16 @@ describe('TreePage', () => {
     expect(more?.getAttribute('href')).toBe('/persons/p3');
   });
 
+  it("goes to the kept person's tree when a merged person's tree is opened", async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p2');
+    await answerRoot('p1', 'Root Name', { pedigree: pedigree('p7', 'Kept Name'), descendants: descendants('p7', 'Kept Name') });
+
+    await vi.waitFor(() => expect(url()).toBe('/persons/p7/tree'));
+    await answerRoot('p7', 'Kept Name');
+    await settle(harness);
+    expect((harness.routeNativeElement as HTMLElement).querySelector('h1')!.textContent).toContain('Tree of Kept Name');
+  });
+
   it('offers a viewer no way to add parents', async () => {
     signInAs('viewer');
     const { el } = await open();

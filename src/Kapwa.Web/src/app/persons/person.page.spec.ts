@@ -174,6 +174,9 @@ function relationship(
 @Component({ template: 'People list' })
 class PeopleStub {}
 
+@Component({ template: 'Merge page' })
+class MergeStub {}
+
 describe('PersonPage', () => {
   let http: HttpTestingController;
 
@@ -182,7 +185,11 @@ describe('PersonPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'persons/:personId', component: PersonPage }, { path: 'persons', component: PeopleStub }]),
+        provideRouter([
+          { path: 'persons/:personId', component: PersonPage },
+          { path: 'persons/:personId/merge', component: MergeStub },
+          { path: 'persons', component: PeopleStub },
+        ]),
       ],
     });
     hostConfirmations();
@@ -313,6 +320,24 @@ describe('PersonPage', () => {
   it('shows an editor the Edit button of the person', async () => {
     const el = await open(person());
     expect(findButton(el, 'Edit')).toBeDefined();
+  });
+
+  it('offers an editor to merge the person into another', async () => {
+    const el = await open(person());
+
+    const items = openRowMenu(el);
+    expect(items.map(textOf)).toEqual(['Merge into another person…', 'Delete person']);
+    items[0].click();
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/persons/p1/merge'));
+  });
+
+  it("goes to the kept person when a merged person's address is opened", async () => {
+    harness = await RouterTestingHarness.create('/persons/p1?view=citations#name-n1');
+    (await pendingRequest(http, url)).flush(person({ id: 'p7' }));
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/persons/p7?view=citations#name-n1'));
+    (await pendingRequest(http, '/api/persons/p7')).flush(person({ id: 'p7' }));
   });
 
   it('says when and where the person was born and whose child they were, leaving spouses and children to the family rail', async () => {

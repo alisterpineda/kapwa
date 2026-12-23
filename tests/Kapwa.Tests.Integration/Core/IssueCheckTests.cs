@@ -74,4 +74,42 @@ public class IssueCheckTests(PostgresFixture postgres)
         Assert.True(await CheckAsync());
         Assert.Equal(second, Assert.Single(await StoredAsync()).Key);
     }
+
+    [Fact]
+    public async Task Ending_a_dismissal_leaves_one_that_changed_since_it_was_read()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString);
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        Actor actor = await TestActors.CreateAsync(scope.ServiceProvider, $"owner-{Guid.NewGuid():N}", ct);
+        string values = new('0', 64);
+        string otherValues = new('1', 64);
+
+        async Task<List<DismissedIssue>> DismissedAsync()
+        {
+            await using KapwaDbContext db = database.CreateDbContext();
+            return await db.DismissedIssues.AsNoTracking().OrderBy(d => d.Key).ToListAsync(ct);
+        }
+
+        await TestWrites.RunAsync(
+            scope.ServiceProvider,
+            actor,
+            async (writes, token) =>
+            {
+                await writes.DismissIssueAsync("fact_before_birth", "again", values, token);
+                await writes.DismissIssueAsync("fact_before_birth", "once", values, token);
+            },
+            ct);
+        List<DismissedIssue> read = await DismissedAsync();
+        Assert.Equal(["again", "once"], read.Select(d => d.Key));
+
+        await TestWrites.RunAsync(
+            scope.ServiceProvider, actor, (writes, token) => writes.DismissIssueAsync("fact_before_birth", "again", otherValues, token), ct);
+        await TestWrites.RunAsync(
+            scope.ServiceProvider, Actor.IssueCheck, (writes, token) => writes.EndDismissalsAsync(read, token), ct);
+
+        DismissedIssue left = Assert.Single(await DismissedAsync());
+        Assert.Equal(("again", otherValues), (left.Key, left.Fingerprint));
+    }
 }

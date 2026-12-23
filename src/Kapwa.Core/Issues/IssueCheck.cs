@@ -3,23 +3,39 @@ using System.Data;
 using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Settings;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kapwa.Core.Issues;
 
-// Checks the whole tree once and brings the stored issues in line with what it finds. Nothing else writes them.
-public sealed class IssueCheck(KapwaDbContext db, ReadAudience audience, InstanceSettings settings)
+// Checks the whole tree once, brings the stored issues in line with what it finds, and ends the dismissals whose issue is
+// gone or changed. Nothing else writes the stored issues.
+public sealed class IssueCheck(
+    KapwaDbContext db, ReadAudience audience, InstanceSettings settings, TreeWriter writer, TreeWrites writes)
 {
-    // Answers whether the list changed. The tree is read and the differences saved in one transaction that sees a single
-    // snapshot, so writes go on while it runs. It takes no lock: two checks must not run at once, which is for the caller to see to.
+    // What the tree holds: the issues to list, and the dismissals of issues it no longer holds with the values dismissed.
+    private sealed record Findings(List<Issue> Listed, List<DismissedIssue> Ended);
+
+    // Answers whether the list changed. The tree is read in one transaction that sees a single snapshot and takes no lock, so
+    // writes go on while it runs; only ending a dismissal waits its turn among them, after the tree is read. Two checks must
+    // not run at once, which is for the caller to see to.
     public async Task<bool> RunAsync(CancellationToken ct)
     {
         db.ChangeTracker.Clear();
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        Dictionary<string, Issue> found = (await FindAsync(ct)).ToDictionary(i => i.Key);
+        Findings findings = await FindAsync(ct);
         List<StoredIssue> stored = await db.StoredIssues.Include(i => i.Records).ToListAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        // First, so that a check that fails here is tried again whole and still answers that the list changed.
+        if (findings.Ended.Count > 0)
+        {
+            await writer.RunAsync(Actor.IssueCheck, ct => writes.EndDismissalsAsync(findings.Ended, ct), ct);
+        }
+
+        Dictionary<string, Issue> found = findings.Listed.ToDictionary(i => i.Key);
 
         foreach (StoredIssue row in stored)
         {
@@ -40,28 +56,31 @@ public sealed class IssueCheck(KapwaDbContext db, ReadAudience audience, Instanc
         }
 
         db.AddRange(found.Values.Select(issue => Stored(issue, Guid.CreateVersion7())));
-        int written = await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return written > 0;
+        return await db.SaveChangesAsync(ct) > 0;
     }
 
-    // Every issue the data holds now, dismissed or not.
-    private async Task<List<Issue>> FindAsync(CancellationToken ct)
+    // Nothing leaks while every audience sees living people in full, and no source file does while no masked audience opens
+    // them, so neither is then listed. What is dismissed is looked for all the same: only a change to the data ends a dismissal,
+    // and not the settings that hide its issue.
+    private async Task<Findings> FindAsync(CancellationToken ct)
     {
-        List<Issue> issues = await DataIssues.FindAsync(db, ct);
-        issues.AddRange(await PrivacyIssuesAsync(ct));
-        return issues;
-    }
-
-    // Nothing leaks while every audience sees living people in full, so nothing is then loaded.
-    private async Task<List<Issue>> PrivacyIssuesAsync(CancellationToken ct)
-    {
+        List<DismissedIssue> dismissed = await db.DismissedIssues.AsNoTracking().OrderBy(d => d.Id).ToListAsync(ct);
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
         AudienceSettings[] masked =
             [.. new[] { access.Visitors, access.Viewers }.Where(a => a.Level != AudienceSettings.Visible)];
-        return masked.Length == 0
-            ? []
-            : await PrivacyIssues.FindAsync(db, audience.ShownAsLivingIds(access), masked.Any(a => a.SourceFiles), ct);
+        bool listsPrivacy = masked.Length > 0;
+        bool listsFiles = masked.Any(a => a.SourceFiles);
+        bool dismissesPrivacy = dismissed.Any(d => IssueKinds.CategoryOf(d.Kind) == IssueKinds.Privacy);
+
+        List<Issue> data = await DataIssues.FindAsync(db, ct);
+        List<Issue> privacy = listsPrivacy || dismissesPrivacy
+            ? await PrivacyIssues.FindAsync(db, audience.ShownAsLivingIds(access), listsFiles || dismissesPrivacy, ct)
+            : [];
+
+        HashSet<(string Key, string Fingerprint)> standing = [.. data.Concat(privacy).Select(i => (i.Key, i.Fingerprint))];
+        return new Findings(
+            [.. data, .. privacy.Where(i => listsPrivacy && (listsFiles || !PrivacyIssues.IsOfSourceFile(i)))],
+            [.. dismissed.Where(d => !standing.Contains((d.Key, d.Fingerprint)))]);
     }
 
     private static StoredIssue Stored(Issue issue, Guid id) => new()

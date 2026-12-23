@@ -67,6 +67,7 @@ public class AuthTests(PostgresFixture postgres)
             factory.JwtIssuer.IssueToken("sub-web-upper", clientId: "Web"),
             factory.JwtIssuer.IssueToken("sub-migration-client", clientId: "migration"),
             factory.JwtIssuer.IssueToken("sub-migration-upper", clientId: "Migration"),
+            factory.JwtIssuer.IssueToken("sub-issue-check-client", clientId: "issue_check"),
             factory.JwtIssuer.IssueToken(subject: null),
         ];
 

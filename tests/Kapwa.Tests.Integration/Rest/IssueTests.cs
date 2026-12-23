@@ -1137,6 +1137,120 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_dismissal_ends_for_good_once_a_check_finds_its_issue_gone_or_changed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // Two baptisms before their births; only the first one's date changes.
+        async Task<Guid> BaptisedEarlyAsync(string name)
+        {
+            Guid person = await McpTestClient.CreatePersonAsync(mcp, name, ct);
+            await McpTestClient.AddFactAsync(mcp, "birth", "child", person, "1892", ct);
+            return await McpTestClient.AddFactAsync(mcp, "baptism", "child", person, "1890", ct);
+        }
+
+        Guid baptism = await BaptisedEarlyAsync("Pedro Reyes");
+        await BaptisedEarlyAsync("Ana Cruz");
+        const string Pedro = "fact_before_birth |  | person | Pedro Reyes | ";
+        const string Ana = "fact_before_birth |  | person | Ana Cruz | ";
+
+        async Task<string[]> RowsAsync(string state) =>
+            [.. (await WebTestClient.GetOkAsync(web, $"/api/issues?state={state}", ct)).GetProperty("results").EnumerateArray().Select(Row)];
+
+        // The date is changed and the tree checked, as happens when the writes are some time apart.
+        async Task DateAndCheckAsync(string date)
+        {
+            HttpResponseMessage saved = await WebTestClient.SendJsonAsync(
+                web, HttpMethod.Put, $"/api/facts/{baptism}", new { value = (string?)null, date, placeId = (Guid?)null }, ct);
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            await factory.CheckIssuesAsync(ct);
+        }
+
+        await DismissAllAsync(factory, web, 2, ct);
+
+        // Corrected, the issue is gone. The same wrong date written again is news, so it is open.
+        await DateAndCheckAsync("1893");
+        Assert.Equal([Ana], await RowsAsync("dismissed"));
+        await DateAndCheckAsync("1890");
+        Assert.Equal([Pedro], await RowsAsync("open"));
+        Assert.Equal([Ana], await RowsAsync("dismissed"));
+
+        // The same goes for another wrong date and then the one that was dismissed.
+        await DismissAllAsync(factory, web, 1, ct);
+        await DateAndCheckAsync("1889");
+        await DateAndCheckAsync("1890");
+        Assert.Equal([Pedro], await RowsAsync("open"));
+        Assert.Equal([Ana], await RowsAsync("dismissed"));
+
+        // Each end is audited as the check's own write, by no user.
+        List<AuditEntry> ends =
+            [.. (await TestAudit.EntriesAsync(factory, ct)).Where(e => e is { RecordType: "dismissed_issue", OperationType: AuditOperationType.Delete })];
+        Assert.Equal(2, ends.Count);
+        Assert.All(ends, e => Assert.Equal((Guid.Empty, "issue_check"), (e.ActorUserId, e.ClientId)));
+    }
+
+    [Fact]
+    public async Task A_dismissal_outlasts_access_settings_that_only_hide_its_issue()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string adminToken, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, adminToken);
+        await SetVisitorsAsync(web, Audience("masked"), ct);
+
+        // Living people's names on a repository, and on a source's title and its file, which only the source files switch opens.
+        await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        await McpTestClient.CreatePersonAsync(mcp, "Ben Santos", ct);
+        Guid source = (await McpTestClient.CallOkAsync(
+            mcp, "add_citation", """{"source": {"title": "Letters of Ana Cruz"}, "citation": {}, "names": []}""", ct))
+            .GetProperty("sourceId").GetGuid();
+        await TestMedia.UploadToSourceAsync(web, source, null, [1, 2, 3], "scan.bin", ct, "Letter to Ana Cruz");
+        Guid repository = (await (await WebTestClient.SendJsonAsync(
+                web, HttpMethod.Post, "/api/repositories", new { name = "Family box", notes = "Kept by Ben Santos.", url = (string?)null }, ct))
+            .Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+
+        const string Title = "living_name_in_text | title | source | Letters of Ana Cruz | Ana Cruz";
+        const string FileName = "living_name_in_text | file_name | source | Letters of Ana Cruz | Ana Cruz";
+        const string Box = "living_name_in_text | notes | repository | Family box | Ben Santos";
+        await DismissAllAsync(factory, web, 3, ct);
+
+        async Task<string[]> RowsAsync(string state)
+        {
+            await factory.CheckIssuesAsync(ct);
+            return
+            [
+                .. (await WebTestClient.GetOkAsync(web, $"/api/issues?state={state}", ct)).GetProperty("results").EnumerateArray()
+                    .Select(Row).Order(StringComparer.Ordinal),
+            ];
+        }
+
+        await SetVisitorsAsync(web, Audience("masked", sourceFiles: false), ct);
+        Assert.Equal([Box, Title], await RowsAsync("dismissed"));
+        await SetVisitorsAsync(web, Audience("visible"), ct);
+        Assert.Empty(await RowsAsync("dismissed"));
+        await SetVisitorsAsync(web, Audience("masked"), ct);
+        Assert.Equal([FileName, Box, Title], await RowsAsync("dismissed"));
+        Assert.Empty(await RowsAsync("open"));
+
+        // A correction made while the settings hide the issue still ends its dismissal.
+        async Task NoteAsync(string? notes) => Assert.True((await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, $"/api/repositories/{repository}", new { name = "Family box", notes, url = (string?)null }, ct)).IsSuccessStatusCode);
+
+        await SetVisitorsAsync(web, Audience("visible"), ct);
+        await NoteAsync(null);
+        Assert.Empty(await RowsAsync("open"));
+        await NoteAsync("Kept by Ben Santos.");
+        await SetVisitorsAsync(web, Audience("masked"), ct);
+        Assert.Equal([Box], await RowsAsync("open"));
+        Assert.Equal([FileName, Title], await RowsAsync("dismissed"));
+    }
+
+    [Fact]
     public async Task Make_private_takes_several_records_at_once_and_refuses_a_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -1494,6 +1608,20 @@ public class IssueTests(PostgresFixture postgres)
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
+    }
+
+    // Checks the tree and dismisses every open issue, which are as many as given.
+    private static async Task DismissAllAsync(KapwaApiFactory factory, HttpClient web, int expected, CancellationToken ct)
+    {
+        ReadIssue[] issues =
+        [
+            .. (await IssuesAsync(factory, web, ct))
+                .Select(i => new ReadIssue(i.GetProperty("key").GetString(), i.GetProperty("fingerprint").GetString())),
+        ];
+        Assert.Equal(expected, issues.Length);
+        Assert.Equal(
+            expected,
+            await CountAsync(await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/dismiss", new { issues }, ct), ct));
     }
 
     // How many issues an action says it acted on.

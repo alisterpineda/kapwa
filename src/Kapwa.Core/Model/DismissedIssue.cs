@@ -1,7 +1,8 @@
 namespace Kapwa.Core.Model;
 
 // An issue a user set aside. The stored issues are derived and can be rebuilt at any time, so the dismissal is kept apart
-// from them; it holds only while the values behind the issue keep the fingerprint it was dismissed with.
+// from them. It holds while the values behind the issue keep the fingerprint it was dismissed with, and the first check to
+// find the issue gone or changed deletes it, so that the same values written again later are an open issue.
 public class DismissedIssue : TreeRecord
 {
     public required string Kind { get; set; }

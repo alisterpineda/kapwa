@@ -34,6 +34,17 @@ public partial class TreeWrites
         await DeleteRowsAsync<DismissedIssue>(d => d.Key == key, ct);
     }
 
+    // Ends dismissals whose issue is gone or changed. One that was changed or taken back since it was read is left as it is.
+    public async Task EndDismissalsAsync(IReadOnlyList<DismissedIssue> read, CancellationToken ct)
+    {
+        RequireRun();
+
+        foreach (DismissedIssue dismissal in read)
+        {
+            await DeleteRowsAsync<DismissedIssue>(d => d.Id == dismissal.Id && d.Version == dismissal.Version, ct);
+        }
+    }
+
     // Hides a source, citation or research note from visitors and viewers; no other record can be private.
     public async Task SetPrivateAsync(string recordType, Guid id, CancellationToken ct)
     {

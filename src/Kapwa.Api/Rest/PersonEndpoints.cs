@@ -22,6 +22,8 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/tree-siblings", GetTreeSiblingsAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/merge-preview", GetMergePreviewAsync).RequireTreeWriterRead();
+        app.MapPost("/api/persons/{personId:guid}/merge", MergeAsync).RequireTreeWrite();
         app.MapPost("/api/persons", CreateAsync).RequireTreeWrite();
         app.MapPut("/api/persons/{personId:guid}", UpdateAsync).RequireTreeWrite();
         app.MapPost("/api/persons/{personId:guid}/names", AddNameAsync).RequireTreeWrite();
@@ -42,6 +44,16 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}/photo/{key}", GetPhotoAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/photo-choices", GetPhotoChoicesAsync).RequireTreeWriterRead();
         return app;
+    }
+
+    // What merging the person into the one named by into would do.
+    private static async Task<IResult> GetMergePreviewAsync(ClaimsPrincipal user, PersonMergeService merges, Guid personId, Guid into, CancellationToken ct) =>
+        Results.Ok(await merges.PreviewAsync(ActorClaims.ToReadActor(user), personId, into, ct));
+
+    private static async Task<IResult> MergeAsync(ClaimsPrincipal user, PersonMergeService merges, Guid personId, PersonMerge merge, CancellationToken ct)
+    {
+        await merges.MergeAsync(ActorClaims.ToWebActor(user), personId, merge, ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> CreateAsync(ClaimsPrincipal user, PersonEditService people, NewPerson person, CancellationToken ct)
@@ -209,30 +221,40 @@ public static class PersonEndpoints
             ? value
             : throw new WriteRejectedException("invalid_value", $"{name} must be a number.");
 
-    private static async Task<IResult> GetAsync(ClaimsPrincipal user, PersonService persons, Guid personId, CancellationToken ct)
+    private static async Task<IResult> GetAsync(ClaimsPrincipal user, HttpRequest request, PersonService persons, Guid personId, CancellationToken ct)
     {
         PersonView? view = await persons.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
-        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        return view is null ? await MergedOrNotFoundAsync(persons, request, personId, "", ct) : Results.Ok(view);
     }
 
     // The person's ancestors, the person counting as the first of the generations; 400 when generations is out of range.
-    private static async Task<IResult> GetPedigreeAsync(ClaimsPrincipal user, PedigreeService pedigrees, Guid personId, int? generations, CancellationToken ct)
+    private static async Task<IResult> GetPedigreeAsync(
+        ClaimsPrincipal user, HttpRequest request, PersonService persons, PedigreeService pedigrees, Guid personId, int? generations, CancellationToken ct)
     {
         PedigreeView? view = await pedigrees.GetAsync(ActorClaims.ToReadActor(user), personId, generations ?? PedigreeService.DefaultGenerations, ct);
-        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        return view is null ? await MergedOrNotFoundAsync(persons, request, personId, "/pedigree", ct) : Results.Ok(view);
     }
 
     // The person's descendants, generations down; 400 when generations is out of range.
-    private static async Task<IResult> GetDescendantsAsync(ClaimsPrincipal user, DescendantsService descendants, Guid personId, int? generations, CancellationToken ct)
+    private static async Task<IResult> GetDescendantsAsync(
+        ClaimsPrincipal user, HttpRequest request, PersonService persons, DescendantsService descendants, Guid personId, int? generations, CancellationToken ct)
     {
         DescendantsView? view = await descendants.GetAsync(ActorClaims.ToReadActor(user), personId, generations ?? DescendantsService.DefaultGenerations, ct);
-        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        return view is null ? await MergedOrNotFoundAsync(persons, request, personId, "/descendants", ct) : Results.Ok(view);
     }
 
     // The person with their siblings in the tree: the other people the tree draws the same parents for.
-    private static async Task<IResult> GetTreeSiblingsAsync(ClaimsPrincipal user, SiblingsService siblings, Guid personId, CancellationToken ct)
+    private static async Task<IResult> GetTreeSiblingsAsync(
+        ClaimsPrincipal user, HttpRequest request, PersonService persons, SiblingsService siblings, Guid personId, CancellationToken ct)
     {
         TreeSiblingsView? view = await siblings.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
-        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
+        return view is null ? await MergedOrNotFoundAsync(persons, request, personId, "/tree-siblings", ct) : Results.Ok(view);
     }
+
+    // The answer of a read that found nobody: a merged person's ID leads to the same read of the person kept.
+    private static async Task<IResult> MergedOrNotFoundAsync(PersonService persons, HttpRequest request, Guid personId, string read, CancellationToken ct) =>
+        // Not permanent: a merge may be reverted.
+        await persons.MergedIntoAsync(personId, ct) is { } keptId
+            ? Results.Redirect($"/api/persons/{keptId}{read}{request.QueryString}")
+            : RestResults.NotFound("person_not_found", "No such person.");
 }

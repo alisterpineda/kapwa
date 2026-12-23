@@ -190,11 +190,7 @@ public class CitationEditService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         }
 
         Guid personId = choice.PersonId!.Value;
-        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-        {
-            throw new WriteRejectedException("record_not_found", "The person does not exist.");
-        }
-
+        await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
         return personId;
     }
 

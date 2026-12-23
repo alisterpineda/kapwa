@@ -501,6 +501,22 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
+    // Gives a linked name to another person; a name linked to nobody is linked, not moved.
+    public async Task MoveCitationNameAsync(Guid citationNameId, Guid person, CancellationToken ct)
+    {
+        RequireRun();
+
+        CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
+        if (citationName.PersonId is null)
+        {
+            throw CitationNameNotLinked();
+        }
+
+        citationName.PersonId = await ResolveAsync<Person>(person, ct);
+        MarkUpdated(citationName);
+        await db.SaveChangesAsync(ct);
+    }
+
     private static void ValidateRepository(string name, string? notes, string? url)
     {
         CheckText(notes, TextLimits.Notes);
@@ -587,6 +603,9 @@ public partial class TreeWrites
         citation.TranscriptionSearchText = TextNormalizer.Normalize(values.Transcription ?? "");
         SetDate(citation, values.Date);
     }
+
+    private static WriteRejectedException CitationNameNotLinked() =>
+        new("not_linked", "The citation name is not linked to a person.");
 
     private static WriteRejectedException CitationNameAlreadyLinked() =>
         new("already_linked", "The citation name is already linked to a person.");

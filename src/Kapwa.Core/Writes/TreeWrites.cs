@@ -101,11 +101,16 @@ public partial class TreeWrites(KapwaDbContext db, WriteRun run, TimeProvider cl
     {
         if (!await db.Set<T>().AnyAsync(e => e.Id == id, ct))
         {
-            // A merged place's ID stays in the hands of whoever read it before the merge: they are told where it went
+            // A merged record's ID stays in the hands of whoever read it before the merge: they are told where it went
             // rather than written there unasked.
-            if (typeof(T) == typeof(Place) && await ReadQueries.MergedPlaceAsync(db, id, ct) is { } keptId)
+            if (typeof(T) == typeof(Place) && await ReadQueries.MergedPlaceAsync(db, id, ct) is { } keptPlaceId)
             {
-                throw PlaceMerged(id, keptId);
+                throw PlaceMerged(id, keptPlaceId);
+            }
+
+            if (typeof(T) == typeof(Person))
+            {
+                await RefuseMergedPersonAsync(id, ct);
             }
 
             throw new WriteRejectedException("record_not_found", $"The {RecordTypes.For(typeof(T))} does not exist.");
@@ -117,6 +122,15 @@ public partial class TreeWrites(KapwaDbContext db, WriteRun run, TimeProvider cl
     // The refusal of a write that names a merged place, telling the caller the place it was merged into.
     internal static WriteRejectedException PlaceMerged(Guid id, Guid keptId) =>
         new("place_merged", $"The place {id} was merged into {keptId}. Use {keptId}.");
+
+    // Refuses the ID of a merged person, telling the caller the person they were merged into; any other ID passes.
+    internal async Task RefuseMergedPersonAsync(Guid personId, CancellationToken ct)
+    {
+        if (await ReadQueries.MergedPersonAsync(db, personId, ct) is { } keptId)
+        {
+            throw new WriteRejectedException("person_merged", $"The person {personId} was merged into {keptId}. Use {keptId}.");
+        }
+    }
 
     // The row an update names, loaded tracked.
     private async Task<T> LoadAsync<T>(Guid id, CancellationToken ct)

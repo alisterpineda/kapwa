@@ -100,13 +100,14 @@ Decision numbers are not reused, so a gap is a decision since removed.
 33. **Repeated calls:** there are no idempotency keys. A repeated call finds again what the tree already holds: a bundle's repositories by exact name, a citation name already linked to that person, a citation image whose bytes its citation already holds, and a source file whose bytes its source already holds, a photo's original included, which adds the holding it was sent from to that file's list when the file does not list it yet. What it cannot find it writes again: an `add_citation` call, with everything it creates (its source when given as new, its citation, copies, names, new people, whatever external ID they carry, new facts, and relationships the tree does not hold between the same two people), even when its copy's link is already loaded, where the two citations are listed as an issue when they look like one record (decision 4), and whatever the create tools create. The duplicate is removed by reverting its batch.
 34. **Audit table:** append-only. Each row has actor (none for the background check, which ends dismissals (decision 67)), client, timestamp, operation type (create, update, delete, link, unlink, merge, revert), batch ID, the row's version after the change, and before and after values. The rows are written from the change tracker as each write is saved, and their before and after values hold every column of the row.
 35. **Undo:** revert a whole batch, as a new compensating batch. Refused if any affected row's current version differs from the version that batch left it at, or if any live row outside the batch refers to a row the batch created.
-36. **Merge:** an ordinary audited batch. It moves names, citation-name links, participants, relationships and external IDs to the surviving person, and soft-deletes the absorbed person with a pointer to the survivor.
-   - Person-level fields: the survivor's values win.
-   - External IDs: one the survivor already carries is not moved, and is soft-deleted with the absorbed person, so the survivor carries it once.
-   - Photo: the survivor keeps their own, and takes the absorbed person's when they have none.
-   - Duplicate relationships, and marriage facts that record the same ceremony, are collapsed, with their citation links moved to the kept row. A couple may have several marriages, so two marriages of one pair are not duplicates by that alone.
-   - Two persons with a relationship to each other cannot be merged.
-37. **Unmerge** is a revert of the merge batch. There is one undo mechanism.
+36. **Merge:** one person, the one merged, is folded into another, the one kept, in one ordinary audited batch whose audit rows hold every column before and after, so a later revert can use it. An editor or admin starts it from the page of the person to merge and picks the person to keep; the other way round starts from the other's page. It moves names, facts, relationships, associations, external IDs, citation names and research note links to the person kept.
+   - Choices: the editor chooses field by field, and only fields that differ are asked: sex, photo, preferred name, notes, and the preferred birth, baptism, death and burial. The kept person's value is the default, and for notes both, joined. What only one of them has is kept, and names and facts not chosen stay as alternatives.
+   - Names and external IDs: one the person kept has already is not moved, so they carry it once.
+   - Exact repeats: a fact, relationship or association of the one that repeats one of the other's exactly becomes one with it, with the citations, research note links and notes of both. An association is compared by the other person, the role and the direction. Only repeats the merge creates are combined: one the person kept had already stays, and so does anything less than an exact match.
+   - Ties between the two: every relationship, association and fact about a couple that joins them is removed, with a warning first. They are never a reason to refuse.
+   - Changes since the comparison: a merge carries the fingerprint of the preview it was made from and is refused with `merge_changed` when the people differ from it, so nothing is removed that the editor was not shown.
+   - The merged person is soft-deleted with a pointer to the person kept, as a merged place is (decision 14): a read of their ID answers with the person it leads to, and a write naming it is refused with `person_merged`, giving the ID to use.
+37. **Unmerge** is a revert of the merge batch. There is one undo mechanism. Revert is not built yet, so until it is (Phase 4a), a merge cannot be undone in the app.
 
 ### AI and MCP
 
@@ -144,11 +145,10 @@ Ideation is an interview of the owner that settles a phase's open design questio
 
 ### Phase 4a: Tools for loading and undoing (not yet estimated)
 
-This phase keeps the tools that serve the owner's loading of research: one more for the agent, and the means to revert a bad batch and to fold duplicate people together. Merge and revert are built in the browser from the start, with no command-line version first.
+This phase keeps the tools that serve the owner's loading of research: one more for the agent, and the means to revert a bad batch. Revert is built in the browser from the start, with no command-line version first.
 
 - Walk ancestors and descendants.
-- Merge in the browser (decision 36): from a person's page, merge that person into another.
-- Batch revert in the browser (decision 35): a page that lists the batches, newest first, with what each wrote and an action to revert it. Reverting a merge's batch is the unmerge (decision 37). The merge batches to revert include place merges, each a fact, child place or name moved by its own operation and the merged place's row audited as a merge.
+- Batch revert in the browser (decision 35): a page that lists the batches, newest first, with what each wrote and an action to revert it. Reverting a merge's batch is the unmerge (decision 37). The merge batches to revert are those of people (decision 36) and of places, each record moved by its own operation and the merged person's or place's row audited as a merge.
 
 Starts with ideation, on at least the questions listed below. Decisions 35 and 37 define revert only in outline, and the items above and the done-when below stand until the ideation rewrites them.
 

@@ -83,7 +83,7 @@ public partial class TreeWrites
         if (await db.ResearchNoteLinks.Where(l => l.NoteId == noteId).AnyAsync(ResearchNoteLinksTo[recordType](targetId), ct)
             || await db.ResearchNoteLinks.AnyAsync(l => l.NoteId == target.NoteId && l.LinkedNoteId == noteId, ct))
         {
-            throw new WriteRejectedException("already_linked", "The research note already links to that record.");
+            throw ResearchNoteAlreadyLinked();
         }
 
         if (link.CitationId is not null)
@@ -95,6 +95,49 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
         return link.Id;
     }
+
+    // Points a note's link to a person, fact or relationship at another of those. A link to anything else stays where it is.
+    public async Task MoveResearchNoteLinkAsync(Guid researchNoteLinkId, ResearchNoteTarget target, CancellationToken ct)
+    {
+        RequireRun();
+        (string RecordType, Guid? Id)[] targets =
+        [
+            (RecordTypes.Person, target.PersonId),
+            (RecordTypes.Fact, target.FactId),
+            (RecordTypes.Relationship, target.RelationshipId),
+        ];
+        ResearchNoteTarget movable = new(target.PersonId, target.FactId, target.RelationshipId);
+        if (target != movable || targets.Where(t => t.Id is not null).ToArray() is not [(string recordType, Guid targetId)])
+        {
+            throw UnmovableResearchNoteLink();
+        }
+
+        ResearchNoteLink link = await LoadAsync<ResearchNoteLink>(researchNoteLinkId, ct);
+        if (link is { PersonId: null, FactId: null, RelationshipId: null })
+        {
+            throw UnmovableResearchNoteLink();
+        }
+
+        Guid? personId = target.PersonId is { } person ? await ResolveAsync<Person>(person, ct) : null;
+        Guid? factId = target.FactId is { } fact ? await ResolveAsync<Fact>(fact, ct) : null;
+        Guid? relationshipId = target.RelationshipId is { } relationship ? await ResolveAsync<Relationship>(relationship, ct) : null;
+        if (await db.ResearchNoteLinks.Where(l => l.NoteId == link.NoteId && l.Id != link.Id).AnyAsync(ResearchNoteLinksTo[recordType](targetId), ct))
+        {
+            throw ResearchNoteAlreadyLinked();
+        }
+
+        link.PersonId = personId;
+        link.FactId = factId;
+        link.RelationshipId = relationshipId;
+        MarkUpdated(link);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static WriteRejectedException ResearchNoteAlreadyLinked() =>
+        new("already_linked", "The research note already links to that record.");
+
+    private static WriteRejectedException UnmovableResearchNoteLink() =>
+        new("invalid_value", "A research note link moves only between a person, a fact and a relationship, to exactly one of them.");
 
     private static void SetResearchNote(ResearchNote note, ResearchNoteValues values)
     {

@@ -106,7 +106,9 @@ internal sealed class AuditInterceptor(WriteRun run, TimeProvider clock) : SaveC
         PropertyEntry<TreeRecord, DateTimeOffset?> deletedAt = change.Property(e => e.DeletedAt);
         if (deletedAt.OriginalValue is null && deletedAt.CurrentValue is not null)
         {
-            return change.Entity is Place { MergedIntoPlaceId: not null } ? AuditOperationType.Merge : AuditOperationType.Delete;
+            return change.Entity is Place { MergedIntoPlaceId: not null } or Person { MergedIntoPersonId: not null }
+                ? AuditOperationType.Merge
+                : AuditOperationType.Delete;
         }
 
         return AuditOperationType.Update;

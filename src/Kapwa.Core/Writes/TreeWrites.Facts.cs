@@ -84,6 +84,17 @@ public partial class TreeWrites
         return participant.Id;
     }
 
+    public async Task MoveFactParticipantAsync(Guid participantId, Guid person, CancellationToken ct)
+    {
+        RequireRun();
+
+        FactParticipant participant = await LoadAsync<FactParticipant>(participantId, ct);
+        Guid personId = await ResolveAsync<Person>(person, ct);
+        participant.PersonId = personId;
+        MarkUpdated(participant);
+        await db.SaveChangesAsync(ct);
+    }
+
     // A type that takes no value refuses one; a type with fixed terms accepts only those, or none.
     private static void CheckFactValue(string type, string? value)
     {

@@ -41,4 +41,15 @@ public partial class TreeWrites
         MarkUpdated(association);
         await db.SaveChangesAsync(ct);
     }
+
+    public async Task MoveAssociationAsync(Guid associationId, Guid from, Guid to, CancellationToken ct)
+    {
+        RequireRun();
+
+        Association association = await LoadAsync<Association>(associationId, ct);
+        (association.FromPersonId, association.ToPersonId) = await ResolveTwoPersonsAsync(
+            from, to, "invalid_association", "An association needs two different persons.", ct);
+        MarkUpdated(association);
+        await db.SaveChangesAsync(ct);
+    }
 }

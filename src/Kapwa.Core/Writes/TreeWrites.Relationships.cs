@@ -47,6 +47,20 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
+    // Puts a relationship on a parent and a child, at this place among the child's relationships.
+    public async Task MoveRelationshipAsync(Guid relationshipId, Guid from, Guid to, int order, CancellationToken ct)
+    {
+        RequireRun();
+        CheckNotNegative(order, "The order");
+
+        Relationship relationship = await LoadAsync<Relationship>(relationshipId, ct);
+        (relationship.FromPersonId, relationship.ToPersonId) = await ResolveTwoPersonsAsync(
+            from, to, "invalid_relationship", "A relationship needs two different persons.", ct);
+        relationship.Order = order;
+        MarkUpdated(relationship);
+        await db.SaveChangesAsync(ct);
+    }
+
     // The two ends of a record that joins two people, each an existing person, refusing the same person at both ends with the code given.
     private async Task<(Guid From, Guid To)> ResolveTwoPersonsAsync(Guid fromPerson, Guid toPerson, string code, string message, CancellationToken ct)
     {

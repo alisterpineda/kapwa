@@ -25,6 +25,15 @@ internal static class CitingLinks
         _ => throw new ArgumentOutOfRangeException(nameof(target)),
     };
 
+    // The ID as the fact, relationship or association a link names, the other two being none.
+    public static (Guid? Fact, Guid? Relationship, Guid? Association) IdsOf(LinkTarget target, Guid targetId) => target switch
+    {
+        LinkTarget.Fact => (targetId, null, null),
+        LinkTarget.Relationship => (null, targetId, null),
+        LinkTarget.Association => (null, null, targetId),
+        _ => throw new ArgumentOutOfRangeException(nameof(target)),
+    };
+
     // The links that cite the fact, relationship or association given, in a form the database can run.
     public static Expression<Func<CitationLink, bool>> Citing(LinkTarget target, Guid targetId) => target switch
     {
@@ -113,18 +122,12 @@ internal static class CitingLinks
             throw new WriteRejectedException("invalid_value", $"Cite at most {MaxCitations} citations at once.");
         }
 
+        (Guid? factId, Guid? relationshipId, Guid? associationId) = IdsOf(target, targetId);
         List<Guid> linkIds = [];
         foreach (Guid citationId in citationIds)
         {
             int position = await EvidenceService.NextLinkPositionAsync(db, citationId, target, ct);
-            linkIds.Add(await writes.CreateCitationLinkAsync(
-                citationId,
-                position,
-                target == LinkTarget.Fact ? targetId : null,
-                target == LinkTarget.Relationship ? targetId : null,
-                target == LinkTarget.Association ? targetId : null,
-                createdTarget,
-                ct));
+            linkIds.Add(await writes.CreateCitationLinkAsync(citationId, position, factId, relationshipId, associationId, createdTarget, ct));
         }
 
         return linkIds;

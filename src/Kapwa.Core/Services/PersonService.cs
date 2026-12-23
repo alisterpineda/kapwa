@@ -10,7 +10,11 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 {
     public const int MaxPeople = 10;
 
-    // Reads several people, each as GetAsync does; an ID given twice is read once.
+    // The person a merged person's ID leads to, or null when the ID is of no merged person.
+    public Task<Guid?> MergedIntoAsync(Guid personId, CancellationToken ct) => ReadQueries.MergedPersonAsync(db, personId, ct);
+
+    // Reads several people, each as GetAsync does, a merged person's ID giving the person kept; a person is read once
+    // however many of the IDs lead to them.
     public async Task<PeopleView> GetManyAsync(Actor actor, IReadOnlyList<Guid> personIds, CancellationToken ct)
     {
         if (personIds is null || personIds.Count is 0 or > MaxPeople)
@@ -20,15 +24,18 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         List<PersonView> people = [];
         List<Guid> notFound = [];
+        HashSet<Guid> read = [];
         foreach (Guid personId in personIds.Distinct())
         {
-            if (await GetAsync(actor, personId, ct) is { } person)
-            {
-                people.Add(person);
-            }
-            else
+            PersonView? person = await GetAsync(actor, personId, ct)
+                ?? (await MergedIntoAsync(personId, ct) is { } keptId ? await GetAsync(actor, keptId, ct) : null);
+            if (person is null)
             {
                 notFound.Add(personId);
+            }
+            else if (read.Add(person.Id))
+            {
+                people.Add(person);
             }
         }
 

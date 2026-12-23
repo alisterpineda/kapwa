@@ -512,17 +512,24 @@ internal static class ReadQueries
 
     // The live place a merged place's ID leads to, following merges in a chain; null when the ID is of no merged place,
     // or the chain ends at a place deleted without a merge.
-    public static async Task<Guid?> MergedPlaceAsync(KapwaDbContext db, Guid placeId, CancellationToken ct)
+    public static Task<Guid?> MergedPlaceAsync(KapwaDbContext db, Guid placeId, CancellationToken ct) =>
+        MergedRecordAsync<Place>(db, placeId, p => p.MergedIntoPlaceId, ct);
+
+    // The live person a merged person's ID leads to, as for a merged place.
+    public static Task<Guid?> MergedPersonAsync(KapwaDbContext db, Guid personId, CancellationToken ct) =>
+        MergedRecordAsync<Person>(db, personId, p => p.MergedIntoPersonId, ct);
+
+    // Follows the pointer each merged record holds to the record kept, up to the first that is not deleted.
+    private static async Task<Guid?> MergedRecordAsync<T>(KapwaDbContext db, Guid recordId, Func<T, Guid?> mergedInto, CancellationToken ct)
+        where T : TreeRecord
     {
         HashSet<Guid> seen = [];
-        Guid id = placeId;
+        Guid id = recordId;
         while (seen.Add(id))
         {
-            var row = await db.Places.AsNoTracking()
+            T? row = await db.Set<T>().AsNoTracking()
                 .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
-                .Where(p => p.Id == id)
-                .Select(p => new { p.DeletedAt, p.MergedIntoPlaceId })
-                .FirstOrDefaultAsync(ct);
+                .FirstOrDefaultAsync(r => r.Id == id, ct);
             if (row is null)
             {
                 return null;
@@ -530,10 +537,10 @@ internal static class ReadQueries
 
             if (row.DeletedAt is null)
             {
-                return id == placeId ? null : id;
+                return id == recordId ? null : id;
             }
 
-            if (row.MergedIntoPlaceId is not { } next)
+            if (mergedInto(row) is not { } next)
             {
                 return null;
             }

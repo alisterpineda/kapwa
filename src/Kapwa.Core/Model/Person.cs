@@ -21,4 +21,8 @@ public class Person : TreeRecord
     public double? PhotoFrameWidth { get; set; }
 
     public double? PhotoFrameHeight { get; set; }
+
+    // The person this one was merged into, set as the person is soft-deleted. Reads follow it from then on, and a write that
+    // names this person is refused with the ID to use.
+    public Guid? MergedIntoPersonId { get; set; }
 }

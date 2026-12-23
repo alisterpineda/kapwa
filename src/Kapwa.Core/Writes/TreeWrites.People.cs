@@ -87,6 +87,56 @@ public partial class TreeWrites
         return part.Id;
     }
 
+    // A move that takes a person's last name is refused at the end of the run unless the person is deleted in it too.
+    public async Task MovePersonNameAsync(Guid personNameId, Guid person, int order, CancellationToken ct)
+    {
+        RequireRun();
+        CheckNotNegative(order, "The order");
+
+        PersonName name = await LoadAsync<PersonName>(personNameId, ct);
+        Guid personId = await ResolveAsync<Person>(person, ct);
+        run.PersonsWhoLostAName.Add(name.PersonId);
+        name.PersonId = personId;
+        name.Order = order;
+        MarkUpdated(name);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task MergePersonAsync(Guid personId, Guid into, CancellationToken ct)
+    {
+        RequireRun();
+
+        Person person = await LoadAsync<Person>(personId, ct);
+        Guid intoId = await ResolveAsync<Person>(into, ct);
+        if (intoId == person.Id)
+        {
+            throw new WriteRejectedException("invalid_merge", "A person cannot be merged into themselves.");
+        }
+
+        if (await PersonInUseAsync(person) || await db.ResearchNoteLinks.AnyAsync(l => l.PersonId == person.Id, ct))
+        {
+            throw new WriteRejectedException("record_in_use", "The person is still used by other records and cannot be merged.");
+        }
+
+        person.MergedIntoPersonId = intoId;
+        person.DeletedAt = clock.GetUtcNow();
+        MarkUpdated(person);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // For a caller that reads about a person before writing: refuses a merged person with the person to use, and a missing
+    // one with the message.
+    internal async Task RequirePersonAsync(Guid personId, string message, CancellationToken ct)
+    {
+        if (await db.Persons.AnyAsync(p => p.Id == personId, ct))
+        {
+            return;
+        }
+
+        await RefuseMergedPersonAsync(personId, ct);
+        throw new WriteRejectedException("record_not_found", message);
+    }
+
     private static void CheckPerson(string sex, string? notes)
     {
         CheckMember(sex, Vocabulary.Sexes, "invalid_value", "The sex");

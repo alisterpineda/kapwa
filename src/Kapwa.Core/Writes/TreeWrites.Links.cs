@@ -53,20 +53,11 @@ public partial class TreeWrites
     {
         RequireRun();
         CheckNotNegative(position, "The position");
-        if (new[] { fact, relationship, association }.Count(target => target is not null) != 1)
-        {
-            throw new WriteRejectedException("invalid_value", "A citation link names exactly one of a fact, a relationship and an association.");
-        }
+        CheckOneCitationTarget(fact, relationship, association);
 
         Guid citationId = await ResolveAsync<Citation>(citation, ct);
-        Guid? factId = fact is { } cited ? await ResolveAsync<Fact>(cited, ct) : null;
-        Guid? relationshipId = relationship is { } citedRelationship ? await ResolveAsync<Relationship>(citedRelationship, ct) : null;
-        Guid? associationId = association is { } citedAssociation ? await ResolveAsync<Association>(citedAssociation, ct) : null;
-        if (await db.CitationLinks.AnyAsync(
-            l => l.CitationId == citationId && l.FactId == factId && l.RelationshipId == relationshipId && l.AssociationId == associationId, ct))
-        {
-            throw factId is not null ? FactAlreadyCited() : relationshipId is not null ? RelationshipAlreadyCited() : AssociationAlreadyCited();
-        }
+        (Guid? factId, Guid? relationshipId, Guid? associationId) = await ResolveCitationTargetAsync(fact, relationship, association, ct);
+        await CheckNotCitedAsync(citationId, factId, relationshipId, associationId, null, ct);
 
         CitationLink link = new()
         {
@@ -81,6 +72,49 @@ public partial class TreeWrites
         db.CitationLinks.Add(link);
         await db.SaveChangesAsync(ct);
         return link.Id;
+    }
+
+    // Points a citation link at another target; its citation and position stay.
+    public async Task MoveCitationLinkAsync(Guid citationLinkId, Guid? fact, Guid? relationship, Guid? association, CancellationToken ct)
+    {
+        RequireRun();
+        CheckOneCitationTarget(fact, relationship, association);
+
+        CitationLink link = await LoadAsync<CitationLink>(citationLinkId, ct);
+        (Guid? factId, Guid? relationshipId, Guid? associationId) = await ResolveCitationTargetAsync(fact, relationship, association, ct);
+        await CheckNotCitedAsync(link.CitationId, factId, relationshipId, associationId, link.Id, ct);
+        link.FactId = factId;
+        link.RelationshipId = relationshipId;
+        link.AssociationId = associationId;
+        MarkUpdated(link);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static void CheckOneCitationTarget(Guid? fact, Guid? relationship, Guid? association)
+    {
+        if (new[] { fact, relationship, association }.Count(target => target is not null) != 1)
+        {
+            throw new WriteRejectedException("invalid_value", "A citation link names exactly one of a fact, a relationship and an association.");
+        }
+    }
+
+    private async Task<(Guid? Fact, Guid? Relationship, Guid? Association)> ResolveCitationTargetAsync(
+        Guid? fact, Guid? relationship, Guid? association, CancellationToken ct) =>
+        (fact is { } factId ? await ResolveAsync<Fact>(factId, ct) : null,
+            relationship is { } relationshipId ? await ResolveAsync<Relationship>(relationshipId, ct) : null,
+            association is { } associationId ? await ResolveAsync<Association>(associationId, ct) : null);
+
+    // Refused with already_cited when a live link of this citation, other than the one named, has this target.
+    private async Task CheckNotCitedAsync(
+        Guid citationId, Guid? factId, Guid? relationshipId, Guid? associationId, Guid? except, CancellationToken ct)
+    {
+        if (await db.CitationLinks.AnyAsync(
+            l => l.CitationId == citationId && l.FactId == factId && l.RelationshipId == relationshipId && l.AssociationId == associationId
+                && l.Id != except,
+            ct))
+        {
+            throw factId is not null ? FactAlreadyCited() : relationshipId is not null ? RelationshipAlreadyCited() : AssociationAlreadyCited();
+        }
     }
 
     public async Task<Guid> CreateExternalIdAsync(Guid person, string system, string value, CancellationToken ct)
@@ -117,6 +151,18 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task MoveExternalIdAsync(Guid externalIdId, Guid person, CancellationToken ct)
+    {
+        RequireRun();
+
+        ExternalId externalId = await LoadAsync<ExternalId>(externalIdId, ct);
+        Guid personId = await ResolveAsync<Person>(person, ct);
+        await CheckExternalIdFreeAsync(personId, externalId.System, externalId.Value, externalIdId, ct);
+        externalId.PersonId = personId;
+        MarkUpdated(externalId);
+        await db.SaveChangesAsync(ct);
+    }
+
     // Refused with external_id_exists when a live external ID of this person, other than the one named, has this system and value.
     private async Task CheckExternalIdFreeAsync(Guid personId, string system, string value, Guid? except, CancellationToken ct)
     {
@@ -133,7 +179,7 @@ public partial class TreeWrites
         CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
         if (citationName.PersonId is null)
         {
-            throw new WriteRejectedException("not_linked", "The citation name is not linked to a person.");
+            throw CitationNameNotLinked();
         }
 
         citationName.PersonId = null;

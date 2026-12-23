@@ -828,6 +828,9 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("MergedIntoPersonId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
@@ -865,6 +868,8 @@ namespace Kapwa.Core.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MergedIntoPersonId");
 
                     b.HasIndex("PhotoFromCitationImageId");
 
@@ -1770,6 +1775,11 @@ namespace Kapwa.Core.Migrations
 
             modelBuilder.Entity("Kapwa.Core.Model.Person", b =>
                 {
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithMany()
+                        .HasForeignKey("MergedIntoPersonId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Kapwa.Core.Model.CitationImage", null)
                         .WithMany()
                         .HasForeignKey("PhotoFromCitationImageId")

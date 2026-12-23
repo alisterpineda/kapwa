@@ -23,6 +23,7 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
     {
         if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
         {
+            await writes.RefuseMergedPersonAsync(personId, ct);
             return null;
         }
 
@@ -226,6 +227,7 @@ public class PersonPhotoService(KapwaDbContext db, TreeWriter writer, TreeWrites
         bool? hasPhoto = await db.Persons.AsNoTracking().Where(p => p.Id == personId).Select(p => (bool?)(p.PhotoKey != null)).FirstOrDefaultAsync(ct);
         if (hasPhoto is null)
         {
+            await writes.RefuseMergedPersonAsync(personId, ct);
             return false;
         }
 

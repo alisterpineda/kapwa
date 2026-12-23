@@ -70,8 +70,8 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             actor,
             async ct =>
             {
-                Person stored = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct)
-                    ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
+                await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
+                Person stored = await db.Persons.AsNoTracking().SingleAsync(p => p.Id == personId, ct);
                 Dictionary<Guid, PersonName> names = await db.PersonNames.AsNoTracking().Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
                 List<(PersonNameChange Change, HashSet<string> Cleared)> changes = CheckedNameChanges(patch.ChangeNames, patch.RemoveNameIds, names);
                 if (patch.AddNames?.Contains(null!) == true)
@@ -229,7 +229,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             {
                 PersonName stored = await db.PersonNames.FirstOrDefaultAsync(n => n.Id == nameId, ct)
                     ?? throw new WriteRejectedException("record_not_found", "The name does not exist.");
-                await DeleteNameRecordsAsync(nameId, ct);
+                await DeleteNameRecordsAsync(writes, db, nameId, ct);
             },
             ct);
     }
@@ -240,10 +240,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             actor,
             async ct =>
             {
-                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
-                }
+                await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
 
                 foreach (Guid citationNameId in await db.CitationNames.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
                 {
@@ -273,7 +270,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
 
                 foreach (Guid nameId in await db.PersonNames.Where(n => n.PersonId == personId).Select(n => n.Id).ToListAsync(ct))
                 {
-                    await DeleteNameRecordsAsync(nameId, ct);
+                    await DeleteNameRecordsAsync(writes, db, nameId, ct);
                 }
 
                 await writes.DeleteAsync(RecordTypes.Person, personId, ct);
@@ -293,10 +290,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             actor,
             async ct =>
             {
-                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
-                }
+                await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
 
                 TreeWrites.CheckMember(fact.Type, Vocabulary.FactTypes, "unknown_type", "The fact type");
                 FactTypeDefinition definition = Vocabulary.FactTypeDefinitionOf(fact.Type)!;
@@ -315,10 +309,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                         throw new WriteRejectedException("invalid_participants", $"{named} needs two different people.");
                     }
 
-                    if (!await db.Persons.AnyAsync(p => p.Id == otherId, ct))
-                    {
-                        throw new WriteRejectedException("record_not_found", "The other person does not exist.");
-                    }
+                    await writes.RequirePersonAsync(otherId, "The other person does not exist.", ct);
 
                     participants.Add(new NewFactParticipant(otherId, definition.Role));
                 }
@@ -353,14 +344,11 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     throw new WriteRejectedException("invalid_value", "Give either an existing person or a new person, not both and not neither.");
                 }
 
-                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
-                }
+                await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
 
-                if (relative.PersonId is { } existingId && !await db.Persons.AnyAsync(p => p.Id == existingId, ct))
+                if (relative.PersonId is { } existingId)
                 {
-                    throw new WriteRejectedException("record_not_found", "The relative does not exist.");
+                    await writes.RequirePersonAsync(existingId, "The relative does not exist.", ct);
                 }
 
                 if (relative.FactType is not null && relative.Relation != Vocabulary.Spouse)
@@ -461,10 +449,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             actor,
             async ct =>
             {
-                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
-                }
+                await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
 
                 Dictionary<Guid, PersonName> names = await db.PersonNames.Where(n => n.PersonId == personId).ToDictionaryAsync(n => n.Id, ct);
                 List<(Guid Id, int Order)> moved = MovedPositions(nameIds, names.Values.Select(n => (n.Id, n.Order)).ToList())
@@ -490,10 +475,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             actor,
             async ct =>
             {
-                if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
-                {
-                    throw new WriteRejectedException("record_not_found", "The person does not exist.");
-                }
+                await writes.RequirePersonAsync(personId, "The person does not exist.", ct);
 
                 List<Fact> facts = await ReadQueries.OwnFactParticipants(db, [personId])
                     .Join(db.Facts.AsNoTracking(), p => p.FactId, f => f.Id, (p, f) => f)
@@ -534,7 +516,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
             : await CitingLinks.AddLinksAsync(db, writes, CitingLinks.CitationIds(citations), targetId, target, createdTarget: true, ct);
 
     // Deletes a name and its parts, the parts first.
-    private async Task DeleteNameRecordsAsync(Guid nameId, CancellationToken ct)
+    internal static async Task DeleteNameRecordsAsync(TreeWrites writes, KapwaDbContext db, Guid nameId, CancellationToken ct)
     {
         foreach (Guid partId in await db.NameParts.Where(p => p.PersonNameId == nameId).Select(p => p.Id).ToListAsync(ct))
         {

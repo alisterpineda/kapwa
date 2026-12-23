@@ -46,6 +46,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     .ToDictionaryAsync(i => i.Id, ct);
                 CheckImages(patch, images);
 
+                await RefuseMergedLinksAsync(patch, ct);
                 List<CitationSaveName> nameRows = MergeNames(patch, names);
                 List<CitationSaveFact> facts = MergeFacts(patch, names, nameRows);
                 List<CitationSaveRelationship> relationships = MergeRelationships(patch, names, nameRows);
@@ -67,6 +68,16 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                 }
             },
             ct);
+    }
+
+    // Refuses a link to a merged person before the names are compared, which would otherwise answer already_linked for a name
+    // that is linked to the person kept.
+    private async Task RefuseMergedLinksAsync(CitationPatch patch, CancellationToken ct)
+    {
+        foreach (Guid linked in (patch.ChangeNames ?? []).Select(c => c?.LinkPersonId).OfType<Guid>())
+        {
+            await writes.RefuseMergedPersonAsync(linked, ct);
+        }
     }
 
     // Refuses an image change or removal that names a null item, an image twice, an image that is not the citation's, or a value both

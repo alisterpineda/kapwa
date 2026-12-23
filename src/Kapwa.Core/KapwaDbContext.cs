@@ -164,6 +164,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             person.Property(p => p.PhotoKey).HasMaxLength(64);
             person.HasOne<MediaItem>().WithMany().HasForeignKey(p => p.PhotoFromMediaId).OnDelete(DeleteBehavior.Restrict);
             person.HasOne<CitationImage>().WithMany().HasForeignKey(p => p.PhotoFromCitationImageId).OnDelete(DeleteBehavior.Restrict);
+            person.HasOne<Person>().WithMany().HasForeignKey(p => p.MergedIntoPersonId).OnDelete(DeleteBehavior.Restrict);
             person.HasIndex(p => p.PhotoFromMediaId);
             person.HasIndex(p => p.PhotoFromCitationImageId);
             person.ToTable(t =>

@@ -150,6 +150,9 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> StateFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Kind == State).Select(d => d.Type)];
 
+    // The types that begin or end a couple, whose people are spouses or partners.
+    public static IReadOnlyList<string> CoupleFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Couple != CoupleNone).Select(d => d.Type)];
+
     // The type lists above written out for the MCP tool descriptions, which take only constants. A test holds them to the definitions.
     public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Residence}, {Partnership}, {Occupation}, {Death}, {Burial}";
 

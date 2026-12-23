@@ -71,6 +71,36 @@ describe('issue words', () => {
     expect(shared(null)).toBe('Shares the FamilySearch ID with Ana Reyes');
   });
 
+  it('names a possible duplicate from the side of either person', () => {
+    const issue = issueView('k', {
+      kind: 'possible_duplicate_people',
+      record: { type: 'person', id: 'p1' },
+      records: [
+        { type: 'person', id: 'p1' },
+        { type: 'person', id: 'p2' },
+      ],
+      untrusted: {
+        record: 'José Cruz',
+        locator: null,
+        people: ['Jose Cruz'],
+        records: [
+          { title: 'José Cruz', locator: null },
+          { title: 'Jose Cruz', locator: null },
+        ],
+      },
+    });
+
+    expect(issueSentence(issue, { type: 'person', id: 'p1' })).toEqual([
+      { text: 'May be the same person as ' },
+      { text: 'Jose Cruz', link: '/persons/p2' },
+    ]);
+    expect(issueSentence(issue, { type: 'person', id: 'p2' })).toEqual([
+      { text: 'May be the same person as ' },
+      { text: 'José Cruz', link: '/persons/p1' },
+    ]);
+    expect(issueProblem(issue)).toBe('May be the same person as Jose Cruz');
+  });
+
   it('words an issue from the side of the record whose page shows it', () => {
     type Page = IssueView['record'];
     const person = (id: string): Page => ({ type: 'person', id });

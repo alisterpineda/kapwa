@@ -25,6 +25,7 @@ export const issueKindLabels: Record<IssueKind, string> = {
   duplicate_citation: 'Citation loaded twice',
   duplicate_couple_fact: 'Couple recorded twice',
   shared_external_id: 'External ID shared by several people',
+  possible_duplicate_people: 'Possible duplicate people',
 };
 
 // How a sentence starts for each text that can write a living person's name.
@@ -146,6 +147,8 @@ export function issueSentence(issue: IssueView, here: IssueView['record']): Sent
       return say(`${label(issue.factType)} with `, people, ' is recorded twice');
     case 'shared_external_id':
       return say(`${joinKnown(['Shares the', label(issue.detail), 'ID', sharedValue(issue)], ' ')} with `, people);
+    case 'possible_duplicate_people':
+      return say('May be the same person as ', people);
     case 'citation_about_living':
       return say(issue.detail === 'backs' ? `Backs a fact or relationship of ${living}: ` : `Names ${living}: `, people);
     case 'note_about_living':

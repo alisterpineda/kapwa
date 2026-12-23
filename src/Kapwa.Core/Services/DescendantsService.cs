@@ -140,7 +140,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
     // Each person's couples, worked out by Couples.Of from their own facts of a type that begins or ends a couple.
     private async Task<Dictionary<Guid, IReadOnlyList<CoupleGroup>>> CouplesAsync(Guid[] personIds, CancellationToken ct)
     {
-        string[] coupleTypes = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple != Vocabulary.CoupleNone).Select(d => d.Type)];
+        string[] coupleTypes = [.. Vocabulary.CoupleFactTypes];
         var own = await ReadQueries.OwnFactParticipants(db, personIds)
             .Join(db.Facts.AsNoTracking().Where(f => coupleTypes.Contains(f.Type)), p => p.FactId, f => f.Id, (p, f) => new { p.PersonId, Fact = f })
             .ToListAsync(ct);

@@ -96,6 +96,7 @@ describe('IssuesPage', () => {
       'Citation loaded twice',
       'Couple recorded twice',
       'External ID shared by several people',
+      'Possible duplicate people',
     ]);
     document.getElementById(options[0].htmlFor)!.click();
     expect(await answer(page(examples))).toEqual({ kind: 'citation_about_living', pageSize: '50' });

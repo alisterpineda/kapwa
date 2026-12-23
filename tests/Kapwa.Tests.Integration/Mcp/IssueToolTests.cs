@@ -48,6 +48,39 @@ public class IssueToolTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Find_issues_gives_possible_duplicate_people()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync()) { ChecksIssues = true };
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        // Two people of one name with one mother, beside a contradiction that the kind leaves out.
+        await ContradictionAsync(client, "Pedro Reyes", ct);
+        Guid mother = await McpTestClient.CreatePersonAsync(client, "Maria Santos", ct);
+        Guid[] twice =
+        [
+            await McpTestClient.CreatePersonAsync(client, "José Cruz", ct),
+            await McpTestClient.CreatePersonAsync(client, "Jose Cruz", ct),
+        ];
+        foreach (Guid child in twice)
+        {
+            await McpTestClient.CallOkAsync(client, "create_relationship", $$"""{"parentPersonId": "{{mother}}", "childPersonId": "{{child}}"}""", ct);
+        }
+
+        JsonElement found = await McpTestClient.CallOkAsync(client, "find_issues", """{"kinds": ["possible_duplicate_people"]}""", ct);
+
+        JsonElement issue = Assert.Single(found.GetProperty("results").EnumerateArray());
+        Assert.Equal("possible_duplicate_people", issue.GetProperty("kind").GetString());
+        Assert.Equal("data", issue.GetProperty("category").GetString());
+        (string?, Guid)[] records =
+        [
+            .. issue.GetProperty("records").EnumerateArray().Select(r => (r.GetProperty("type").GetString(), r.GetProperty("id").GetGuid())),
+        ];
+        Assert.Equal([.. twice.Order().Select(id => ((string?)"person", id))], records);
+    }
+
+    [Fact]
     public async Task Find_issues_answers_with_the_issues_of_the_write_just_made()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -1245,6 +1245,7 @@ export type IssueKind =
   | 'duplicate_citation'
   | 'duplicate_couple_fact'
   | 'shared_external_id'
+  | 'possible_duplicate_people'
   | 'citation_about_living'
   | 'note_about_living'
   | 'photo_original'

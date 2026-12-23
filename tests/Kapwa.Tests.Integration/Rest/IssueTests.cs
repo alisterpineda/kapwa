@@ -1674,6 +1674,179 @@ public class IssueTests(PostgresFixture postgres)
         issue.GetProperty("untrusted").GetProperty("record").GetString(),
         string.Join(", ", issue.GetProperty("untrusted").GetProperty("people").EnumerateArray().Select(p => p.GetString())));
 
+    [Fact]
+    public async Task People_who_share_a_name_and_a_relative_are_listed_as_possible_duplicates()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using FamilyTree tree = await FamilyTree.CreateAsync(postgres, ct);
+
+        // A shared parent, whatever the type of each relationship.
+        Guid[] siblings = [await tree.PersonAsync("José Cruz"), await tree.PersonAsync("jose cruz")];
+        Guid parent = await tree.PersonAsync("Ana Parent");
+        await tree.ParentAsync(parent, siblings[0]);
+        await tree.ParentAsync(parent, siblings[1], "adopted");
+
+        // A shared child.
+        Guid[] parents = [await tree.PersonAsync("José Cruz"), await tree.PersonAsync("jose cruz")];
+        Guid child = await tree.PersonAsync("Ben Child");
+        await tree.ParentAsync(parents[0], child);
+        await tree.ParentAsync(parents[1], child);
+
+        // A shared wife.
+        Guid[] husbands = [await tree.PersonAsync("José Cruz"), await tree.PersonAsync("jose cruz")];
+        Guid wife = await tree.PersonAsync("Carla Wife");
+        await tree.MarriageAsync(husbands[0], wife);
+        await tree.MarriageAsync(husbands[1], wife);
+
+        // A shared parent and a shared child.
+        Guid[] both = [await tree.PersonAsync("Dolores Both"), await tree.PersonAsync("Dolores Both")];
+        Guid grandparent = await tree.PersonAsync("Elena Grandparent");
+        Guid grandchild = await tree.PersonAsync("Felipe Grandchild");
+        foreach (Guid person in both)
+        {
+            await tree.ParentAsync(grandparent, person);
+            await tree.ParentAsync(person, grandchild);
+        }
+
+        // The second name of the one is the first name of the other.
+        Guid[] renamed = [await tree.PersonAsync("Gloria Reyes"), await tree.PersonAsync("Gloria Santos")];
+        Guid mother = await tree.PersonAsync("Helen Mother");
+        await tree.ParentAsync(mother, renamed[0]);
+        await tree.ParentAsync(mother, renamed[1]);
+        Assert.True((await WebTestClient.SendJsonAsync(
+            tree.Web, HttpMethod.Post, $"/api/persons/{renamed[0]}/names", new { nameAsWritten = "Gloria Santos" }, ct)).IsSuccessStatusCode);
+
+        Guid[][] pairs = [siblings, parents, husbands, both, renamed];
+        JsonElement[] issues = Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct));
+        Assert.Equal(
+            pairs.Select(pair => string.Join(", ", ById("person", pair))).Order(),
+            issues.Select(i => string.Join(", ", Records(i))).Order());
+        Assert.All(issues, i => Assert.Equal("data", i.GetProperty("category").GetString()));
+        Assert.All(issues, i => Assert.Equal(Records(i)[0], $"person {i.GetProperty("record").GetProperty("id").GetGuid()}"));
+
+        foreach (Guid[] pair in pairs)
+        {
+            foreach (Guid person in pair)
+            {
+                JsonElement shown = await WebTestClient.GetOkAsync(tree.Web, $"/api/issues?recordType=person&recordId={person}", ct);
+                Assert.Equal(ById("person", pair), Records(Assert.Single(Duplicates(shown.GetProperty("results").EnumerateArray()))));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task People_are_not_possible_duplicates_without_a_shared_relative_or_when_their_dates_rule_it_out()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using FamilyTree tree = await FamilyTree.CreateAsync(postgres, ct);
+
+        async Task<Guid[]> SiblingsAsync(string name)
+        {
+            Guid[] pair = [await tree.PersonAsync(name), await tree.PersonAsync(name)];
+            Guid mother = await tree.PersonAsync($"Mother of {name}");
+            await tree.ParentAsync(mother, pair[0]);
+            await tree.ParentAsync(mother, pair[1]);
+            return pair;
+        }
+
+        // No relative in common.
+        await tree.PersonAsync("Alone Cruz");
+        await tree.PersonAsync("Alone Cruz");
+
+        // The only shared parent is through a disproven relationship.
+        Guid disprovenParent = await tree.PersonAsync("Disproven Parent");
+        await tree.ParentAsync(disprovenParent, await tree.PersonAsync("Disproven Cruz"));
+        await tree.ParentAsync(disprovenParent, await tree.PersonAsync("Disproven Cruz"), status: "disproven");
+
+        // The father of one is the husband of the other, which is no relative in common.
+        Guid man = await tree.PersonAsync("Simon Man");
+        await tree.ParentAsync(man, await tree.PersonAsync("Maria Cruz"));
+        await tree.MarriageAsync(man, await tree.PersonAsync("Maria Cruz"));
+
+        Guid[] born = await SiblingsAsync("Born Cruz");
+        await tree.DateAsync(born[0], "birth", "1890");
+        await tree.DateAsync(born[1], "birth", "1893");
+        Guid[] died = await SiblingsAsync("Died Cruz");
+        await tree.DateAsync(died[0], "death", "1920");
+        await tree.DateAsync(died[1], "death", "1950");
+        Guid[] before = await SiblingsAsync("Before Cruz");
+        await tree.DateAsync(before[0], "death", "1880");
+        await tree.DateAsync(before[1], "birth", "1885");
+
+        // About 1890 may be 1893.
+        Guid[] about = await SiblingsAsync("About Cruz");
+        await tree.DateAsync(about[0], "birth", "abt 1890");
+        await tree.DateAsync(about[1], "birth", "1893");
+
+        JsonElement issue = Assert.Single(Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct)));
+        Assert.Equal(ById("person", about), Records(issue));
+    }
+
+    [Fact]
+    public async Task A_dismissed_possible_duplicate_reopens_when_a_name_or_date_changes_and_not_when_a_relative_does()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using FamilyTree tree = await FamilyTree.CreateAsync(postgres, ct);
+
+        Guid first = await tree.PersonAsync("Rosa Cruz");
+        Guid second = await tree.PersonAsync("Rosa Cruz");
+        Guid mother = await tree.PersonAsync("Maria Mother");
+        await tree.ParentAsync(mother, first);
+        await tree.ParentAsync(mother, second);
+
+        async Task<int> OpenAsync() => Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct)).Length;
+
+        async Task NameAsync(Guid person) =>
+            Assert.True((await WebTestClient.SendJsonAsync(
+                tree.Web, HttpMethod.Post, $"/api/persons/{person}/names", new { nameAsWritten = "Rosa Santos" }, ct)).IsSuccessStatusCode);
+
+        await DismissAllAsync(tree.Factory, tree.Web, 1, ct);
+        Assert.Equal(0, await OpenAsync());
+        Guid father = await tree.PersonAsync("Jose Father");
+        await tree.ParentAsync(father, first);
+        await tree.ParentAsync(father, second);
+        Assert.Equal(0, await OpenAsync());
+
+        await tree.DateAsync(first, "birth", "1890");
+        Assert.Equal(1, await OpenAsync());
+
+        await DismissAllAsync(tree.Factory, tree.Web, 1, ct);
+        Assert.Equal(0, await OpenAsync());
+        await NameAsync(first);
+        Assert.Equal(0, await OpenAsync());
+        await NameAsync(second);
+        Assert.Equal(1, await OpenAsync());
+    }
+
+    [Fact]
+    public async Task Merging_two_duplicated_children_lists_their_fathers_and_ends_their_own_issue()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using FamilyTree tree = await FamilyTree.CreateAsync(postgres, ct);
+
+        Guid[] children = [await tree.PersonAsync("Rosa Cruz"), await tree.PersonAsync("Rosa Cruz")];
+        Guid[] fathers = [await tree.PersonAsync("Juan Cruz"), await tree.PersonAsync("Juan Cruz")];
+        Guid mother = await tree.PersonAsync("Maria Mother");
+        for (int i = 0; i < 2; i++)
+        {
+            await tree.ParentAsync(mother, children[i]);
+            await tree.ParentAsync(fathers[i], children[i]);
+        }
+
+        Assert.Equal(ById("person", children), Records(Assert.Single(Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct)))));
+
+        JsonElement preview = await WebTestClient.GetOkAsync(tree.Web, $"/api/persons/{children[0]}/merge-preview?into={children[1]}", ct);
+        HttpResponseMessage merged = await WebTestClient.SendJsonAsync(
+            tree.Web, HttpMethod.Post, $"/api/persons/{children[0]}/merge",
+            new { intoPersonId = children[1], fingerprint = preview.GetProperty("fingerprint").GetString() }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
+
+        Assert.Equal(ById("person", fathers), Records(Assert.Single(Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct)))));
+    }
+
+    private static JsonElement[] Duplicates(IEnumerable<JsonElement> issues) =>
+        [.. issues.Where(i => i.GetProperty("kind").GetString() == "possible_duplicate_people")];
+
     // Adds a person already in the tree as a relative from another's page, and gives the ID of what that wrote.
     private static async Task<Guid> RelativeAsync(
         HttpClient web, Guid page, string relation, Guid personId, string written, CancellationToken ct, string? factType = null)
@@ -1699,5 +1872,43 @@ public class IssueTests(PostgresFixture postgres)
     {
         await factory.CheckIssuesAsync(ct);
         return [.. (await WebTestClient.GetOkAsync(web, "/api/issues", ct)).GetProperty("results").EnumerateArray()];
+    }
+
+    // An empty tree, an editor signed in to it, and what they add.
+    private sealed class FamilyTree(KapwaApiFactory factory, HttpClient web, AsyncServiceScope scope, Actor actor, CancellationToken ct)
+        : IAsyncDisposable
+    {
+        private readonly TestCreates _creates = new(scope.ServiceProvider);
+
+        public KapwaApiFactory Factory => factory;
+
+        public HttpClient Web => web;
+
+        public static async Task<FamilyTree> CreateAsync(PostgresFixture postgres, CancellationToken ct)
+        {
+            KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+            (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+            return new FamilyTree(
+                factory, await WebTestClient.SignedInAsync(factory, editor.Id), factory.Services.CreateAsyncScope(),
+                new Actor(editor.Id, editor.UserName!, "test"), ct);
+        }
+
+        public async Task<Guid> PersonAsync(string name) => (await _creates.PersonAsync(actor, new NewPerson(name, "unknown"), ct)).PersonId;
+
+        public Task ParentAsync(Guid parent, Guid child, string? type = null, string? status = null) =>
+            _creates.RelationshipAsync(actor, new NewRelationship(parent, child, type, status), ct);
+
+        public Task MarriageAsync(Guid first, Guid second) =>
+            _creates.FactAsync(actor, new NewFact("marriage", [new(first, "spouse"), new(second, "spouse")]), ct);
+
+        public Task DateAsync(Guid person, string type, string date) =>
+            _creates.FactAsync(actor, new NewFact(type, [new(person, type == "birth" ? "child" : "subject")], Date: date), ct);
+
+        public async ValueTask DisposeAsync()
+        {
+            await scope.DisposeAsync();
+            web.Dispose();
+            await factory.DisposeAsync();
+        }
     }
 }

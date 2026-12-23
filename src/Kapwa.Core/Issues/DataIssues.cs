@@ -8,15 +8,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Issues;
 
-// The contradictions, loops and repeats in the tree's data. Dates contradict each other only when that holds across every day
-// each can mean: a comparison with an open end is never true, and an undated fact contradicts nothing. Several births or deaths
-// recorded for one person together cover the earliest to the latest of them.
+// The contradictions, loops and repeats in the tree's data, and the people who may be in it twice. Dates contradict each other
+// only when that holds across every day each can mean: a comparison with an open end is never true, and an undated fact
+// contradicts nothing. Several births or deaths recorded for one person together cover the earliest to the latest of them.
 internal static class DataIssues
 {
     private sealed record Dated(Guid FactId, string Type, string Text, DateSpan Span);
 
     // The births and deaths that bound what else can be true of a person: the one that may be earliest or latest.
-    private sealed record Life(Dated? EarliestBirth, Dated? LatestBirth, Dated? LatestDeath);
+    private sealed record Life(Dated? EarliestBirth, Dated? LatestBirth, Dated? EarliestDeath, Dated? LatestDeath);
 
     public static async Task<List<Issue>> FindAsync(KapwaDbContext db, CancellationToken ct)
     {
@@ -105,23 +105,40 @@ internal static class DataIssues
 
         issues.AddRange(await DuplicateCitationsAsync(db, ct));
 
-        string[] beginning = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple == Vocabulary.CoupleBegins).Select(d => d.Type)];
-        var couples = await db.Facts.AsNoTracking()
-            .Where(f => beginning.Contains(f.Type))
+        string[] ofCouples = [.. Vocabulary.CoupleFactTypes];
+        var coupleFacts = await db.Facts.AsNoTracking()
+            .Where(f => ofCouples.Contains(f.Type))
             .Select(f => new { f.Id, f.Type, f.Date })
             .ToDictionaryAsync(f => f.Id, ct);
-        issues.AddRange(participants
-            .Where(p => couples.ContainsKey(p.FactId) && sexes.ContainsKey(p.PersonId))
-            .GroupBy(p => p.FactId)
-            .SelectMany(fact =>
-            {
-                Guid[] people = [.. fact.Select(p => p.PersonId).Order()];
-                return people.SelectMany((first, i) => people.Skip(i + 1)
-                    .Select(second => (couples[fact.Key].Type, First: first, Second: second, Fact: (Id: fact.Key, couples[fact.Key].Date))));
-            })
+        ILookup<Guid, Guid> onCoupleFact = participants
+            .Where(p => coupleFacts.ContainsKey(p.FactId) && sexes.ContainsKey(p.PersonId))
+            .ToLookup(p => p.FactId, p => p.PersonId);
+
+        string[] beginning = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple == Vocabulary.CoupleBegins).Select(d => d.Type)];
+        issues.AddRange(onCoupleFact
+            .Where(fact => beginning.Contains(coupleFacts[fact.Key].Type))
+            .SelectMany(fact => PairsOf(fact)
+                .Select(pair => (coupleFacts[fact.Key].Type, pair.First, pair.Second, Fact: (Id: fact.Key, coupleFacts[fact.Key].Date))))
             .GroupBy(c => (c.Type, c.First, c.Second), c => c.Fact)
             .Where(couple => couple.Count() > 1 && couple.Any(f => f.Date is null))
             .Select(couple => CoupleIssue(couple.Key.Type, couple.Key.First, couple.Key.Second, [.. couple.OrderBy(f => f.Id)])));
+
+        // Each way of sharing a relative is looked at apart, so that one's parent who is the other's spouse is not shared.
+        (Guid Parent, Guid Child)[] ties =
+        [
+            .. relationships
+                .Where(r => sexes.ContainsKey(r.FromPersonId) && sexes.ContainsKey(r.ToPersonId))
+                .Select(r => (r.FromPersonId, r.ToPersonId)),
+        ];
+        IEnumerable<IEnumerable<Guid>> relatives =
+        [
+            .. ties.ToLookup(t => t.Parent, t => t.Child),
+            .. ties.ToLookup(t => t.Child, t => t.Parent),
+            .. onCoupleFact
+                .SelectMany(fact => fact.SelectMany(person => fact.Where(other => other != person).Select(other => (person, other))))
+                .ToLookup(c => c.person, c => c.other),
+        ];
+        issues.AddRange(await PossibleDuplicatePeopleAsync(db, relatives, lives, ct));
 
         var externalIds = await db.ExternalIds.AsNoTracking()
             .Select(e => new { e.Id, e.PersonId, e.System, e.Value })
@@ -157,6 +174,69 @@ internal static class DataIssues
             PersonRecord(firstId),
             [PersonRecord(firstId), PersonRecord(secondId), .. facts.Select(f => new IssueRecordView(RecordTypes.Fact, f.Id))],
             FactType: type);
+
+    // People who share a name, ignoring case and accents, and a relative, and whose dates allow that they are one. Each group of
+    // relatives holds those who share one person in one way, so only they are compared, and by name.
+    private static async Task<IEnumerable<Issue>> PossibleDuplicatePeopleAsync(
+        KapwaDbContext db, IEnumerable<IEnumerable<Guid>> relatives, Dictionary<Guid, Life> lives, CancellationToken ct)
+    {
+        ILookup<Guid, string> names = (await db.PersonNames.AsNoTracking()
+                .Where(n => n.SearchText != "")
+                .Select(n => new { n.PersonId, n.SearchText })
+                .Distinct()
+                .ToListAsync(ct))
+            .ToLookup(n => n.PersonId, n => n.SearchText);
+
+        HashSet<(Guid First, Guid Second)> pairs = [];
+        foreach (IEnumerable<Guid> group in relatives)
+        {
+            foreach (IGrouping<string, Guid> named in group
+                .Distinct()
+                .SelectMany(person => names[person].Select(name => (Name: name, Person: person)))
+                .GroupBy(n => n.Name, n => n.Person))
+            {
+                pairs.UnionWith(PairsOf(named));
+            }
+        }
+
+        return pairs
+            .Where(p => !CannotBeOne(lives.GetValueOrDefault(p.First), lives.GetValueOrDefault(p.Second)))
+            .Select(p => PossibleDuplicateIssue(
+                p.First, p.Second, names[p.First].Intersect(names[p.Second]), lives.GetValueOrDefault(p.First), lives.GetValueOrDefault(p.Second)));
+    }
+
+    // Each two of the people once, the lower ID first.
+    private static IEnumerable<(Guid First, Guid Second)> PairsOf(IEnumerable<Guid> personIds)
+    {
+        Guid[] people = [.. personIds.Order()];
+        return people.SelectMany((first, i) => people.Skip(i + 1).Select(second => (first, second)));
+    }
+
+    // Whether two people's births cannot be the same day, or their deaths, or one died before the other was born. A date that is
+    // missing or has an open end rules nothing out, as a comparison with it is never true.
+    private static bool CannotBeOne(Life? first, Life? second) =>
+        Apart(first?.EarliestBirth, first?.LatestBirth, second?.EarliestBirth, second?.LatestBirth)
+        || Apart(first?.EarliestDeath, first?.LatestDeath, second?.EarliestDeath, second?.LatestDeath)
+        || first?.LatestDeath?.Span.Latest < second?.EarliestBirth?.Span.Earliest
+        || second?.LatestDeath?.Span.Latest < first?.EarliestBirth?.Span.Earliest;
+
+    private static bool Apart(Dated? earliest, Dated? latest, Dated? otherEarliest, Dated? otherLatest) =>
+        latest?.Span.Latest < otherEarliest?.Span.Earliest || otherLatest?.Span.Latest < earliest?.Span.Earliest;
+
+    // The issue is about the person with the lower ID. The names the two share and the dates of each make the fingerprint, and
+    // not the relatives they share.
+    private static Issue PossibleDuplicateIssue(Guid firstId, Guid secondId, IEnumerable<string> names, Life? first, Life? second)
+    {
+        static string?[] Dates(Life? life) =>
+            [life?.EarliestBirth?.Text, life?.LatestBirth?.Text, life?.EarliestDeath?.Text, life?.LatestDeath?.Text];
+
+        return new Issue(
+            Issue.KeyOf(IssueKinds.PossibleDuplicatePeople, firstId, secondId),
+            IssueKinds.PossibleDuplicatePeople,
+            Issue.FingerprintOf([.. names.Order(StringComparer.Ordinal), .. Dates(first), .. Dates(second)]),
+            PersonRecord(firstId),
+            [PersonRecord(firstId), PersonRecord(secondId)]);
+    }
 
     private static async Task<IEnumerable<Issue>> DuplicateCitationsAsync(KapwaDbContext db, CancellationToken ct)
     {
@@ -215,6 +295,7 @@ internal static class DataIssues
         return new Life(
             byType[Vocabulary.Birth].MinBy(f => f.Span.Earliest ?? DateOnly.MinValue),
             byType[Vocabulary.Birth].MaxBy(f => f.Span.Latest ?? DateOnly.MaxValue),
+            byType[Vocabulary.Death].MinBy(f => f.Span.Earliest ?? DateOnly.MinValue),
             byType[Vocabulary.Death].MaxBy(f => f.Span.Latest ?? DateOnly.MaxValue));
     }
 

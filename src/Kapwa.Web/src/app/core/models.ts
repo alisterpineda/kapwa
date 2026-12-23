@@ -1160,6 +1160,9 @@ export interface FileTableResult {
   facets: FileListFacets;
 }
 
+/** Whether an issue is wrong in the data or may expose a living person. */
+export type IssueCategory = 'data' | 'privacy';
+
 export type IssueKind =
   | 'fact_before_birth'
   | 'fact_after_death'
@@ -1186,7 +1189,7 @@ export interface IssueView {
   /** Stands for the values behind the issue; a dismissal sends it back, so only what was read is dismissed. */
   fingerprint: string;
   kind: IssueKind;
-  category: 'data' | 'privacy';
+  category: IssueCategory;
   detail: string | null;
   record: { type: 'person' | 'place' | 'source' | 'citation' | 'repository' | 'research_note'; id: string };
   records: IssueRecordView[];

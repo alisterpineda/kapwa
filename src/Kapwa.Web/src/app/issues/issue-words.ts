@@ -1,11 +1,21 @@
 import { decomposeDate, formatDate, hasDay, normalizeText } from '../core/dates';
 import { label, listSeparator, unnamedPersonName } from '../core/labels';
-import { IssueKind, IssueView } from '../core/models';
+import { IssueCategory, IssueKind, IssueView } from '../core/models';
 import { recordKinds } from '../core/record-kinds';
 import { joinKnown } from '../persons/person-lines';
 
+/** What each category of issues is called, in the order the list sorts them. */
+export const issueCategoryLabels: Record<IssueCategory, string> = {
+  privacy: 'Privacy',
+  data: 'Data',
+};
+
 /** What each kind of issue is called where one is picked, in the order the list sorts them. */
 export const issueKindLabels: Record<IssueKind, string> = {
+  citation_about_living: 'Citation about a living person',
+  note_about_living: 'Research note about a living person',
+  photo_original: 'Original of a living person’s photo',
+  living_name_in_text: 'Living person named in text',
   fact_before_birth: 'Dated before birth',
   fact_after_death: 'Dated after death',
   parent_not_older: 'Parent not older than child',
@@ -15,10 +25,6 @@ export const issueKindLabels: Record<IssueKind, string> = {
   duplicate_citation: 'Citation loaded twice',
   duplicate_couple_fact: 'Couple recorded twice',
   shared_external_id: 'External ID shared by several people',
-  citation_about_living: 'Citation about a living person',
-  note_about_living: 'Research note about a living person',
-  photo_original: 'Original of a living person’s photo',
-  living_name_in_text: 'Living person named in text',
 };
 
 // How a sentence starts for each text that can write a living person's name.

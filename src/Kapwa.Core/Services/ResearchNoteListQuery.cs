@@ -52,12 +52,7 @@ public sealed record ResearchNoteListQuery(
         int pageSize = ListQuery.DefaultPageSize,
         int maxPageSize = ListQuery.MaxPageSize)
     {
-        IReadOnlyList<string> allowed = [.. Vocabulary.ResearchNoteStates, NoState];
-        if (states is not null && !states.All(allowed.Contains))
-        {
-            throw ListQuery.Refused($"The state must be one of: {string.Join(", ", allowed)}.");
-        }
-
+        ListQuery.CheckTerms(states, "state", [.. Vocabulary.ResearchNoteStates, NoState]);
         ListQuery.CheckPage(text, page, pageSize, maxPageSize);
 
         return new ResearchNoteListQuery(

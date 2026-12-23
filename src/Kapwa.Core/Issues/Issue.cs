@@ -6,7 +6,8 @@ using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Issues;
 
-// The kinds an issue takes, in the order the list sorts them, each in one of two categories.
+// The kinds an issue takes, each in one of two categories, in the order the list sorts them: what may expose a living person
+// comes before what is wrong in the data.
 public static class IssueKinds
 {
     public const string FactBeforeBirth = "fact_before_birth";
@@ -34,11 +35,13 @@ public static class IssueKinds
 
     private static readonly string[] PrivacyKinds = [CitationAboutLiving, NoteAboutLiving, PhotoOriginal, LivingNameInText];
 
-    private static readonly string[] Ordered = [.. DataKinds, .. PrivacyKinds];
+    private static readonly string[] Ordered = [.. PrivacyKinds, .. DataKinds];
 
     public static IReadOnlyList<string> All => Ordered;
 
     public static IReadOnlyList<string> OfPrivacy => PrivacyKinds;
+
+    public static IReadOnlyList<string> Categories { get; } = [Privacy, Data];
 
     public static int OrderOf(string kind) => Array.IndexOf(Ordered, kind);
 

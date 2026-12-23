@@ -23,7 +23,7 @@ const page = (results: IssueView[]): IssueListResult => ({
   mayBeOutOfDate: false,
 });
 
-// The problem and the record of each row, between its checkbox and its menu.
+// The category, the problem and the record of each row, between its checkbox and its menu.
 const rows = (root: HTMLElement) =>
   Array.from(root.querySelectorAll('.issues tbody tr')).map((row) =>
     Array.from(row.querySelectorAll('td'))
@@ -61,16 +61,16 @@ const examples = [
 describe('IssuesPage', () => {
   afterEach(() => clearOverlays());
 
-  it('lists issues in words, filters them by kind and switches to the dismissed ones', async () => {
+  it('lists issues in words, filters them by category and kind and switches to the dismissed ones', async () => {
     const { root, answer } = await openListPage<IssueListResult>('/issues', '/api/issues');
     expect(await answer(page(examples))).toEqual({ pageSize: '50' });
 
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('Issues');
-    expect(Array.from(root.querySelectorAll('.issues thead th'), (th) => th.textContent!.trim())).toEqual(['', 'Problem', 'Record', 'Actions']);
+    expect(Array.from(root.querySelectorAll('.issues thead th'), (th) => th.textContent!.trim())).toEqual(['', 'Category', 'Problem', 'Record', 'Actions']);
     expect(rows(root)).toEqual([
-      ['Names a living person: Ana Reyes', 'Citation · Baptisms p4'],
-      ['Title names a living person', 'Source · Photo of Ana'],
-      ['Baptism 1890 is before birth 1892', 'Person · Pedro Reyes'],
+      ['Privacy', 'Names a living person: Ana Reyes', 'Citation · Baptisms p4'],
+      ['Privacy', 'Title names a living person', 'Source · Photo of Ana'],
+      ['Data', 'Baptism 1890 is before birth 1892', 'Person · Pedro Reyes'],
     ]);
     expect(Array.from(root.querySelectorAll('.issues tbody a'), (a) => a.getAttribute('href'))).toEqual([
       '/citations/c1',
@@ -83,6 +83,10 @@ describe('IssuesPage', () => {
     TestBed.tick();
     const options = Array.from(document.body.querySelectorAll<HTMLLabelElement>('ul[aria-label="Kind"] label'));
     expect(options.map((o) => o.textContent!.trim())).toEqual([
+      'Citation about a living person',
+      'Research note about a living person',
+      'Original of a living person’s photo',
+      'Living person named in text',
       'Dated before birth',
       'Dated after death',
       'Parent not older than child',
@@ -92,12 +96,8 @@ describe('IssuesPage', () => {
       'Citation loaded twice',
       'Couple recorded twice',
       'External ID shared by several people',
-      'Citation about a living person',
-      'Research note about a living person',
-      'Original of a living person’s photo',
-      'Living person named in text',
     ]);
-    document.getElementById(options[9].htmlFor)!.click();
+    document.getElementById(options[0].htmlFor)!.click();
     expect(await answer(page(examples))).toEqual({ kind: 'citation_about_living', pageSize: '50' });
     expect(address()).toEqual({ kind: 'citation_about_living' });
 
@@ -108,6 +108,15 @@ describe('IssuesPage', () => {
       pageSize: '50',
     });
     expect(address()).toEqual({ kind: 'citation_about_living', state: 'dismissed' });
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Filter by category"]')!.click();
+    TestBed.tick();
+    const categories = Array.from(document.body.querySelectorAll<HTMLLabelElement>('ul[aria-label="Category"] label'));
+    expect(categories.map((o) => o.textContent!.trim())).toEqual(['Privacy', 'Data']);
+    document.getElementById(categories[0].htmlFor)!.click();
+    const both = { category: 'privacy', kind: 'citation_about_living', state: 'dismissed' };
+    expect(await answer(page(examples))).toEqual({ ...both, pageSize: '50' });
+    expect(address()).toEqual(both);
 
     // Clearing the filters stays on the dismissed list.
     findButton(root, 'Reset')!.click();
@@ -263,7 +272,7 @@ describe('IssuesPage', () => {
     await answer(page([{ ...examples[0], fingerprint: 'new', ...namingPeople(['Ana Reyes', 'Ben Cruz'], examples[0].record, 'Baptisms', 'p4') }]));
 
     expect(refused).toHaveBeenCalledExactlyOnceWith('Could not dismiss', 'An issue changed.');
-    expect(rows(root)).toEqual([['Names living people: Ana Reyes and Ben Cruz', 'Citation · Baptisms p4']]);
+    expect(rows(root)).toEqual([['Privacy', 'Names living people: Ana Reyes and Ben Cruz', 'Citation · Baptisms p4']]);
     expect(bar(root)).toBeNull();
   });
 

@@ -4,9 +4,10 @@ using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Services;
 
-// No kinds keeps every issue. On keeps only the issues that show on that record's page; only a request's parameters give it.
+// No categories or no kinds keeps every issue, and an issue has to match both when both are given. On keeps only the issues that show on that record's page; only a request's parameters give it.
 public sealed record IssueListQuery(
     string? Text = null,
+    IReadOnlyList<string>? Categories = null,
     IReadOnlyList<string>? Kinds = null,
     string State = IssueListQuery.Open,
     int Page = 1,
@@ -21,6 +22,7 @@ public sealed record IssueListQuery(
     public static IssueListQuery Parse(IReadOnlyDictionary<string, string[]> parameters) =>
         Of(
             text: ListQuery.Text(parameters),
+            categories: ListQuery.Terms(parameters, "category"),
             kinds: ListQuery.Terms(parameters, "kind"),
             state: ListQuery.One(parameters, "state") ?? Open,
             page: ListQuery.Page(parameters),
@@ -53,17 +55,15 @@ public sealed record IssueListQuery(
     // may take in one page.
     public static IssueListQuery Of(
         string? text = null,
+        IReadOnlyList<string>? categories = null,
         IReadOnlyList<string>? kinds = null,
         string state = Open,
         int page = 1,
         int pageSize = ListQuery.DefaultPageSize,
         int maxPageSize = ListQuery.MaxPageSize)
     {
-        if (kinds is not null && !kinds.All(IssueKinds.All.Contains))
-        {
-            throw ListQuery.Refused($"The kind must be one of: {string.Join(", ", IssueKinds.All)}.");
-        }
-
+        ListQuery.CheckTerms(categories, "category", IssueKinds.Categories);
+        ListQuery.CheckTerms(kinds, "kind", IssueKinds.All);
         if (!States.Contains(state))
         {
             throw ListQuery.Refused($"The state must be one of: {string.Join(", ", States)}.");
@@ -71,6 +71,6 @@ public sealed record IssueListQuery(
 
         ListQuery.CheckPage(text, page, pageSize, maxPageSize);
 
-        return new IssueListQuery(string.IsNullOrWhiteSpace(text) ? null : text, kinds, state, page, pageSize);
+        return new IssueListQuery(string.IsNullOrWhiteSpace(text) ? null : text, categories, kinds, state, page, pageSize);
     }
 }

@@ -38,6 +38,11 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
         bool behind = loop.IsBehind;
         IQueryable<StoredIssue> listed = query.On is { } record ? ShownOn(record) : Listed();
         List<Issue> issues = await ReadAsync(InState(listed, dismissed: query.State == IssueListQuery.Dismissed), ct);
+        if (query.Categories is { Count: > 0 } categories)
+        {
+            issues = [.. issues.Where(i => categories.Contains(IssueKinds.CategoryOf(i.Kind)))];
+        }
+
         if (query.Kinds is { Count: > 0 } kinds)
         {
             issues = [.. issues.Where(i => kinds.Contains(i.Kind))];

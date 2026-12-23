@@ -60,6 +60,15 @@ public static class ListQuery
     public static int PageSize(IReadOnlyDictionary<string, string[]> parameters) =>
         Number(One(parameters, "pageSize"), "pageSize", 1, MaxPageSize) ?? DefaultPageSize;
 
+    // Refuses a filter's terms when any of them is not allowed; null, for no filter, passes.
+    public static void CheckTerms(IReadOnlyList<string>? terms, string name, IReadOnlyList<string> allowed)
+    {
+        if (terms is not null && !terms.All(allowed.Contains))
+        {
+            throw Refused($"The {name} must be one of: {string.Join(", ", allowed)}.");
+        }
+    }
+
     // Checks values given one by one, as an MCP tool gives them, rather than parsed from a request's parameters.
     public static void CheckPage(string? text, int page, int pageSize, int maxPageSize)
     {

@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -24,25 +25,24 @@ import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { RowMenu } from '../edit/row-menu';
-import { issueKindLabels, issueProblem, issueRecord } from './issue-words';
+import { issueCategoryLabels, issueKindLabels, issueProblem, issueRecord } from './issue-words';
 
 export const issuesPageSize = 50;
 
 type IssueState = 'open' | 'dismissed';
 
 // The list sends no counts, so the options show none.
-const kindOptions: FacetOption[] = Object.entries(issueKindLabels).map(([value, label]) => ({
-  value,
-  label,
-  count: null,
-}));
+const optionsOf = (labels: Record<string, string>): FacetOption[] =>
+  Object.entries(labels).map(([value, label]) => ({ value, label, count: null }));
+const categoryOptions = optionsOf(issueCategoryLabels);
+const kindOptions = optionsOf(issueKindLabels);
 
 // The server sorts the issues itself, so the one sort is never written to the address.
 const querySpec: ListQuerySpec<'kind', never> = {
   sorts: ['kind'],
   defaultSort: 'kind',
   defaultDir: 'asc',
-  facets: { kind: Object.keys(issueKindLabels) },
+  facets: { category: Object.keys(issueCategoryLabels), kind: Object.keys(issueKindLabels) },
   filters: {},
 };
 
@@ -90,6 +90,7 @@ function counted(count: number, sent: number): string {
     DatePipe,
     FacetFilter,
     HlmAlert,
+    HlmBadge,
     HlmButton,
     HlmCheckbox,
     HlmDropdownMenuImports,
@@ -127,6 +128,12 @@ function counted(count: number, sent: number): string {
         (valueChange)="ctrl.typed($event)"
         (apply)="ctrl.applySearch()"
         (clear)="ctrl.clearSearch()"
+      />
+      <app-facet-filter
+        label="Category"
+        [options]="categoryOptions"
+        [picked]="q.facets['category'] ?? []"
+        (pickedChange)="ctrl.setFacet('category', $event)"
       />
       <app-facet-filter label="Kind" [options]="kindOptions" [picked]="q.facets['kind'] ?? []" (pickedChange)="ctrl.setFacet('kind', $event)" />
       @if (ctrl.narrowed()) {
@@ -191,6 +198,7 @@ function counted(count: number, sent: number): string {
                     (checkedChange)="tickAll($event)"
                   />
                 </th>
+                <th hlmTh scope="col">Category</th>
                 <th hlmTh scope="col">Problem</th>
                 <th hlmTh scope="col">Record</th>
                 <th hlmTh scope="col" class="w-8"><span class="sr-only">Actions</span></th>
@@ -208,6 +216,7 @@ function counted(count: number, sent: number): string {
                       (checkedChange)="tick(issue.key, $event)"
                     />
                   </td>
+                  <td hlmTd><span hlmBadge variant="outline">{{ categoryLabels[issue.category] }}</span></td>
                   <td hlmTd class="whitespace-normal">{{ problem }}</td>
                   <td hlmTd class="whitespace-normal">
                     <a class="font-medium no-underline hover:underline" [routerLink]="[record.path, issue.record.id]">{{ record.text }}</a>
@@ -253,7 +262,9 @@ export class IssuesPage {
   private readonly router = inject(Router);
   private readonly updates = inject(IssueUpdates);
 
+  protected readonly categoryOptions = categoryOptions;
   protected readonly kindOptions = kindOptions;
+  protected readonly categoryLabels = issueCategoryLabels;
   protected readonly problemOf = issueProblem;
   protected readonly recordOf = issueRecord;
 

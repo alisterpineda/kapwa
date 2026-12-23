@@ -12,7 +12,7 @@ namespace Kapwa.Tests.Integration.Mcp;
 public class IssueToolTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task An_editor_s_client_finds_issues_by_kind()
+    public async Task An_editor_s_client_finds_issues_by_category_and_kind()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync()) { ChecksIssues = true };
@@ -34,15 +34,17 @@ public class IssueToolTests(PostgresFixture postgres)
                 .Select(i => i.GetProperty("kind").GetString()!),
         ];
 
-        Assert.Equal(["fact_before_birth", "citation_about_living"], await KindsAsync("{}"));
+        Assert.Equal(["citation_about_living", "fact_before_birth"], await KindsAsync("{}"));
+        Assert.Equal(["fact_before_birth"], await KindsAsync("""{"categories": ["data"]}"""));
         Assert.Equal(["citation_about_living"], await KindsAsync("""{"kinds": ["citation_about_living"]}"""));
         Assert.Equal(["fact_before_birth"], await KindsAsync("""{"query": "pedro"}"""));
         JsonElement second = await McpTestClient.CallOkAsync(client, "find_issues", """{"page": 2, "pageSize": 1}""", ct);
         Assert.Equal(2, second.GetProperty("total").GetInt32());
-        Assert.Equal("citation_about_living", Assert.Single(second.GetProperty("results").EnumerateArray()).GetProperty("kind").GetString());
+        Assert.Equal("fact_before_birth", Assert.Single(second.GetProperty("results").EnumerateArray()).GetProperty("kind").GetString());
         Assert.Empty(await KindsAsync("""{"state": "dismissed"}"""));
         await McpTestClient.AssertRefusedAsync(client, "find_issues", """{"pageSize": 51}""", "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(client, "find_issues", """{"kinds": ["bad"]}""", "invalid_value", ct);
+        await McpTestClient.AssertRefusedAsync(client, "find_issues", """{"categories": ["bad"]}""", "invalid_value", ct);
     }
 
     [Fact]

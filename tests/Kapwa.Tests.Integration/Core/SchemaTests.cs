@@ -673,6 +673,8 @@ public class SchemaTests(PostgresFixture postgres)
                 "Facts",
                 "Holdings",
                 "InstanceSettings",
+                "IssueRecords",
+                "Issues",
                 "Media",
                 "NameParts",
                 "PersonNames",

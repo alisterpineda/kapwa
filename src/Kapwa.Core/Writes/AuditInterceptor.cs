@@ -79,6 +79,7 @@ internal sealed class AuditInterceptor(WriteRun run, TimeProvider clock) : SaveC
         }
 
         run.Wrote = true;
+        run.ChangedTree |= changed.Any(e => e.Entity is not DismissedIssue);
     }
 
     private static AuditOperationType OperationType(EntityEntry<TreeRecord> change)

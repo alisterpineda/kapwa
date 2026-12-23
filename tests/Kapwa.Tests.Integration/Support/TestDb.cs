@@ -31,6 +31,13 @@ public sealed class TestDb(string connectionString)
     public async Task<long> CountSourcesTitledAsync(string title, CancellationToken ct) =>
         await CountAsync("""SELECT count(*) FROM "Sources" WHERE "Title" = @title""", ct, ("title", title));
 
+    // How many locks of a type, such as advisory or relation, are waited for in this database.
+    public async Task<long> CountWaitingLocksAsync(string type, CancellationToken ct) =>
+        await CountAsync(
+            "SELECT count(*) FROM pg_locks WHERE locktype = @type AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+            ct,
+            ("type", type));
+
     public async Task<long> CountAsync(string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
     {
         await using NpgsqlConnection connection = new(connectionString);

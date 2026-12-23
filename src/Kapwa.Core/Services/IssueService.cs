@@ -1,28 +1,42 @@
 using Kapwa.Core.Issues;
+using Kapwa.Core.Model;
 using Kapwa.Core.Reads;
-using Kapwa.Core.Settings;
 using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The issues in the tree, worked out from the data on every read: named, filtered, sorted and paged in memory. Only
-// dismissals are stored, so a write on issues works them out again inside its run and passes over any that are gone.
-public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSettings settings, TreeWriter writer, TreeWrites writes)
+// The issues the last check found, read from where it stored them: named, filtered, sorted and paged in memory. A dismissal
+// is stored apart from them, and a write on issues passes over any that are no longer listed. Nothing here checks the tree.
+public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter writer, TreeWrites writes, IssueCheckLoop loop)
 {
     // The most issues one write may name.
     private const int MaxKeys = 100;
 
     private sealed record Named(Issue Issue, string? Title, string? Locator, IReadOnlyList<Guid> PersonIds, IReadOnlyList<string> People);
 
-    private sealed record Titled(string? Title, string? Locator = null);
+    private sealed class PageRecord
+    {
+        public required string Type { get; init; }
+
+        public required Guid Id { get; init; }
+
+        public required bool IsPrivate { get; init; }
+
+        public required string? Title { get; init; }
+
+        public required string? Locator { get; init; }
+    }
 
     public async Task<IssueListResult> ListAsync(Actor actor, IssueListQuery query, CancellationToken ct)
     {
         await audience.ForAsync(actor, ct);
 
-        List<Issue> issues = await FindAsync(ct);
+        // Read before the issues, so that a list called current is: a check that ends in between only adds to it.
+        DateTimeOffset? checkedAt = loop.CheckedAt;
+        bool behind = loop.IsBehind;
+        List<Issue> issues = await ReadAsync(Listed(), ct);
         Dictionary<string, string> dismissals = await db.DismissedIssues.AsNoTracking()
             .ToDictionaryAsync(d => d.Key, d => d.Fingerprint, ct);
         bool dismissed = query.State == IssueListQuery.Dismissed;
@@ -46,7 +60,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             .ThenBy(n => n.Issue.Key, StringComparer.Ordinal)];
         long skip = (long)(query.Page - 1) * query.PageSize;
         List<IssueView> page = skip >= sorted.Count ? [] : [.. sorted.Skip((int)skip).Take(query.PageSize).Select(View)];
-        return new IssueListResult(page, sorted.Count, query.Page, query.PageSize);
+        return new IssueListResult(page, sorted.Count, query.Page, query.PageSize, checkedAt, behind);
     }
 
     // Sets the issues aside until the values behind them change. One whose values changed after it was read refuses them
@@ -98,8 +112,8 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             },
             ct);
 
-    // Runs a write on the issues the keys name, worked out inside its run so that none is acted on after it was fixed.
-    // Answers how many of them were still issues.
+    // Runs a write on the issues the keys name, read inside its run so that none is acted on whose record the run before it
+    // deleted or made private. Answers how many of them were still listed.
     private async Task<int> ChangeAsync(
         Actor actor, IReadOnlyList<string?>? keys, Func<IReadOnlyList<Issue>, CancellationToken, Task> change, CancellationToken ct)
     {
@@ -114,7 +128,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             async ct =>
             {
                 await audience.ForAsync(actor, ct);
-                List<Issue> issues = [.. (await FindAsync(ct)).Where(i => wanted.Contains(i.Key))];
+                List<Issue> issues = await ReadAsync(Listed().Where(i => wanted.Contains(i.Key)), ct);
                 await change(issues, ct);
                 return issues.Count;
             },
@@ -122,24 +136,47 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
         return count;
     }
 
-    // Every issue the data holds now, dismissed or not.
-    private async Task<List<Issue>> FindAsync(CancellationToken ct)
+    // The stored issues that still stand. One whose own record has been deleted since the check is left out, and so is a
+    // privacy issue whose own record is private now, since a private record never has one.
+    private IQueryable<StoredIssue> Listed()
     {
-        List<Issue> issues = await DataIssues.FindAsync(db, ct);
-        issues.AddRange(await PrivacyIssuesAsync(ct));
-        return issues;
+        string[] privacy = [.. IssueKinds.OfPrivacy];
+        IQueryable<PageRecord> records = PageRecords();
+        return db.StoredIssues.AsNoTracking().Where(i =>
+            records.Any(r => r.Type == i.RecordType && r.Id == i.RecordId && (!r.IsPrivate || !privacy.Contains(i.Kind))));
     }
 
-    // Nothing leaks while every audience sees living people in full, so nothing is then loaded.
-    private async Task<List<Issue>> PrivacyIssuesAsync(CancellationToken ct)
-    {
-        AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
-        AudienceSettings[] masked =
-            [.. new[] { access.Visitors, access.Viewers }.Where(a => a.Level != AudienceSettings.Visible)];
-        return masked.Length == 0
-            ? []
-            : await PrivacyIssues.FindAsync(db, audience.ShownAsLivingIds(access), masked.Any(a => a.SourceFiles), ct);
-    }
+    // Every record an issue can be about, which is each kind of record with a page: what it is called, a citation by its
+    // source's title with where in the source it sits beside it, and a person by nothing here, since their name is read
+    // with the other people's.
+    private IQueryable<PageRecord> PageRecords() =>
+        db.Persons.Select(p => new PageRecord { Type = RecordTypes.Person, Id = p.Id, IsPrivate = false, Title = null, Locator = null })
+            .Concat(db.Places.Select(p => new PageRecord { Type = RecordTypes.Place, Id = p.Id, IsPrivate = false, Title = p.Name, Locator = null }))
+            .Concat(db.Repositories.Select(r => new PageRecord { Type = RecordTypes.Repository, Id = r.Id, IsPrivate = false, Title = r.Name, Locator = null }))
+            .Concat(db.Sources.Select(s => new PageRecord { Type = RecordTypes.Source, Id = s.Id, IsPrivate = s.IsPrivate, Title = s.Title, Locator = null }))
+            .Concat(db.Citations.Select(c => new PageRecord
+            {
+                Type = RecordTypes.Citation,
+                Id = c.Id,
+                IsPrivate = c.IsPrivate,
+                Title = db.Sources.Where(s => s.Id == c.SourceId).Select(s => s.Title).FirstOrDefault(),
+                Locator = c.Locator,
+            }))
+            .Concat(db.ResearchNotes.Select(n => new PageRecord { Type = RecordTypes.ResearchNote, Id = n.Id, IsPrivate = n.IsPrivate, Title = n.Title, Locator = null }));
+
+    private static async Task<List<Issue>> ReadAsync(IQueryable<StoredIssue> stored, CancellationToken ct) =>
+    [
+        .. (await stored.Include(i => i.Records).ToListAsync(ct)).Select(row => new Issue(
+            row.Key,
+            row.Kind,
+            row.Fingerprint,
+            new IssueRecordView(row.RecordType, row.RecordId),
+            [.. row.Records.OrderBy(r => r.Position).Select(r => new IssueRecordView(r.Type, r.RecordId))],
+            row.Detail,
+            row.FactType,
+            row.Date,
+            row.OtherDate)),
+    ];
 
     // Each issue with its record's title and its people's names, the people in the order of their names, then IDs.
     private async Task<IEnumerable<Named>> NameAsync(List<Issue> issues, CancellationToken ct)
@@ -151,7 +188,10 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
                 .Distinct(),
         ];
         Dictionary<Guid, string?> names = await ReadQueries.FirstNamesAsync(db, personIds, ct);
-        Dictionary<IssueRecordView, Titled> records = await TitlesAsync(issues, names, ct);
+        Guid[] recordIds = [.. issues.Select(i => i.Record.Id).Distinct()];
+        Dictionary<IssueRecordView, PageRecord> records = await PageRecords()
+            .Where(r => recordIds.Contains(r.Id))
+            .ToDictionaryAsync(r => new IssueRecordView(r.Type, r.Id), ct);
         return issues.Select(i =>
         {
             Guid[] people =
@@ -160,50 +200,10 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
                     .OrderBy(id => TextNormalizer.Normalize(names.GetValueOrDefault(id) ?? ""), StringComparer.Ordinal)
                     .ThenBy(id => id),
             ];
-            Titled? record = records.GetValueOrDefault(i.Record);
-            return new Named(i, record?.Title, record?.Locator, people, [.. people.Select(id => names.GetValueOrDefault(id) ?? "")]);
+            PageRecord? record = records.GetValueOrDefault(i.Record);
+            string? title = i.Record.Type == RecordTypes.Person ? names.GetValueOrDefault(i.Record.Id) : record?.Title;
+            return new Named(i, title, record?.Locator, people, [.. people.Select(id => names.GetValueOrDefault(id) ?? "")]);
         });
-    }
-
-    // What each record is called: a person by their first name, a citation by its source's title, with where in the source
-    // it sits beside it.
-    private async Task<Dictionary<IssueRecordView, Titled>> TitlesAsync(
-        List<Issue> issues, Dictionary<Guid, string?> personNames, CancellationToken ct)
-    {
-        ILookup<string, Guid> ids = issues.Select(i => i.Record).Distinct().ToLookup(r => r.Type, r => r.Id);
-        Dictionary<IssueRecordView, Titled> titles = [];
-
-        async Task AddAsync(string type, Func<Guid[], Task<Dictionary<Guid, Titled>>> read)
-        {
-            if (!ids.Contains(type))
-            {
-                return;
-            }
-
-            foreach ((Guid id, Titled titled) in await read([.. ids[type]]))
-            {
-                titles[new IssueRecordView(type, id)] = titled;
-            }
-        }
-
-        await AddAsync(RecordTypes.Person, wanted => Task.FromResult(wanted.ToDictionary(id => id, id => new Titled(personNames.GetValueOrDefault(id)))));
-        await AddAsync(RecordTypes.Place, wanted => db.Places.AsNoTracking()
-            .Where(p => wanted.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => new Titled(p.Name), ct));
-        await AddAsync(RecordTypes.Repository, wanted => db.Repositories.AsNoTracking()
-            .Where(r => wanted.Contains(r.Id))
-            .ToDictionaryAsync(r => r.Id, r => new Titled(r.Name), ct));
-        await AddAsync(RecordTypes.Source, wanted => db.Sources.AsNoTracking()
-            .Where(s => wanted.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, s => new Titled(s.Title), ct));
-        await AddAsync(RecordTypes.Citation, wanted => db.Citations.AsNoTracking()
-            .Where(c => wanted.Contains(c.Id))
-            .Join(db.Sources.AsNoTracking(), c => c.SourceId, s => s.Id, (c, s) => new { c.Id, s.Title, c.Locator })
-            .ToDictionaryAsync(c => c.Id, c => new Titled(c.Title, c.Locator), ct));
-        await AddAsync(RecordTypes.ResearchNote, wanted => db.ResearchNotes.AsNoTracking()
-            .Where(n => wanted.Contains(n.Id))
-            .ToDictionaryAsync(n => n.Id, n => new Titled(n.Title), ct));
-        return titles;
     }
 
     private static IssueView View(Named named)

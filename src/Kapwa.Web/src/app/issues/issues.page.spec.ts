@@ -17,6 +17,8 @@ const page = (results: IssueView[]): IssueListResult => ({
   total: results.length,
   page: 1,
   pageSize: 50,
+  checkedAt: '2026-01-01T00:00:00Z',
+  mayBeOutOfDate: false,
 });
 
 // The problem and the record of each row, between its checkbox and its menu.

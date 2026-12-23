@@ -1,3 +1,4 @@
+using Kapwa.Core.Issues;
 using Kapwa.Core.Media;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
@@ -54,6 +55,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RepositoryListService>();
         services.AddScoped<FileListService>();
         services.AddScoped<ResearchNoteListService>();
+        services.AddScoped<IssueCheck>();
+        services.AddSingleton<IssueCheckLoop>();
         services.AddScoped<IssueService>();
         services.AddSingleton(folders);
         services.AddSingleton<IMediaStorage>(new LocalDiskMediaStorage(folders.MediaPath));

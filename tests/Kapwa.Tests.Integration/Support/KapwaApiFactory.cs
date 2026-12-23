@@ -1,3 +1,6 @@
+using Kapwa.Api.Live;
+using Kapwa.Core.Issues;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -31,12 +34,34 @@ public sealed class KapwaApiFactory(string connectionString, bool enableMcpAuth 
     // The clock the host reads in place of the system's, for a test that moves time.
     public TimeProvider? Clock { get; init; }
 
+    // Whether the host checks the tree for issues by itself, as it does when it runs. Off unless a test asks for it, so a
+    // test knows which check it reads and most hosts run none.
+    public bool ChecksIssues { get; init; }
+
     public TestJwtIssuer JwtIssuer { get; } = new();
+
+    // Checks the tree once, in a scope of its own, and answers whether the list of issues changed.
+    public async Task<bool> CheckIssuesAsync(CancellationToken ct)
+    {
+        await using AsyncServiceScope scope = Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IssueCheck>().RunAsync(ct);
+    }
+
+    // Waits until the host has checked the tree with every write so far. For a host that checks by itself.
+    public Task IssuesCoveredAsync(CancellationToken ct)
+    {
+        IssueCheckLoop loop = Services.GetRequiredService<IssueCheckLoop>();
+        return Eventually.TrueAsync(() => Task.FromResult(!loop.IsBehind), "No check came to cover every write.", ct);
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
+            if (!ChecksIssues)
+            {
+                services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == typeof(IssueWorker)));
+            }
             if (LoggerProvider is not null)
             {
                 services.AddSingleton(LoggerProvider);

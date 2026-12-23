@@ -114,7 +114,11 @@ public class IssueTests(PostgresFixture postgres)
         await ParentAsync(parent, single);
         await ParentAsync(parent, single, status: "disproven");
 
-        async Task<JsonElement> ListAsync(string query = "") => await WebTestClient.GetOkAsync(web, $"/api/issues?{query}", ct);
+        async Task<JsonElement> ListAsync(string query = "")
+        {
+            await factory.CheckIssuesAsync(ct);
+            return await WebTestClient.GetOkAsync(web, $"/api/issues?{query}", ct);
+        }
 
         static (string Kind, Guid Record, string? Date, string? OtherDate)[] Rows(JsonElement list) =>
         [
@@ -259,7 +263,7 @@ public class IssueTests(PostgresFixture postgres)
             "note_about_living |  | research_note | Second note | Ana Cruz",
             "photo_original |  | source | Family album | Ben Santos",
         ];
-        JsonElement[] issues = await IssuesAsync(web, ct);
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
         Assert.Equal(expected, issues.Select(Row));
         Assert.All(issues, i => Assert.Equal("privacy", i.GetProperty("category").GetString()));
         Assert.All(issues, i => Assert.True(i.GetProperty("canMakePrivate").GetBoolean()));
@@ -270,18 +274,18 @@ public class IssueTests(PostgresFixture postgres)
 
         // Nothing but the source files switch lets a masked audience open the original of a photo.
         await SetLivingAsync(Audience("masked", sourceFiles: false), Audience("visible"));
-        Assert.Equal(expected[..5], (await IssuesAsync(web, ct)).Select(Row));
+        Assert.Equal(expected[..5], (await IssuesAsync(factory, web, ct)).Select(Row));
         await SetLivingAsync(Audience("masked"), Audience("visible"));
 
         // A private citation has no issue, while the note that links to it still shows its own text.
         await EditAsync("update_citation", $$$"""{"citationId": "{{{naming}}}", "isPrivate": true}""");
-        Assert.Equal(expected[1..], (await IssuesAsync(web, ct)).Select(Row));
+        Assert.Equal(expected[1..], (await IssuesAsync(factory, web, ct)).Select(Row));
 
         await SetLivingAsync(Audience("visible"), Audience("visible"));
-        Assert.Empty(await IssuesAsync(web, ct));
+        Assert.Empty(await IssuesAsync(factory, web, ct));
 
         await SetLivingAsync(Audience("visible"), Audience("masked"));
-        Assert.Equal(expected[1..], (await IssuesAsync(web, ct)).Select(Row));
+        Assert.Equal(expected[1..], (await IssuesAsync(factory, web, ct)).Select(Row));
     }
 
     [Fact]
@@ -411,7 +415,7 @@ public class IssueTests(PostgresFixture postgres)
             Named("text", "research_note", "Where was Ana Cruz?"),
             Named("notes", "citation", "Vital records", "Ben Santos"),
         ];
-        JsonElement[] issues = await IssuesAsync(web, ct);
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
         Assert.Equal(Sorted([.. otherRows, .. fileRows]), Sorted(issues.Select(Row)));
         Assert.Equal(issues.Length, issues.Select(i => i.GetProperty("key").GetString()).Distinct().Count());
 
@@ -427,7 +431,7 @@ public class IssueTests(PostgresFixture postgres)
 
         // Source files switched off take their names and notes with them; a citation's images do not depend on the switch.
         await SetVisitorsMaskedAsync(false);
-        Assert.Equal(Sorted(otherRows), Sorted((await IssuesAsync(web, ct)).Select(Row)));
+        Assert.Equal(Sorted(otherRows), Sorted((await IssuesAsync(factory, web, ct)).Select(Row)));
     }
 
     [Fact]
@@ -454,7 +458,7 @@ public class IssueTests(PostgresFixture postgres)
             expected[person] = first.CompareTo(second) < 0 ? deaths[0] : deaths[1];
         }
 
-        JsonElement[] issues = await IssuesAsync(web, ct);
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
         Assert.Equal(
             expected,
             issues.ToDictionary(i => i.GetProperty("record").GetProperty("id").GetGuid(), i => i.GetProperty("otherDate").GetString()!));
@@ -470,7 +474,7 @@ public class IssueTests(PostgresFixture postgres)
         (TimeSpan elapsed, int total) = await TimeListAsync(people: 20_000);
 
         Assert.True(total > 0);
-        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"The list took {elapsed.TotalSeconds:F1} s.");
+        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"The check and the list took {elapsed.TotalSeconds:F1} s.");
 
         async Task<(TimeSpan Elapsed, int Total)> TimeListAsync(int people)
         {
@@ -481,7 +485,11 @@ public class IssueTests(PostgresFixture postgres)
             await LivingSettings.SetVisitorsAsync(web, Audience("masked"), ct);
             await FillAsync(new TestDb(connectionString), people, ct);
 
+            // The first check stores every issue, once. The timed one reads and compares the whole tree, as each later check does.
+            await factory.CheckIssuesAsync(ct);
+
             Stopwatch watch = Stopwatch.StartNew();
+            Assert.False(await factory.CheckIssuesAsync(ct));
             JsonElement list = await WebTestClient.GetOkAsync(web, "/api/issues", ct);
             return (watch.Elapsed, list.GetProperty("total").GetInt32());
         }
@@ -588,14 +596,17 @@ public class IssueTests(PostgresFixture postgres)
         const string Cited = "citation_about_living | names | citation | Register | Ana Cruz";
         const string Title = "living_name_in_text | title | source | Letters of Ana Cruz | Ana Cruz";
         const string Notes = "living_name_in_text | notes | source | Letters of Ana Cruz | Ana Cruz";
-        Assert.Equal([Data, Cited, Notes, Title], Sorted(await IssuesAsync(web, ct)));
+        Assert.Equal([Data, Cited, Notes, Title], Sorted(await IssuesAsync(factory, web, ct)));
 
-        async Task<string[]> RowsAsync(string state) =>
-            Sorted((await WebTestClient.GetOkAsync(web, $"/api/issues?state={state}", ct)).GetProperty("results").EnumerateArray());
+        async Task<string[]> RowsAsync(string state)
+        {
+            await factory.CheckIssuesAsync(ct);
+            return Sorted((await WebTestClient.GetOkAsync(web, $"/api/issues?state={state}", ct)).GetProperty("results").EnumerateArray());
+        }
 
         async Task<ReadIssue> ReadAsync(string row)
         {
-            JsonElement issue = (await IssuesAsync(web, ct)).Single(i => Row(i) == row);
+            JsonElement issue = (await IssuesAsync(factory, web, ct)).Single(i => Row(i) == row);
             return new ReadIssue(issue.GetProperty("key").GetString(), issue.GetProperty("fingerprint").GetString());
         }
 
@@ -715,7 +726,7 @@ public class IssueTests(PostgresFixture postgres)
             mcp, "create_research_note", $$$"""{"title": "Her family", "links": [{"personId": "{{{ana}}}"}]}""", ct))
             .GetProperty("noteId").GetGuid();
 
-        JsonElement[] issues = await IssuesAsync(web, ct);
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
         string KeyOf(string type) => issues.Single(i => i.GetProperty("record").GetProperty("type").GetString() == type).GetProperty("key").GetString()!;
         string[] records = [KeyOf("source"), KeyOf("citation"), KeyOf("research_note")];
 
@@ -747,7 +758,7 @@ public class IssueTests(PostgresFixture postgres)
         List<AuditEntry> written = [.. (await TestAudit.EntriesAsync(factory, ct)).Where(a => !before.Contains(a.Id))];
         Assert.Equal(["citation", "research_note", "source"], written.Select(a => a.RecordType).Order(StringComparer.Ordinal));
         Assert.Single(written.Select(a => a.BatchId).Distinct());
-        Assert.Equal(["fact_before_birth"], (await IssuesAsync(web, ct)).Select(i => i.GetProperty("kind").GetString()));
+        Assert.Equal(["fact_before_birth"], (await IssuesAsync(factory, web, ct)).Select(i => i.GetProperty("kind").GetString()));
 
         // Sent again, none of them is an issue any more.
         Assert.Equal(0, await CountAsync(await MakePrivateAsync(records), ct));
@@ -792,6 +803,141 @@ public class IssueTests(PostgresFixture postgres)
         Assert.DoesNotContain("find_issues", (await viewerMcp.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name));
     }
 
+    [Fact]
+    public async Task Reading_and_acting_on_issues_checks_nothing()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        async Task<JsonElement[]> ReadAsync() =>
+            [.. (await WebTestClient.GetOkAsync(web, "/api/issues", ct)).GetProperty("results").EnumerateArray()];
+
+        async Task<HttpResponseMessage> ActAsync(string action, object body) =>
+            await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/issues/{action}", body, ct);
+
+        static Guid RecordOf(JsonElement issue) => issue.GetProperty("record").GetProperty("id").GetGuid();
+
+        // A baptism before the birth, and three citations naming a living person. A new instance masks visitors.
+        Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
+        await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
+        await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
+        Guid baptism = await McpTestClient.AddFactAsync(mcp, "baptism", "child", pedro, "1890", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+
+        async Task<Guid> LoadAsync(string title) =>
+            (await McpTestClient.CallOkAsync(
+                mcp, "add_citation", $$$"""{"source": {"title": "{{{title}}}"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct))
+                .GetProperty("citationId").GetGuid();
+
+        Guid hidden = await LoadAsync("Alpha register");
+        Guid deleted = await LoadAsync("Beta register");
+        Guid kept = await LoadAsync("Gamma register");
+
+        Assert.Empty(await ReadAsync());
+        await factory.CheckIssuesAsync(ct);
+        Assert.Equal([pedro, hidden, deleted, kept], (await ReadAsync()).Select(RecordOf));
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(
+                web, HttpMethod.Put, $"/api/facts/{baptism}", new { value = (string?)null, date = "1893", placeId = (Guid?)null }, ct)).StatusCode);
+        JsonElement data = (await ReadAsync())[0];
+        Assert.Equal(pedro, RecordOf(data));
+        string dataKey = data.GetProperty("key").GetString()!;
+        ReadIssue read = new(dataKey, data.GetProperty("fingerprint").GetString());
+        Assert.Equal(1, await CountAsync(await ActAsync("dismiss", new { issues = new[] { read } }), ct));
+        Assert.Equal([hidden, deleted, kept], (await ReadAsync()).Select(RecordOf));
+        Assert.Equal(1, await CountAsync(await ActAsync("restore", new { keys = new[] { dataKey } }), ct));
+        Assert.Equal([pedro, hidden, deleted, kept], (await ReadAsync()).Select(RecordOf));
+
+        Dictionary<Guid, string> keys = (await ReadAsync()).ToDictionary(RecordOf, i => i.GetProperty("key").GetString()!);
+        await McpTestClient.CallOkAsync(mcp, "update_citation", $$$"""{"citationId": "{{{hidden}}}", "isPrivate": true}""", ct);
+        Assert.Equal([pedro, deleted, kept], (await ReadAsync()).Select(RecordOf));
+
+        await McpTestClient.CallOkAsync(mcp, "delete_citation", $$$"""{"citationId": "{{{deleted}}}"}""", ct);
+        Assert.Equal([pedro, kept], (await ReadAsync()).Select(RecordOf));
+        Assert.Equal(1, await CountAsync(await ActAsync("make-private", new { keys = new[] { keys[deleted], keys[kept] } }), ct));
+        Assert.Equal([pedro], (await ReadAsync()).Select(RecordOf));
+    }
+
+    [Fact]
+    public async Task Emptying_the_issues_and_checking_again_gives_the_same_list()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // A baptism before the birth, and a living person named on a citation. A new instance masks visitors.
+        Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
+        await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
+        await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
+        await McpTestClient.AddFactAsync(mcp, "baptism", "child", pedro, "1890", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        await McpTestClient.CallOkAsync(
+            mcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct);
+
+        async Task<string> ResultsAsync(string state) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/issues?state={state}", ct)).GetProperty("results").GetRawText();
+
+        JsonElement first = (await IssuesAsync(factory, web, ct))[0];
+        ReadIssue read = new(first.GetProperty("key").GetString(), first.GetProperty("fingerprint").GetString());
+        Assert.Equal(
+            1,
+            await CountAsync(await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/dismiss", new { issues = new[] { read } }, ct), ct));
+        string open = await ResultsAsync("open");
+        string dismissed = await ResultsAsync("dismissed");
+        Assert.NotEqual("[]", open);
+        Assert.NotEqual("[]", dismissed);
+
+        await new TestDb(connectionString).ExecuteAsync("""DELETE FROM "Issues" """, ct);
+        Assert.Equal("[]", await ResultsAsync("open"));
+        Assert.Equal("[]", await ResultsAsync("dismissed"));
+
+        await factory.CheckIssuesAsync(ct);
+        Assert.Equal(open, await ResultsAsync("open"));
+        Assert.Equal(dismissed, await ResultsAsync("dismissed"));
+    }
+
+    [Fact]
+    public async Task A_record_with_an_open_privacy_issue_reads_the_same_to_visitors_and_viewers()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        Guid citation = (await McpTestClient.CallOkAsync(
+            mcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct))
+            .GetProperty("citationId").GetGuid();
+
+        async Task<string> ReadAsync(HttpClient reader) =>
+            (await WebTestClient.GetOkAsync(reader, $"/api/citations/{citation}", ct)).GetRawText();
+
+        string visitorBefore = await ReadAsync(visitor);
+        string viewerBefore = await ReadAsync(viewerWeb);
+
+        Assert.Equal("citation_about_living", Assert.Single(await IssuesAsync(factory, web, ct)).GetProperty("kind").GetString());
+
+        Assert.Equal(visitorBefore, await ReadAsync(visitor));
+        Assert.Equal(viewerBefore, await ReadAsync(viewerWeb));
+    }
+
     // How many issues an action says it acted on.
     private static async Task<int> CountAsync(HttpResponseMessage answer, CancellationToken ct)
     {
@@ -807,6 +953,10 @@ public class IssueTests(PostgresFixture postgres)
         issue.GetProperty("untrusted").GetProperty("record").GetString(),
         string.Join(", ", issue.GetProperty("untrusted").GetProperty("people").EnumerateArray().Select(p => p.GetString())));
 
-    private static async Task<JsonElement[]> IssuesAsync(HttpClient web, CancellationToken ct) =>
-        [.. (await WebTestClient.GetOkAsync(web, "/api/issues", ct)).GetProperty("results").EnumerateArray()];
+    // The open issues, as a check of the tree as it is now lists them.
+    private static async Task<JsonElement[]> IssuesAsync(KapwaApiFactory factory, HttpClient web, CancellationToken ct)
+    {
+        await factory.CheckIssuesAsync(ct);
+        return [.. (await WebTestClient.GetOkAsync(web, "/api/issues", ct)).GetProperty("results").EnumerateArray()];
+    }
 }

@@ -27,6 +27,8 @@ public class QueryFilterTests(PostgresFixture postgres)
         [typeof(IdentityUserLogin<Guid>)] = [],
         [typeof(IdentityUserToken<Guid>)] = [],
         [typeof(DataProtectionKey)] = [],
+        [typeof(StoredIssue)] = [],
+        [typeof(StoredIssueRecord)] = [],
     };
 
     [Fact]

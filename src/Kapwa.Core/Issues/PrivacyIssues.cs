@@ -340,7 +340,7 @@ internal static class PrivacyIssues
             kind,
             Issue.FingerprintOf([detail, .. ids.Select(id => id.ToString())]),
             record,
-            ids,
+            [record, .. ids.Select(id => new IssueRecordView(RecordTypes.Person, id))],
             detail);
     }
 }

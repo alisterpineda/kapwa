@@ -14,6 +14,9 @@ public sealed class WriteRun
     // Whether the run saved a tree record, so it has a batch to report.
     public bool Wrote { get; set; }
 
+    // Whether the run saved a record other than a dismissal of an issue, so there is something to check for issues again.
+    public bool ChangedTree { get; set; }
+
     // The persons a name of whom the run removed, checked at its end for a name left.
     public HashSet<Guid> PersonsWhoLostAName { get; } = [];
 
@@ -32,6 +35,7 @@ public sealed class WriteRun
         BatchId = Guid.Empty;
         NextSequence = 0;
         Wrote = false;
+        ChangedTree = false;
         PersonsWhoLostAName.Clear();
     }
 }

@@ -37,7 +37,7 @@ public class ConcurrentEditTests(PostgresFixture postgres)
             await takeLock(holder);
             sent = [first(), second()];
             DateTime giveUp = DateTime.UtcNow.AddSeconds(15);
-            while (await db.CountAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", ct) < 2)
+            while (await db.CountWaitingLocksAsync("advisory", ct) < 2)
             {
                 if (sent.FirstOrDefault(t => t.IsCompleted) is { } answered)
                 {

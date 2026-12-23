@@ -34,7 +34,7 @@ internal static class DataIssues
         }
 
         // A fact is a person's own unless they are on it as a parent. In order of ID, so that of two births or deaths that bound a
-        // life alike the same one is named on every read.
+        // life alike the same one is named on every check.
         var participants = await ReadQueries.OwnFactParticipants(db)
             .Select(p => new { p.FactId, p.PersonId })
             .Distinct()
@@ -88,7 +88,7 @@ internal static class DataIssues
                 IssueKinds.DuplicateRelationship,
                 Issue.FingerprintOf([.. g.Select(r => r.Id).Order().Select(id => id.ToString())]),
                 PersonRecord(g.Key.Child),
-                [g.Key.Parent])));
+                [PersonRecord(g.Key.Child), PersonRecord(g.Key.Parent)])));
         return issues;
     }
 
@@ -121,7 +121,7 @@ internal static class DataIssues
                 issue.Kind,
                 Issue.FingerprintOf(fact.Text, issue.OtherDate),
                 PersonRecord(personId),
-                [],
+                [PersonRecord(personId)],
                 FactType: fact.Type,
                 Date: fact.Text,
                 OtherDate: issue.OtherDate);
@@ -138,7 +138,7 @@ internal static class DataIssues
             kind,
             Issue.FingerprintOf(date, otherDate),
             PersonRecord(childId),
-            [parentId],
+            [PersonRecord(childId), PersonRecord(parentId)],
             Date: date,
             OtherDate: otherDate);
 

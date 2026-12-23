@@ -174,6 +174,7 @@ builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services.AddKapwaRateLimits(builder.Configuration);
 builder.Services.AddTrustedProxies(builder.Configuration);
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<IssueWorker>();
 builder.Services
     .AddMcpServer(o => o.ServerInstructions = McpInstructions.Text)
     .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)

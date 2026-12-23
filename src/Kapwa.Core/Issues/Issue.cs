@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Kapwa.Core.Reads;
+using Kapwa.Core.Writes;
 
 namespace Kapwa.Core.Issues;
 
@@ -30,26 +31,31 @@ public static class IssueKinds
 
     public static IReadOnlyList<string> All => Ordered;
 
+    public static IReadOnlyList<string> OfPrivacy => PrivacyKinds;
+
     public static int OrderOf(string kind) => Array.IndexOf(Ordered, kind);
 
     public static string CategoryOf(string kind) => DataKinds.Contains(kind) ? Data : Privacy;
 }
 
-// One thing the rules found, before its record and people are named. PersonIds are the people the issue names beside its
-// record; Detail, FactType, Date and OtherDate are null where the kind has none.
+// One thing the rules found, before its record and people are named. Records are those the issue involves, the one it is
+// about first; Detail, FactType, Date and OtherDate are null where the kind has none.
 internal sealed record Issue(
     string Key,
     string Kind,
     string Fingerprint,
     IssueRecordView Record,
-    IReadOnlyList<Guid> PersonIds,
+    IReadOnlyList<IssueRecordView> Records,
     string? Detail = null,
     string? FactType = null,
     string? Date = null,
     string? OtherDate = null)
 {
+    // The people the issue names beside its record.
+    public IReadOnlyList<Guid> PersonIds => [.. Records.Where(r => r.Type == RecordTypes.Person && r != Record).Select(r => r.Id)];
+
     // The kind with whatever tells this issue from the others of its kind, mostly the IDs of the records it is about, so
-    // it is the same on every read.
+    // it is the same on every check.
     public static string KeyOf(string kind, params object[] parts) => string.Join(':', [kind, .. parts]);
 
     // A hash of the values behind an issue, which changes when any of them does.

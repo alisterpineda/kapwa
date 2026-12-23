@@ -1195,4 +1195,6 @@ export interface IssueListResult {
   total: number;
   page: number;
   pageSize: number;
+  checkedAt: string | null;
+  mayBeOutOfDate: boolean;
 }

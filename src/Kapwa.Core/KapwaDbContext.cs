@@ -51,6 +51,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<DismissedIssue> DismissedIssues => Set<DismissedIssue>();
 
+    public DbSet<StoredIssue> StoredIssues => Set<StoredIssue>();
+
     public DbSet<Place> Places => Set<Place>();
     public DbSet<PlaceName> PlaceNames => Set<PlaceName>();
 
@@ -278,6 +280,30 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             dismissed.HasIndex(d => d.Key)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        // What a check derives from the tree, so it is no tree record and points at none.
+        modelBuilder.Entity<StoredIssue>(issue =>
+        {
+            issue.ToTable("Issues");
+            issue.HasKey(i => i.Key);
+            issue.Property(i => i.Key).HasMaxLength(TextLimits.Short);
+            issue.Property(i => i.Kind).HasMaxLength(TextLimits.Short);
+            issue.Property(i => i.Fingerprint).HasMaxLength(64);
+            issue.Property(i => i.RecordType).HasMaxLength(TextLimits.Short);
+            issue.Property(i => i.Detail).HasMaxLength(TextLimits.Short);
+            issue.Property(i => i.FactType).HasMaxLength(TextLimits.Short);
+            issue.Property(i => i.Date).HasMaxLength(TextLimits.Short);
+            issue.Property(i => i.OtherDate).HasMaxLength(TextLimits.Short);
+            issue.HasMany(i => i.Records).WithOne().HasForeignKey(r => r.IssueKey).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StoredIssueRecord>(record =>
+        {
+            record.ToTable("IssueRecords");
+            record.Property(r => r.Id).ValueGeneratedNever();
+            record.Property(r => r.Type).HasMaxLength(TextLimits.Short);
+            record.HasIndex(r => r.RecordId);
         });
 
         ConfigureTreeRecord<InstanceSetting>(modelBuilder, setting =>

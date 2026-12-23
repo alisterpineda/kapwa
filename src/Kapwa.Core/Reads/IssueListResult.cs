@@ -1,6 +1,9 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record IssueListResult(IReadOnlyList<IssueView> Results, int Total, int Page, int PageSize);
+// CheckedAt is when the check that found the list began, null while none has ended since the server started. MayBeOutOfDate
+// says that something written since may be missing from the list, or that no check has ended yet.
+public sealed record IssueListResult(
+    IReadOnlyList<IssueView> Results, int Total, int Page, int PageSize, DateTimeOffset? CheckedAt, bool MayBeOutOfDate);
 
 // Detail says which way the kind applies, such as names or backs; null where the kind has one form. Date and OtherDate are
 // the two dates that contradict each other, as written. Fingerprint stands for the values behind the issue: a dismissal sends

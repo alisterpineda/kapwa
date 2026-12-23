@@ -1,11 +1,13 @@
 
+using Kapwa.Core.Issues;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kapwa.Core.Writes;
 
 // Runs a write to tree records: one transaction under the tree write lock, all or nothing, whose audit rows share one batch ID.
-public sealed class TreeWriter(KapwaDbContext db, WriteRun run)
+public sealed class TreeWriter(KapwaDbContext db, WriteRun run, IssueCheckLoop issueChecks)
 {
     // Returns the run's batch ID, or null when the work saved no tree record. A run opened inside another joins it.
     public async Task<Guid?> RunAsync(Actor actor, Func<CancellationToken, Task> work, CancellationToken ct)
@@ -27,6 +29,13 @@ public sealed class TreeWriter(KapwaDbContext db, WriteRun run)
             await db.SaveChangesAsync(ct);
             await CheckNamesKeptAsync(ct);
             await transaction.CommitAsync(ct);
+
+            // Told only now, so the check this asks for reads what the run wrote.
+            if (run.ChangedTree)
+            {
+                issueChecks.TreeChanged();
+            }
+
             return run.Wrote ? run.BatchId : null;
         }
         catch (Exception)

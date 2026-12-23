@@ -49,6 +49,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<ResearchNoteLink> ResearchNoteLinks => Set<ResearchNoteLink>();
 
+    public DbSet<DismissedIssue> DismissedIssues => Set<DismissedIssue>();
+
     public DbSet<Place> Places => Set<Place>();
     public DbSet<PlaceName> PlaceNames => Set<PlaceName>();
 
@@ -266,6 +268,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 t.HasCheckConstraint("CK_ResearchNoteLinks_NumberedCitation", "(\"Number\" IS NULL) = (\"CitationId\" IS NULL)");
                 t.HasCheckConstraint("CK_ResearchNoteLinks_NotItself", "\"LinkedNoteId\" <> \"NoteId\"");
             });
+        });
+
+        ConfigureTreeRecord<DismissedIssue>(modelBuilder, dismissed =>
+        {
+            dismissed.Property(d => d.Kind).HasMaxLength(TextLimits.Short);
+            dismissed.Property(d => d.Key).HasMaxLength(TextLimits.Short);
+            dismissed.Property(d => d.Fingerprint).HasMaxLength(64);
+            dismissed.HasIndex(d => d.Key)
+                .IsUnique()
+                .HasFilter("\"DeletedAt\" IS NULL");
         });
 
         ConfigureTreeRecord<InstanceSetting>(modelBuilder, setting =>

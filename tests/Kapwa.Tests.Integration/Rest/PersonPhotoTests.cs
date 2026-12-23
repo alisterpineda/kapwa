@@ -193,12 +193,6 @@ public class PersonPhotoTests(PostgresFixture postgres)
         byte[] photo = TestImages.Jpeg(512, 512);
         byte[] original = TestImages.Jpeg(2000, 1500);
 
-        async Task<List<AuditEntry>> AuditAsync()
-        {
-            await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries.AsNoTracking().ToListAsync(ct);
-        }
-
         async Task<int> CountAsync<T>() where T : class
         {
             await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
@@ -209,12 +203,12 @@ public class PersonPhotoTests(PostgresFixture postgres)
             (await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}", ct)).GetProperty("photo").GetProperty("fromMediaId").GetGuid();
 
         // A new source from the title.
-        HashSet<Guid> known = (await AuditAsync()).Select(a => a.Id).ToHashSet();
+        HashSet<Guid> known = (await TestAudit.EntriesAsync(factory, ct)).Select(a => a.Id).ToHashSet();
         HttpResponseMessage first = await TestMedia.PhotoFormAsync(web, personId, photo, null, null, frame, ct, original, "ana-original.jpg", null, "Photo of Ana Reyes");
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Guid newSourceId = (await first.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("sourceId").GetGuid();
         Guid fileId = await PhotoFileAsync();
-        List<AuditEntry> written = (await AuditAsync()).Where(a => !known.Contains(a.Id)).ToList();
+        List<AuditEntry> written = (await TestAudit.EntriesAsync(factory, ct)).Where(a => !known.Contains(a.Id)).ToList();
         Assert.Single(written.Select(a => a.BatchId).Distinct());
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{newSourceId}", ct);
         Assert.Equal("Photo of Ana Reyes", page.GetProperty("untrusted").GetProperty("title").GetString());
@@ -234,18 +228,18 @@ public class PersonPhotoTests(PostgresFixture postgres)
 
         // New bytes on another source.
         Guid otherSourceId = await WebTestClient.CreateAsync(web, "/api/sources", new { title = "Album" }, ct);
-        known = (await AuditAsync()).Select(a => a.Id).ToHashSet();
+        known = (await TestAudit.EntriesAsync(factory, ct)).Select(a => a.Id).ToHashSet();
         HttpResponseMessage other = await TestMedia.PhotoFormAsync(web, personId, photo, null, null, frame, ct, TestImages.Jpeg(3000, 2000), "other.jpg", otherSourceId);
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
         Guid otherFileId = await PhotoFileAsync();
         Assert.NotEqual(fileId, otherFileId);
-        Assert.Single((await AuditAsync()).Where(a => !known.Contains(a.Id)).Select(a => a.BatchId).Distinct());
+        Assert.Single((await TestAudit.EntriesAsync(factory, ct)).Where(a => !known.Contains(a.Id)).Select(a => a.BatchId).Distinct());
         JsonElement otherFile = Assert.Single((await WebTestClient.GetOkAsync(web, $"/api/sources/{otherSourceId}", ct)).GetProperty("files").EnumerateArray());
         Assert.Equal(otherFileId, otherFile.GetProperty("mediaId").GetGuid());
         Assert.Empty(otherFile.GetProperty("holdingIds").EnumerateArray());
 
         // Refusals write nothing.
-        known = (await AuditAsync()).Select(a => a.Id).ToHashSet();
+        known = (await TestAudit.EntriesAsync(factory, ct)).Select(a => a.Id).ToHashSet();
         int sources = await CountAsync<Source>();
         files = await CountAsync<MediaItem>();
         byte[] tiffBytes = [(byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0];
@@ -263,7 +257,7 @@ public class PersonPhotoTests(PostgresFixture postgres)
         HttpResponseMessage noSource = await TestMedia.PhotoFormAsync(web, personId, photo, null, null, frame, ct, original, "o.jpg", Guid.NewGuid());
         Assert.Equal(HttpStatusCode.NotFound, noSource.StatusCode);
         Assert.Equal("record_not_found", (await noSource.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
-        Assert.Equal(known.Count, (await AuditAsync()).Count);
+        Assert.Equal(known.Count, (await TestAudit.EntriesAsync(factory, ct)).Count);
         Assert.Equal(sources, await CountAsync<Source>());
         Assert.Equal(files, await CountAsync<MediaItem>());
         Assert.Equal(otherFileId, await PhotoFileAsync());

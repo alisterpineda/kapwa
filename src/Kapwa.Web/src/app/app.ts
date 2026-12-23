@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -18,7 +18,7 @@ import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
 import { LiveHub } from './core/live-hub';
 import { PageNames } from './core/page-names';
-import { recordKinds } from './core/record-kinds';
+import { issuesPage, recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
 import { SessionService } from './core/session.service';
 import { Site } from './core/site';
@@ -67,7 +67,7 @@ interface Crumb {
     ConfirmHost,
     Logo,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideUserCog, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUserCog, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -108,9 +108,14 @@ export class App {
 
   /**
    * The sidebar's items: each kind of record, with the page that lists it. The tree comes first, then the evidence, from
-   * the citation down to where it is kept, with the research notes on it after the citations.
+   * the citation down to where it is kept, with the research notes on it after the citations. Whoever may edit has the
+   * issues to work through after the research notes.
    */
-  protected readonly kinds = (['persons', 'places', 'citations', 'researchNotes', 'sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]);
+  protected readonly items = computed<{ path: string; label: string; icon: string }[]>(() => [
+    ...(['persons', 'places', 'citations', 'researchNotes'] as const).map((kind) => recordKinds[kind]),
+    ...(this.session.canEdit() ? [issuesPage] : []),
+    ...(['sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]),
+  ]);
 
   /** The admin's pages, in the sidebar's Admin group, which only an admin sees. */
   protected readonly adminPages = [
@@ -129,7 +134,7 @@ export class App {
     if (section === 'admin') {
       return [{ label: 'Admin' }, ...(trail && 'page' in trail ? [{ label: trail.page }] : [])];
     }
-    const kind = this.kinds.find((k) => k.path === `/${section}`);
+    const kind = this.items().find((k) => k.path === `/${section}`);
     if (!kind) {
       return [];
     }

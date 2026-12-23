@@ -13,3 +13,6 @@ export const recordKinds = {
 } as const;
 
 export type RecordKind = keyof typeof recordKinds;
+
+/** The list of issues, which is no kind of record; the sidebar and the command palette offer it to whoever may edit. */
+export const issuesPage = { path: '/issues', label: 'Issues', icon: 'lucideTriangleAlert' } as const;

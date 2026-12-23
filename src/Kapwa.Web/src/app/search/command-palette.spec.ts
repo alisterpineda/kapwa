@@ -43,6 +43,7 @@ const actionLabels = [
   'Go to People',
   'Go to Citations',
   'Go to Research',
+  'Go to Issues',
   'Go to Places',
   'Go to Sources',
   'Go to Repositories',
@@ -107,7 +108,7 @@ describe('CommandPalette', () => {
     signInAs('viewer');
     await opened();
 
-    expect(shown()).toEqual(actionLabels.filter((label) => !label.startsWith('New ')));
+    expect(shown()).toEqual(actionLabels.filter((label) => !label.startsWith('New ') && label !== 'Go to Issues'));
     await type('new');
     expect(shown()).toEqual([]);
   });

@@ -37,6 +37,8 @@ import { HlmEmptyImports } from '@spartan-ng/helm/empty';
 export interface PhotoDialogContext {
   personId: string;
   personName: string;
+  /** Whether the person is known to be dead; only then is a new source titled for them. */
+  deceased: boolean;
   photo: PersonPhotoView | null;
 }
 
@@ -325,8 +327,9 @@ export class PhotoDialog {
     return checked !== null && checked.exists && checked.title === typed;
   });
 
-  private get defaultTitle(): string {
-    return `Photo of ${this.context.personName}`;
+  /** The title a new source starts with, or null to leave it blank: a title naming a living person can give them away. */
+  private get defaultTitle(): string | null {
+    return this.context.deceased ? `Photo of ${this.context.personName}` : null;
   }
 
   private readonly typedTitle = new BehaviorSubject('');
@@ -483,7 +486,7 @@ export class PhotoDialog {
     this.savedOn.set(null);
     this.target.set(null);
     this.suggestions.set({ add: null, last: null });
-    this.newTitle.set(this.defaultTitle);
+    this.newTitle.set(this.defaultTitle ?? '');
     this.checked.set(null);
     this.taken.set(file);
     await this.suggest(run);
@@ -496,28 +499,31 @@ export class PhotoDialog {
       .pipe(map((found) => found.results.filter((hit) => hit.untrusted.nameAsWritten === text)));
   }
 
-  /** Offers the source titled for the person, with its photo count, and the source used last. */
+  /** Offers the source with the default title, when there is one, with its photo count, and the source used last. */
   private async suggest(run: number): Promise<void> {
     let add: PhotoSource | null = null;
     let matched: boolean | null = null;
-    try {
-      const match = (await firstValueFrom(this.exact(this.defaultTitle)))[0];
-      matched = match !== undefined;
-      if (match) {
-        const page = await firstValueFrom(this.api.source(match.id));
-        const photos = page.files.filter((file) => imageTypes.includes(file.contentType)).length;
-        add = { id: match.id, title: this.defaultTitle, photos };
+    const title = this.defaultTitle;
+    if (title !== null) {
+      try {
+        const match = (await firstValueFrom(this.exact(title)))[0];
+        matched = match !== undefined;
+        if (match) {
+          const page = await firstValueFrom(this.api.source(match.id));
+          const photos = page.files.filter((file) => imageTypes.includes(file.contentType)).length;
+          add = { id: match.id, title, photos };
+        }
+      } catch {
+        // The suggestion is only a convenience.
       }
-    } catch {
-      // The suggestion is only a convenience.
     }
     if (run !== this.generation) {
       return;
     }
     this.suggestions.update((current) => ({ ...current, add }));
     // The default title is checked by the same search, unless the user has typed since.
-    if (this.checked() === null && matched !== null) {
-      this.checked.set({ title: this.defaultTitle, exists: matched });
+    if (this.checked() === null && title !== null && matched !== null) {
+      this.checked.set({ title, exists: matched });
     }
     const lastId = readPreference(lastSourceKey);
     if (lastId === null || lastId === add?.id) {

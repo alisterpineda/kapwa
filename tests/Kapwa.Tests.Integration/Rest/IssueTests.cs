@@ -5,8 +5,10 @@ using System.Text.Json;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
@@ -537,24 +539,231 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Only_editors_and_admins_read_issues()
+    public async Task A_dismissed_issue_stays_dismissed_until_its_values_change()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // A baptism before the birth, a citation that names a living person, and her name in one source's title and notes.
+        // A new instance masks visitors.
+        Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
+        await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
+        await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
+        Guid baptism = await McpTestClient.AddFactAsync(mcp, "baptism", "child", pedro, "1890", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        Guid ben = await McpTestClient.CreatePersonAsync(mcp, "Ben Santos", ct);
+        Guid citation = (await McpTestClient.CallOkAsync(
+            mcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct))
+            .GetProperty("citationId").GetGuid();
+        await McpTestClient.CallOkAsync(
+            mcp, "add_citation", """{"source": {"title": "Letters of Ana Cruz", "notes": "From Ana Cruz."}, "citation": {}, "names": []}""", ct);
+
+        const string Data = "fact_before_birth |  | person | Pedro Reyes | ";
+        const string Cited = "citation_about_living | names | citation | Register | Ana Cruz";
+        const string Title = "living_name_in_text | title | source | Letters of Ana Cruz | Ana Cruz";
+        const string Notes = "living_name_in_text | notes | source | Letters of Ana Cruz | Ana Cruz";
+        Assert.Equal([Data, Cited, Notes, Title], Sorted(await IssuesAsync(web, ct)));
+
+        async Task<string[]> RowsAsync(string state) =>
+            Sorted((await WebTestClient.GetOkAsync(web, $"/api/issues?state={state}", ct)).GetProperty("results").EnumerateArray());
+
+        async Task<ReadIssue> ReadAsync(string row)
+        {
+            JsonElement issue = (await IssuesAsync(web, ct)).Single(i => Row(i) == row);
+            return new ReadIssue(issue.GetProperty("key").GetString(), issue.GetProperty("fingerprint").GetString());
+        }
+
+        Task<HttpResponseMessage> DismissAsync(params ReadIssue[] issues) =>
+            WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/dismiss", new { issues }, ct);
+
+        async Task DismissedAsync(params ReadIssue[] issues) =>
+            Assert.Equal(HttpStatusCode.NoContent, (await DismissAsync(issues)).StatusCode);
+
+        async Task RestoreAsync(params string[] keys) =>
+            Assert.Equal(
+                HttpStatusCode.NoContent,
+                (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/restore", new { keys }, ct)).StatusCode);
+
+        async Task DateBaptismAsync(string date) =>
+            Assert.Equal(
+                HttpStatusCode.NoContent,
+                (await WebTestClient.SendJsonAsync(
+                    web, HttpMethod.Put, $"/api/facts/{baptism}", new { value = (string?)null, date, placeId = (Guid?)null }, ct)).StatusCode);
+
+        // Dismissed, it moves to the other list; another impossible date is a new value, so it is open again.
+        await DismissedAsync(await ReadAsync(Data));
+        Assert.Equal([Cited, Notes, Title], await RowsAsync("open"));
+        Assert.Equal([Data], await RowsAsync("dismissed"));
+        await DateBaptismAsync("1889");
+        Assert.Equal([Data, Cited, Notes, Title], await RowsAsync("open"));
+        Assert.Empty(await RowsAsync("dismissed"));
+
+        // Dismissed again, on the one row its key has, and restored.
+        ReadIssue data = await ReadAsync(Data);
+        await DismissedAsync(data);
+        await DismissedAsync(data);
+        Assert.Equal([Data], await RowsAsync("dismissed"));
+        await RestoreAsync(data.Key!);
+        Assert.Equal([Data, Cited, Notes, Title], await RowsAsync("open"));
+
+        // A second living person named on the citation is a change to what the issue says.
+        await DismissedAsync(await ReadAsync(Cited));
+        Assert.DoesNotContain(Cited, await RowsAsync("open"));
+        Assert.True((await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Post, $"/api/citations/{citation}/names", new { nameAsWritten = "Ben", personId = ben }, ct)).IsSuccessStatusCode);
+        Assert.Contains("citation_about_living | names | citation | Register | Ana Cruz, Ben Santos", await RowsAsync("open"));
+        Assert.Empty(await RowsAsync("dismissed"));
+
+        // What changed after it was read is not dismissed unseen, nor is anything sent with it.
+        ReadIssue stale = await ReadAsync(Data);
+        await DateBaptismAsync("1888");
+        HttpResponseMessage changed = await DismissAsync(await ReadAsync(Title), stale);
+        Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
+        Assert.Equal("issue_changed", (await changed.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Empty(await RowsAsync("dismissed"));
+
+        // Two texts of one record are two issues.
+        await DismissedAsync(await ReadAsync(Title));
+        Assert.Contains(Notes, await RowsAsync("open"));
+        Assert.Equal([Title], await RowsAsync("dismissed"));
+
+        // A key that names no issue, and one that was never dismissed, are passed over.
+        await DismissedAsync(new ReadIssue("fact_before_birth:gone", "gone"));
+        await RestoreAsync("fact_before_birth:gone", data.Key!);
+        Assert.Equal([Title], await RowsAsync("dismissed"));
+
+        async Task AssertInvalidAsync(string action, object body)
+        {
+            HttpResponseMessage refused = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/issues/{action}", body, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        string[] tooMany = [.. Enumerable.Range(0, 101).Select(i => $"key {i}")];
+        foreach (string action in new[] { "restore", "make-private" })
+        {
+            foreach (object body in new object[] { new { }, new { keys = Array.Empty<string>() }, new { keys = tooMany }, new { keys = new string?[] { null } } })
+            {
+                await AssertInvalidAsync(action, body);
+            }
+        }
+
+        foreach (ReadIssue?[]? issues in new ReadIssue?[]?[]
+        {
+            null, [], [.. tooMany.Select(k => new ReadIssue(k, "values"))], [null], [new ReadIssue(null, "values")], [new ReadIssue(data.Key)],
+        })
+        {
+            await AssertInvalidAsync("dismiss", new { issues });
+        }
+
+        static string[] Sorted(IEnumerable<JsonElement> issues) =>
+        [
+            .. issues.Select(Row).OrderBy(r => IssueKindOrder(r)).ThenBy(r => r, StringComparer.Ordinal),
+        ];
+
+        static int IssueKindOrder(string row) =>
+            row.StartsWith("fact", StringComparison.Ordinal) ? 0 : row.StartsWith("citation", StringComparison.Ordinal) ? 1 : 2;
+    }
+
+    [Fact]
+    public async Task Make_private_takes_several_records_at_once_and_refuses_a_person()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
+        await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
+        await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
+        await McpTestClient.AddFactAsync(mcp, "baptism", "child", pedro, "1890", ct);
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        Guid source = (await McpTestClient.CallOkAsync(
+            mcp, "add_citation", """{"source": {"title": "Letters of Ana Cruz"}, "citation": {}, "names": []}""", ct))
+            .GetProperty("sourceId").GetGuid();
+        Guid citation = (await McpTestClient.CallOkAsync(
+            mcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct))
+            .GetProperty("citationId").GetGuid();
+        Guid note = (await McpTestClient.CallOkAsync(
+            mcp, "create_research_note", $$$"""{"title": "Her family", "links": [{"personId": "{{{ana}}}"}]}""", ct))
+            .GetProperty("noteId").GetGuid();
+
+        JsonElement[] issues = await IssuesAsync(web, ct);
+        string KeyOf(string type) => issues.Single(i => i.GetProperty("record").GetProperty("type").GetString() == type).GetProperty("key").GetString()!;
+        string[] records = [KeyOf("source"), KeyOf("citation"), KeyOf("research_note")];
+
+        async Task<bool[]> PrivateAsync()
+        {
+            await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+            KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
+            return
+            [
+                (await db.Sources.AsNoTracking().SingleAsync(s => s.Id == source, ct)).IsPrivate,
+                (await db.Citations.AsNoTracking().SingleAsync(c => c.Id == citation, ct)).IsPrivate,
+                (await db.ResearchNotes.AsNoTracking().SingleAsync(n => n.Id == note, ct)).IsPrivate,
+            ];
+        }
+
+        Task<HttpResponseMessage> MakePrivateAsync(string[] keys) =>
+            WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/make-private", new { keys }, ct);
+
+        int audited = (await TestAudit.EntriesAsync(factory, ct)).Count;
+        HttpResponseMessage refused = await MakePrivateAsync([.. records, KeyOf("person")]);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        Assert.Equal(new[] { false, false, false }, await PrivateAsync());
+        Assert.Equal(audited, (await TestAudit.EntriesAsync(factory, ct)).Count);
+
+        HashSet<Guid> before = [.. (await TestAudit.EntriesAsync(factory, ct)).Select(a => a.Id)];
+        Assert.Equal(HttpStatusCode.NoContent, (await MakePrivateAsync(records)).StatusCode);
+        Assert.Equal(new[] { true, true, true }, await PrivateAsync());
+        List<AuditEntry> written = [.. (await TestAudit.EntriesAsync(factory, ct)).Where(a => !before.Contains(a.Id))];
+        Assert.Equal(["citation", "research_note", "source"], written.Select(a => a.RecordType).Order(StringComparer.Ordinal));
+        Assert.Single(written.Select(a => a.BatchId).Distinct());
+        Assert.Equal(["fact_before_birth"], (await IssuesAsync(web, ct)).Select(i => i.GetProperty("kind").GetString()));
+    }
+
+    [Fact]
+    public async Task Only_editors_and_admins_read_or_change_issues()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
         using HttpClient visitor = WebTestClient.Anonymous(factory);
+        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, (await editorWeb.GetAsync("/api/issues", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await adminWeb.GetAsync("/api/issues", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewerWeb.GetAsync("/api/issues", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync("/api/issues", ct)).StatusCode);
+        async Task AssertAnswersAsync(HttpClient web, HttpStatusCode read, HttpStatusCode write)
+        {
+            Assert.Equal(read, (await web.GetAsync("/api/issues", ct)).StatusCode);
+            foreach (string action in new[] { "dismiss", "restore", "make-private" })
+            {
+                // A visitor has no antiforgery token to send back.
+                object body = action == "dismiss"
+                    ? new { issues = new[] { new ReadIssue("fact_before_birth:gone", "gone") } }
+                    : new { keys = new[] { "fact_before_birth:gone" } };
+                HttpResponseMessage answer = web == visitor
+                    ? await web.PostAsJsonAsync($"/api/issues/{action}", body, ct)
+                    : await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/issues/{action}", body, ct);
+                Assert.Equal(write, answer.StatusCode);
+            }
+        }
+
+        await AssertAnswersAsync(editorWeb, HttpStatusCode.OK, HttpStatusCode.NoContent);
+        await AssertAnswersAsync(adminWeb, HttpStatusCode.OK, HttpStatusCode.NoContent);
+        await AssertAnswersAsync(viewerWeb, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden);
+        await AssertAnswersAsync(visitor, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized);
+        Assert.DoesNotContain("find_issues", (await viewerMcp.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name));
     }
 
     private static string Row(JsonElement issue) => string.Join(

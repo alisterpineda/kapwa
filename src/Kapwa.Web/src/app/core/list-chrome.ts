@@ -192,12 +192,14 @@ export class ListPager {
         </hlm-empty-content>
       </hlm-empty>
     } @else {
-      <p class="text-muted-foreground mt-4">No {{ plural() }} yet.</p>
+      <p class="text-muted-foreground mt-4">{{ none() ?? 'No ' + plural() + ' yet.' }}</p>
     }
   `,
 })
 export class ListEmpty {
   readonly narrowed = input.required<boolean>();
   readonly plural = input.required<string>();
+  /** What to say when the list holds nothing, where "No … yet." does not fit. */
+  readonly none = input<string>();
   readonly reset = output<void>();
 }

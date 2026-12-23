@@ -667,6 +667,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "CitationTranslations",
                 "Citations",
                 "DataProtectionKeys",
+                "DismissedIssues",
                 "ExternalIds",
                 "FactParticipants",
                 "Facts",

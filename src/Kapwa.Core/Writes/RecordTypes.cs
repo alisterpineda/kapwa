@@ -29,6 +29,7 @@ internal static class RecordTypes
     internal const string InstanceSetting = "instance_setting";
     internal const string ResearchNote = "research_note";
     internal const string ResearchNoteLink = "research_note_link";
+    internal const string DismissedIssue = "dismissed_issue";
 
     private static readonly Dictionary<Type, string> ByType = new()
     {
@@ -56,7 +57,11 @@ internal static class RecordTypes
         [typeof(Model.InstanceSetting)] = InstanceSetting,
         [typeof(Model.ResearchNote)] = ResearchNote,
         [typeof(Model.ResearchNoteLink)] = ResearchNoteLink,
+        [typeof(Model.DismissedIssue)] = DismissedIssue,
     };
 
     internal static string For(Type type) => ByType[type];
+
+    // Whether a record of this type can be hidden from visitors and viewers.
+    internal static bool CanBePrivate(string type) => type is Source or Citation or ResearchNote;
 }

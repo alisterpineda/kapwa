@@ -1165,3 +1165,42 @@ export interface FileTableResult {
   pageSize: number;
   facets: FileListFacets;
 }
+
+export type IssueKind =
+  | 'fact_before_birth'
+  | 'fact_after_death'
+  | 'parent_not_older'
+  | 'born_after_parent_death'
+  | 'duplicate_relationship'
+  | 'citation_about_living'
+  | 'note_about_living'
+  | 'photo_original'
+  | 'living_name_in_text';
+
+/**
+ * A contradiction in the data or a possible leak about a living person. `detail` says which way the kind applies, such as
+ * `names` or `backs`; `date` and `otherDate` are the two dates that contradict each other, as written. `untrusted.record`
+ * is what the record is called, and `untrusted.people` the names of `personIds`, in the same order.
+ */
+export interface IssueView {
+  key: string;
+  /** Stands for the values behind the issue; a dismissal sends it back, so only what was read is dismissed. */
+  fingerprint: string;
+  kind: IssueKind;
+  category: 'data' | 'privacy';
+  detail: string | null;
+  record: { type: 'person' | 'place' | 'source' | 'citation' | 'repository' | 'research_note'; id: string };
+  personIds: string[];
+  factType: string | null;
+  date: string | null;
+  otherDate: string | null;
+  canMakePrivate: boolean;
+  untrusted: { record: string | null; locator: string | null; people: string[] };
+}
+
+export interface IssueListResult {
+  results: IssueView[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

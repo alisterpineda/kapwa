@@ -98,6 +98,11 @@ export const routes: Routes = [
     data: { trail: { record: 'noteId' } satisfies Trail },
   },
   {
+    path: 'issues',
+    loadComponent: () => import('./issues/issues.page').then((m) => m.IssuesPage),
+    canActivate: [editGuard],
+  },
+  {
     path: 'files',
     loadComponent: () => import('./files/files.page').then((m) => m.FilesPage),
     canActivate: [readGuard],

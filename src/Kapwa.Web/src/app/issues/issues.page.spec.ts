@@ -1,0 +1,281 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { vi } from 'vitest';
+import { routes } from '../app.routes';
+import { IssueListResult, IssueView } from '../core/models';
+import { Toasts } from '../core/toasts';
+import { clearOverlays, findButton, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { issueView } from '../testing/issue';
+import { pendingRequest } from '../testing/http';
+import { address, openListPage } from '../testing/list-page';
+
+const page = (results: IssueView[]): IssueListResult => ({
+  results,
+  total: results.length,
+  page: 1,
+  pageSize: 50,
+});
+
+// The problem and the record of each row, between its checkbox and its menu.
+const rows = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('.issues tbody tr')).map((row) =>
+    Array.from(row.querySelectorAll('td'))
+      .slice(1, -1)
+      .map((td) => td.textContent!.trim()),
+  );
+
+const checkboxes = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLButtonElement>('.issues tbody hlm-checkbox button'));
+const headerBox = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('.issues thead hlm-checkbox button')!;
+const bar = (root: HTMLElement) => root.querySelector<HTMLElement>('.selection-bar');
+const offered = (root: HTMLElement) => Array.from(bar(root)!.querySelectorAll('button'), (b) => b.textContent!.trim());
+const menuOf = (root: HTMLElement, row: number) => openRowMenu(root.querySelectorAll('.issues tbody tr')[row]);
+
+const examples = [
+  issueView('a', {
+    kind: 'citation_about_living',
+    category: 'privacy',
+    detail: 'names',
+    record: { type: 'citation', id: 'c1' },
+    untrusted: { record: 'Baptisms', locator: 'p4', people: ['Ana Reyes'] },
+  }),
+  issueView('b', {
+    kind: 'living_name_in_text',
+    category: 'privacy',
+    detail: 'title',
+    record: { type: 'source', id: 's1' },
+    untrusted: { record: 'Photo of Ana', locator: null, people: ['Ana Reyes'] },
+  }),
+  issueView('c', {
+    factType: 'baptism',
+    date: '1890',
+    otherDate: '1892',
+    untrusted: { record: 'Pedro Reyes', locator: null, people: [] },
+  }),
+];
+
+describe('IssuesPage', () => {
+  afterEach(() => clearOverlays());
+
+  it('lists issues in words, filters them by kind and switches to the dismissed ones', async () => {
+    const { root, answer } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    expect(await answer(page(examples))).toEqual({ pageSize: '50' });
+
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Issues');
+    expect(Array.from(root.querySelectorAll('.issues thead th'), (th) => th.textContent!.trim())).toEqual(['', 'Problem', 'Record', 'Actions']);
+    expect(rows(root)).toEqual([
+      ['Names a living person: Ana Reyes', 'Citation · Baptisms p4'],
+      ['Title names a living person', 'Source · Photo of Ana'],
+      ['Baptism 1890 is before birth 1892', 'Person · Pedro Reyes'],
+    ]);
+    expect(Array.from(root.querySelectorAll('.issues tbody a'), (a) => a.getAttribute('href'))).toEqual([
+      '/citations/c1',
+      '/sources/s1',
+      '/persons/p1',
+    ]);
+    expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–3 of 3 issues');
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Filter by kind"]')!.click();
+    TestBed.tick();
+    const options = Array.from(document.body.querySelectorAll<HTMLLabelElement>('ul[aria-label="Kind"] label'));
+    expect(options.map((o) => o.textContent!.trim())).toEqual([
+      'Dated before birth',
+      'Dated after death',
+      'Parent not older than child',
+      'Born after a parent’s death',
+      'Relationship recorded twice',
+      'Citation about a living person',
+      'Research note about a living person',
+      'Original of a living person’s photo',
+      'Living person named in text',
+    ]);
+    document.getElementById(options[5].htmlFor)!.click();
+    expect(await answer(page(examples))).toEqual({ kind: 'citation_about_living', pageSize: '50' });
+    expect(address()).toEqual({ kind: 'citation_about_living' });
+
+    findButton(root, 'Dismissed')!.click();
+    expect(await answer(page(examples))).toEqual({
+      kind: 'citation_about_living',
+      state: 'dismissed',
+      pageSize: '50',
+    });
+    expect(address()).toEqual({ kind: 'citation_about_living', state: 'dismissed' });
+
+    // Clearing the filters stays on the dismissed list.
+    findButton(root, 'Reset')!.click();
+    expect(await answer(page(examples))).toEqual({ state: 'dismissed', pageSize: '50' });
+
+    findButton(root, 'Open')!.click();
+    expect(await answer(page(examples))).toEqual({ pageSize: '50' });
+    expect(address()).toEqual({});
+  });
+
+  it('says there are no issues, and apart from that no dismissed ones or no matches', async () => {
+    const { root, answer } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    await answer(page([]));
+    expect(root.textContent).toContain('No issues.');
+
+    findButton(root, 'Dismissed')!.click();
+    await answer(page([]));
+    expect(root.textContent).toContain('No dismissed issues.');
+    expect(root.textContent).not.toContain('No issues.');
+
+    typeInto('#issues-search', 'ana');
+    expect(await answer(page([]))).toEqual({ q: 'ana', state: 'dismissed', pageSize: '50' });
+    expect(root.textContent).toContain('No issues match');
+    expect(root.textContent).not.toContain('No dismissed issues.');
+  });
+
+  it('dismisses and makes private the ticked issues', async () => {
+    const { root, answer, http, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    const done = vi.spyOn(TestBed.inject(Toasts), 'success').mockImplementation(() => undefined);
+    const citation = issueView('a', { ...examples[0], canMakePrivate: true });
+    const person = examples[2];
+    const list = page([citation, person]);
+    await answer(list);
+    expect(bar(root)).toBeNull();
+    expect(checkboxes(root).map((box) => box.getAttribute('aria-label'))).toEqual([
+      'Names a living person: Ana Reyes, Citation · Baptisms p4',
+      'Baptism 1890 is before birth 1892, Person · Pedro Reyes',
+    ]);
+
+    checkboxes(root)[0].click();
+    harness.detectChanges();
+    expect(headerBox(root).getAttribute('aria-checked')).toBe('mixed');
+    checkboxes(root)[1].click();
+    harness.detectChanges();
+    expect(headerBox(root).getAttribute('aria-checked')).toBe('true');
+    expect(bar(root)!.textContent).toContain('2 selected');
+    expect(offered(root)).toEqual(['Make private', 'Dismiss']);
+    expect(findButton(bar(root)!, 'Make private')!.disabled).toBe(true);
+
+    findButton(bar(root)!, 'Dismiss')!.click();
+    harness.detectChanges();
+    expect(findButton(bar(root)!, 'Dismiss')!.disabled).toBe(true);
+    const dismiss = await pendingRequest(http, '/api/issues/dismiss');
+    expect(dismiss.request.method).toBe('POST');
+    expect(dismiss.request.body).toEqual({
+      issues: [
+        { key: 'a', fingerprint: 'a-values' },
+        { key: 'c', fingerprint: 'c-values' },
+      ],
+    });
+    dismiss.flush(null, noContent);
+    await answer(list);
+    expect(done).toHaveBeenLastCalledWith('2 issues dismissed');
+    expect(bar(root)).toBeNull();
+    expect(checkboxes(root).map((box) => box.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+
+    checkboxes(root)[0].click();
+    harness.detectChanges();
+    expect(findButton(bar(root)!, 'Make private')!.disabled).toBe(false);
+    findButton(bar(root)!, 'Make private')!.click();
+    const makePrivate = await pendingRequest(http, '/api/issues/make-private');
+    expect(makePrivate.request.body).toEqual({ keys: ['a'] });
+    makePrivate.flush(null, noContent);
+    await answer(page([person]));
+    expect(done).toHaveBeenLastCalledWith('Made private');
+  });
+
+  it('ticks and clears every row from the header, and keeps the ticks when an action is refused', async () => {
+    const { root, answer, http, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    const refused = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const done = vi.spyOn(TestBed.inject(Toasts), 'success').mockImplementation(() => undefined);
+    const list = page([issueView('a', { ...examples[0], canMakePrivate: true }), issueView('b', { ...examples[1], canMakePrivate: true })]);
+    await answer(list);
+
+    headerBox(root).click();
+    harness.detectChanges();
+    expect(bar(root)!.textContent).toContain('2 selected');
+    headerBox(root).click();
+    harness.detectChanges();
+    expect(bar(root)).toBeNull();
+
+    headerBox(root).click();
+    harness.detectChanges();
+    findButton(bar(root)!, 'Make private')!.click();
+    (await pendingRequest(http, '/api/issues/make-private')).flush(
+      { code: 'invalid_value', message: 'This record cannot be private.' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    harness.detectChanges();
+    expect(refused).toHaveBeenCalledExactlyOnceWith('Could not make private', 'This record cannot be private.');
+    expect(bar(root)!.textContent).toContain('2 selected');
+    expect(findButton(bar(root)!, 'Make private')!.disabled).toBe(false);
+    http.expectNone((r) => r.url === '/api/issues');
+
+    findButton(bar(root)!, 'Make private')!.click();
+    (await pendingRequest(http, '/api/issues/make-private')).flush(null, noContent);
+    await answer(page([]));
+    expect(done).toHaveBeenLastCalledWith("Made private: 2 issues' records");
+  });
+
+  it('reads the list again when an issue changed before it was dismissed', async () => {
+    const { root, answer, http, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    const refused = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    await answer(page([examples[0]]));
+
+    checkboxes(root)[0].click();
+    harness.detectChanges();
+    findButton(bar(root)!, 'Dismiss')!.click();
+    (await pendingRequest(http, '/api/issues/dismiss')).flush(
+      { code: 'issue_changed', message: 'An issue changed.' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await answer(page([{ ...examples[0], fingerprint: 'new', untrusted: { ...examples[0].untrusted, people: ['Ana Reyes', 'Ben Cruz'] } }]));
+
+    expect(refused).toHaveBeenCalledExactlyOnceWith('Could not dismiss', 'An issue changed.');
+    expect(rows(root)).toEqual([['Names living people: Ana Reyes and Ben Cruz', 'Citation · Baptisms p4']]);
+    expect(bar(root)).toBeNull();
+  });
+
+  it('offers Make private only where the record takes it, and Restore on a dismissed issue', async () => {
+    const { root, answer, http, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    const done = vi.spyOn(TestBed.inject(Toasts), 'success').mockImplementation(() => undefined);
+    const list = page([issueView('a', { ...examples[0], canMakePrivate: true }), examples[2]]);
+    await answer(list);
+
+    expect(menuOf(root, 1).map((item) => item.textContent!.trim())).toEqual(['Dismiss']);
+    const items = menuOf(root, 0);
+    expect(items.map((item) => item.textContent!.trim())).toEqual(['Make private', 'Dismiss']);
+    items[1].click();
+    const dismiss = await pendingRequest(http, '/api/issues/dismiss');
+    expect(dismiss.request.body).toEqual({ issues: [{ key: 'a', fingerprint: 'a-values' }] });
+    dismiss.flush(null, noContent);
+    await answer(list);
+    expect(done).toHaveBeenLastCalledWith('1 issue dismissed');
+
+    findButton(root, 'Dismissed')!.click();
+    await answer(list);
+    checkboxes(root)[0].click();
+    harness.detectChanges();
+    expect(offered(root)).toEqual(['Restore']);
+    const dismissed = menuOf(root, 0);
+    expect(dismissed.map((item) => item.textContent!.trim())).toEqual(['Restore']);
+    dismissed[0].click();
+    const restore = await pendingRequest(http, '/api/issues/restore');
+    expect(restore.request.body).toEqual({ keys: ['a'] });
+    restore.flush(null, noContent);
+    await answer(page([]));
+    expect(done).toHaveBeenLastCalledWith('1 issue restored');
+  });
+
+  it('sends a viewer to the start page', async () => {
+    await TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
+    }).compileComponents();
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/issues');
+    const viewer = { userId: 'u2', userName: 'vi', role: 'viewer' };
+    // The start page checks the session again.
+    (await pendingRequest(http, '/api/auth/me')).flush(viewer);
+    (await pendingRequest(http, '/api/auth/me')).flush(viewer);
+    await navigation;
+
+    expect(TestBed.inject(Router).url).toBe('/');
+    http.expectNone((r) => r.url === '/api/issues');
+  });
+});

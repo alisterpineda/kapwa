@@ -192,10 +192,15 @@ describe('App', () => {
       ['Places', '/places'],
       ['Citations', '/citations'],
       ['Research', '/research'],
+      ['Issues', '/issues'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
       ['Files', '/files'],
     ]);
+
+    TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'vi', role: 'viewer' });
+    fixture.detectChanges();
+    expect(sidebarItems(root).map(([label]) => label)).not.toContain('Issues');
   });
 
   it('shows the Admin group only to an admin', async () => {
@@ -249,8 +254,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/repositories', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[5].textContent?.trim()).toBe('Repositories');
-    expect(items[5].getAttribute('aria-current')).toBe('page');
+    expect(items[6].textContent?.trim()).toBe('Repositories');
+    expect(items[6].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -258,8 +263,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/files', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[6].textContent?.trim()).toBe('Files');
-    expect(items[6].getAttribute('aria-current')).toBe('page');
+    expect(items[7].textContent?.trim()).toBe('Files');
+    expect(items[7].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 

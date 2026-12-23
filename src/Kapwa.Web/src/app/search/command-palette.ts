@@ -33,14 +33,14 @@ import { shownFileName } from '../core/files';
 import { unnamedPersonName } from '../core/labels';
 import { SearchAllResult } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { RecordKind, recordKinds } from '../core/record-kinds';
+import { RecordKind, issuesPage, recordKinds } from '../core/record-kinds';
 import { CreatedInDialog, NewRecords } from '../edit/new-records';
 
 /** One thing the palette does without searching: it opens a page, or the dialog that creates a kind of record. */
 type PaletteAction = {
   label: string;
   icon: 'lucidePlus' | 'lucideArrowRight';
-  /** Whether the action writes, so only someone who may edit is offered it. */
+  /** Whether the action writes or leads where only editors go, so only someone who may edit is offered it. */
   writes?: boolean;
 } & ({ path: string } | { creates: CreatedInDialog });
 
@@ -52,7 +52,7 @@ const kinds = (
   ...recordKinds[key],
 }));
 
-/** The actions, in the order they are listed: adding a record, then going to each kind's list page. */
+/** The actions, in the order they are listed: adding a record, then going to each list page. */
 const actions: readonly PaletteAction[] = [
   { label: 'New person', icon: 'lucidePlus', creates: 'persons', writes: true },
   { label: 'New citation', icon: 'lucidePlus', path: '/citations/new', writes: true },
@@ -60,7 +60,10 @@ const actions: readonly PaletteAction[] = [
   { label: 'New source', icon: 'lucidePlus', creates: 'sources', writes: true },
   { label: 'New repository', icon: 'lucidePlus', creates: 'repositories', writes: true },
   { label: 'New research note', icon: 'lucidePlus', creates: 'researchNotes', writes: true },
-  ...kinds.map((kind): PaletteAction => ({ label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path })),
+  ...kinds.flatMap((kind): PaletteAction[] => [
+    { label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path },
+    ...(kind.key === 'researchNotes' ? [{ label: `Go to ${issuesPage.label}`, icon: 'lucideArrowRight', path: issuesPage.path, writes: true } as const] : []),
+  ]),
 ];
 
 /** How long typing must pause before the text is searched, and how few characters are worth searching. */
@@ -244,7 +247,7 @@ export class CommandPalette {
   /** What the input holds. */
   protected readonly term = signal('');
   private readonly session = inject(SessionService);
-  /** The actions the session may use: the ones that add a record go to someone who may edit. */
+  /** The actions the session may use: adding a record and the issues go to someone who may edit. */
   protected readonly actions = computed(() => actions.filter((action) => !action.writes || this.session.canEdit()));
   protected readonly keepsRow = keepsRow;
   protected readonly actionPrefix = actionPrefix;

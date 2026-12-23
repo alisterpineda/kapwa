@@ -7,9 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The issues in the tree, worked out from the data on every read: named, filtered, sorted and paged in memory.
-public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSettings settings)
+// The issues in the tree, worked out from the data on every read: named, filtered, sorted and paged in memory. Only
+// dismissals are stored, so a write on issues works them out again inside its run and passes over any that are gone.
+public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSettings settings, TreeWriter writer, TreeWrites writes)
 {
+    // The most issues one write may name.
+    private const int MaxKeys = 100;
+
     private sealed record Named(Issue Issue, string? Title, string? Locator, IReadOnlyList<Guid> PersonIds, IReadOnlyList<string> People);
 
     private sealed record Titled(string? Title, string? Locator = null);
@@ -18,14 +22,11 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
     {
         await audience.ForAsync(actor, ct);
 
-        // No issue can be dismissed yet.
-        if (query.State == IssueListQuery.Dismissed)
-        {
-            return new IssueListResult([], 0, query.Page, query.PageSize);
-        }
-
-        List<Issue> issues = await DataIssues.FindAsync(db, ct);
-        issues.AddRange(await PrivacyIssuesAsync(ct));
+        List<Issue> issues = await FindAsync(ct);
+        Dictionary<string, string> dismissals = await db.DismissedIssues.AsNoTracking()
+            .ToDictionaryAsync(d => d.Key, d => d.Fingerprint, ct);
+        bool dismissed = query.State == IssueListQuery.Dismissed;
+        issues = [.. issues.Where(i => (dismissals.GetValueOrDefault(i.Key) == i.Fingerprint) == dismissed)];
         if (query.Kinds is { Count: > 0 } kinds)
         {
             issues = [.. issues.Where(i => kinds.Contains(i.Kind))];
@@ -46,6 +47,83 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
         long skip = (long)(query.Page - 1) * query.PageSize;
         List<IssueView> page = skip >= sorted.Count ? [] : [.. sorted.Skip((int)skip).Take(query.PageSize).Select(View)];
         return new IssueListResult(page, sorted.Count, query.Page, query.PageSize);
+    }
+
+    // Sets the issues aside until the values behind them change. One whose values changed after it was read refuses them
+    // all, since nobody has looked at what it says now.
+    public Task DismissAsync(Actor actor, IReadOnlyList<ReadIssue?>? read, CancellationToken ct) =>
+        ChangeAsync(
+            actor,
+            read?.Select(r => r?.Fingerprint is null ? null : r.Key).ToList(),
+            async (issues, ct) =>
+            {
+                ILookup<string?, string?> fingerprints = read!.ToLookup(r => r!.Key, r => r!.Fingerprint);
+                foreach (Issue issue in issues)
+                {
+                    if (fingerprints[issue.Key].Any(f => f != issue.Fingerprint))
+                    {
+                        throw new WriteRejectedException(
+                            "issue_changed", "An issue changed after the list was read. Read it again before dismissing it.");
+                    }
+
+                    await writes.DismissIssueAsync(issue.Kind, issue.Key, issue.Fingerprint, ct);
+                }
+            },
+            ct);
+
+    public Task RestoreAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
+        ChangeAsync(
+            actor,
+            keys,
+            async (issues, ct) =>
+            {
+                foreach (Issue issue in issues)
+                {
+                    await writes.RestoreIssueAsync(issue.Key, ct);
+                }
+            },
+            ct);
+
+    // Makes private the records the issues are about, each once. One record that cannot be private refuses them all.
+    public Task MakePrivateAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
+        ChangeAsync(
+            actor,
+            keys,
+            async (issues, ct) =>
+            {
+                foreach (IssueRecordView record in issues.Select(i => i.Record).Distinct())
+                {
+                    await writes.SetPrivateAsync(record.Type, record.Id, ct);
+                }
+            },
+            ct);
+
+    // Runs a write on the issues the keys name, worked out inside its run so that none is acted on after it was fixed.
+    private async Task ChangeAsync(
+        Actor actor, IReadOnlyList<string?>? keys, Func<IEnumerable<Issue>, CancellationToken, Task> change, CancellationToken ct)
+    {
+        if (keys is not { Count: > 0 and <= MaxKeys } || keys.Any(k => k is null))
+        {
+            throw new WriteRejectedException("invalid_value", $"Give from 1 to {MaxKeys} issues.");
+        }
+
+        HashSet<string> wanted = [.. keys.OfType<string>()];
+        await writer.RunAsync(
+            actor,
+            async ct =>
+            {
+                await audience.ForAsync(actor, ct);
+                await change((await FindAsync(ct)).Where(i => wanted.Contains(i.Key)), ct);
+            },
+            ct);
+    }
+
+    // Every issue the data holds now, dismissed or not.
+    private async Task<List<Issue>> FindAsync(CancellationToken ct)
+    {
+        List<Issue> issues = await DataIssues.FindAsync(db, ct);
+        issues.AddRange(await PrivacyIssuesAsync(ct));
+        return issues;
     }
 
     // Nothing leaks while every audience sees living people in full, so nothing is then loaded.
@@ -129,6 +207,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
         Issue issue = named.Issue;
         return new IssueView(
             issue.Key,
+            issue.Fingerprint,
             issue.Kind,
             IssueKinds.CategoryOf(issue.Kind),
             issue.Detail,
@@ -137,7 +216,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             issue.FactType,
             issue.Date,
             issue.OtherDate,
-            CanMakePrivate: issue.Record.Type is RecordTypes.Source or RecordTypes.Citation or RecordTypes.ResearchNote,
+            CanMakePrivate: RecordTypes.CanBePrivate(issue.Record.Type),
             new UntrustedIssueText(named.Title, named.Locator, named.People));
     }
 }

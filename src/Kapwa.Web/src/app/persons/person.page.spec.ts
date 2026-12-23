@@ -3225,6 +3225,40 @@ describe('PersonPage', () => {
       expect((post.request.body as FormData).get('sourceTitle')).toBe('Reyes album');
     });
 
+    it.each([
+      { status: 'living', reason: 'birth', year: 1952 },
+      { status: 'unknown', reason: 'no_dates', year: null },
+    ] as const)(
+      "leaves the new source's title blank for a photo of someone not known to be dead: $status",
+      async (lifeStatus) => {
+        fakeImaging();
+        vi.spyOn(TestBed.inject(PhotoImaging), 'hash').mockResolvedValue('h1');
+        window.localStorage.setItem('kapwa.photo.lastSourceId', 's2');
+        const el = await open({ ...ana(), lifeStatus });
+        el.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]')!.click();
+        await dialogDrawn('app-photo-dialog');
+        http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
+        TestBed.tick();
+        dropFile(new File(['x'], 'ana.jpg', { type: 'image/jpeg' }));
+        await answerHash('h1', []);
+        // The source used last is read after any search for the default title would have been sent.
+        await answer(sourceUrl('s2'), sourcePage('Reyes album', []));
+        http.expectNone((r) => r.url === '/api/search');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(sourceLink('or use Reyes album (used last)')).toBeDefined();
+        });
+        expect(titleBox().value).toBe('');
+        expect(dialogText()).not.toContain('or add to');
+
+        typeInto('app-photo-dialog input[aria-label="Source title"]', 'At home');
+        await framed();
+        typeInto('app-photo-dialog input[aria-label="Source title"]', '');
+        TestBed.tick();
+        expect(dialogButton('Save photo')!.disabled).toBe(true);
+      },
+    );
+
     it('keeps a tile picked while a dropped photo is still being checked', async () => {
       fakeImaging();
       let finishHash: (hash: string) => void = () => undefined;

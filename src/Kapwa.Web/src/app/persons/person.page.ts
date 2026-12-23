@@ -114,7 +114,8 @@ export class PersonPage {
   }
 
   protected editPhoto(person: PersonView): void {
-    this.open(PhotoDialog, { personId: person.id, personName: personName(person), photo: person.photo }, 'sm:max-w-2xl');
+    const deceased = person.lifeStatus?.status === 'deceased';
+    this.open(PhotoDialog, { personId: person.id, personName: personName(person), deceased, photo: person.photo }, 'sm:max-w-2xl');
   }
 
   protected editName(person: PersonView, name: NameView): void {

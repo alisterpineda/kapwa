@@ -3,7 +3,6 @@ using System.Text.Json;
 using Kapwa.Core.Model;
 
 using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 using Xunit;
 
@@ -14,14 +13,13 @@ public class MarriageCitationTests(PostgresFixture postgres)
     private static JsonElement[] Items(JsonElement array) => array.EnumerateArray().ToArray();
 
     [Fact]
-    public async Task Loading_the_marriage_citation_cites_the_groom_s_birth_dates_his_states_and_a_second_load_is_refused()
+    public async Task Loading_the_marriage_citation_cites_the_groom_s_birth_dates_his_states_and_a_second_load_is_saved()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        TestDb testDb = new(connectionString);
 
         LoadedCitation first = await TestCitations.LoadMarriageAsync(client, ct);
         Assert.NotNull(first.BundleBatchId);
@@ -72,11 +70,8 @@ public class MarriageCitationTests(PostgresFixture postgres)
             Assert.Contains("testigos de este matrimonio", name.GetProperty("untrusted").GetProperty("notes").GetString());
         }
 
-        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         string again = (await TestCitations.PrepareMarriageAsync(client, ct)).ToJsonString();
-        CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", again, ct);
-        Assert.True(refused.IsError);
-        Assert.StartsWith("citation_exists", McpTestClient.Text(refused));
-        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_citation", again, ct);
+        Assert.NotEqual(first.CitationId, second.GetProperty("citationId").GetGuid());
     }
 }

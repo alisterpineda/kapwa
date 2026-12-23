@@ -208,7 +208,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
     }
 
     // What each record is called: a person by their first name, a record with a page by its title and a citation's locator
-    // too, and a record of any other type by nothing, since it has no name of its own.
+    // too, an external ID by its value, and a record of any other type by nothing, since it has no name of its own.
     private async Task<Dictionary<IssueRecordView, UntrustedIssueRecord>> CalledAsync(
         IEnumerable<IssueRecordView> records, CancellationToken ct)
     {
@@ -219,9 +219,13 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
         Dictionary<IssueRecordView, PageRecord> titled = await PageRecords()
             .Where(r => otherIds.Contains(r.Id))
             .ToDictionaryAsync(r => new IssueRecordView(r.Type, r.Id), ct);
+        Dictionary<Guid, string> values = await db.ExternalIds.AsNoTracking()
+            .Where(e => otherIds.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id, e => e.Value, ct);
         return wanted.ToDictionary(r => r, r =>
             r.Type == RecordTypes.Person ? new UntrustedIssueRecord(names.GetValueOrDefault(r.Id), null)
             : titled.GetValueOrDefault(r) is { } found ? new UntrustedIssueRecord(found.Title, found.Locator)
+            : r.Type == RecordTypes.ExternalId ? new UntrustedIssueRecord(values.GetValueOrDefault(r.Id), null)
             : new UntrustedIssueRecord(null, null));
     }
 

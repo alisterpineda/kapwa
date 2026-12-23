@@ -279,13 +279,16 @@ public class PersonWriteTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, link.StatusCode);
         Assert.Equal("invalid_value", (await BodyAsync(link)).GetProperty("code").GetString());
 
-        HttpResponseMessage taken = await SendAsync(HttpMethod.Post, $"/api/persons/{juan}/external-ids", new { system = "familysearch", value = "LZ6M-QX4" });
-        Assert.Equal(HttpStatusCode.BadRequest, taken.StatusCode);
-        Assert.Equal("external_id_exists", (await BodyAsync(taken)).GetProperty("code").GetString());
+        HttpResponseMessage twice = await SendAsync(HttpMethod.Post, $"/api/persons/{ana}/external-ids", new { system = "familysearch", value = "LZ6M-QX4" });
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.Equal("external_id_exists", (await BodyAsync(twice)).GetProperty("code").GetString());
+
+        HttpResponseMessage shared = await SendAsync(HttpMethod.Post, $"/api/persons/{juan}/external-ids", new { system = "familysearch", value = "LZ6M-QX4" });
+        Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/external-ids/{externalIdId}", new { system = "familysearch", value = "G4K2-8PN" })).StatusCode);
         Assert.Equal(["Ana Reyes"], await HoldersAsync("G4K2-8PN"));
-        Assert.Empty(await HoldersAsync("LZ6M-QX4"));
+        Assert.Equal(["Juan Cruz"], await HoldersAsync("LZ6M-QX4"));
 
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/external-ids/{externalIdId}", null)).StatusCode);
         Assert.Empty((await WebTestClient.GetOkAsync(web, $"/api/persons/{ana}", ct)).GetProperty("externalIds").EnumerateArray());

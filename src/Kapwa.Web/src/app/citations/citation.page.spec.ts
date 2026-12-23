@@ -423,7 +423,7 @@ describe('CitationPage', () => {
     press('Save citation');
     http
       .expectOne('/api/citations')
-      .flush({ code: 'citation_exists', message: 'This citation is already in the tree.' }, { status: 400, statusText: 'Bad Request' });
+      .flush({ code: 'invalid_value', message: 'This citation is already in the tree.' }, { status: 400, statusText: 'Bad Request' });
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(root.textContent).toContain('This citation is already in the tree.');

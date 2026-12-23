@@ -46,8 +46,6 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             actor,
             async ct =>
             {
-                await CitationHoldingOperations.RefuseSharedLinksAsync(
-                    db, CitationHoldingOperations.LinksOf(citation.Repositories), bundle.OtherCitationIdsAtLink, ct);
                 (Guid citationId, IReadOnlyList<FactOutcome> outcomes) = await AddBundleAsync(bundle, ct);
                 return await ResultAsync(bundle, citationId, outcomes, ct);
             },
@@ -246,28 +244,32 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         return (created, holdingsByRepository);
     }
 
-    // One citation name per item, at its position. A name's person is the one its personId gives, else the one that already
-    // carries the external ID its person gives, else a new person written with it; two names that give the same external ID
-    // share one person. An external ID beside a personId is given to that person, unless they carry it already.
+    // One citation name per item, at its position. A name's person is the one its personId gives, else a new person written
+    // with it, whoever in the tree carries the external ID it gives; only names of this call that give the same external ID
+    // share one person. An external ID beside a personId is given to that person, unless they carry it already. Those are all
+    // given before any new person is made, so a new person with the same ID is that person whichever name comes first.
     // Returns the person each name's ref stands for, null for a name linked to nobody.
     private async Task<Dictionary<string, Guid?>> AddNamesAsync(IReadOnlyList<NewCitationName> names, Guid citationId, CancellationToken ct)
     {
-        Dictionary<string, Guid?> namePeople = [];
         Dictionary<(string System, string Value), Guid> peopleByExternalId = [];
-        for (int index = 0; index < names.Count; index++)
+        foreach (NewCitationName name in names)
         {
-            NewCitationName name = names[index];
-            Guid? person = name.PersonId;
-            if (person is { } linkedId && name.ExternalId is { } given)
+            if (name is { PersonId: { } linkedId, ExternalId: { } given })
             {
-                if (await PersonEditService.FindByExternalIdAsync(db, given, ct) != linkedId)
+                if (!await db.ExternalIds.AnyAsync(e => e.PersonId == linkedId && e.System == given.System && e.Value == given.Value, ct))
                 {
                     await writes.CreateExternalIdAsync(linkedId, given.System, given.Value, ct);
                 }
 
-                peopleByExternalId[(given.System, given.Value)] = linkedId;
+                peopleByExternalId.TryAdd((given.System, given.Value), linkedId);
             }
+        }
 
+        Dictionary<string, Guid?> namePeople = [];
+        for (int index = 0; index < names.Count; index++)
+        {
+            NewCitationName name = names[index];
+            Guid? person = name.PersonId;
             if (name.Person is { } newPerson)
             {
                 NewExternalId? externalId = newPerson.ExternalId;
@@ -275,24 +277,16 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
                 {
                     person = seen;
                 }
-                else if (externalId is not null && await PersonEditService.FindByExternalIdAsync(db, externalId, ct) is { } existingId)
-                {
-                    person = existingId;
-                }
                 else
                 {
-                    Guid madeId = (await PersonEditService.AddPersonAsync(writes, 
+                    Guid madeId = (await PersonEditService.AddPersonAsync(writes,
                         new NewPerson(newPerson.NameAsWritten, newPerson.Sex, newPerson.NameParts), ct)).PersonId;
                     person = madeId;
                     if (externalId is not null)
                     {
                         await writes.CreateExternalIdAsync(madeId, externalId.System, externalId.Value, ct);
+                        peopleByExternalId[(externalId.System, externalId.Value)] = madeId;
                     }
-                }
-
-                if (externalId is not null)
-                {
-                    peopleByExternalId[(externalId.System, externalId.Value)] = person.Value;
                 }
             }
 

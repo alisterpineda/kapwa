@@ -1836,7 +1836,7 @@ describe('PersonPage', () => {
       expect(http.expectOne('/api/persons/p1/external-ids').request.body).toEqual({ system: 'familysearch', value: 'LZ6M-QX4' });
     });
 
-    it('names the person who already has the ID and links to them', async () => {
+    it('shows why an external ID was refused and searches for nobody', async () => {
       const el = await open(person({ externalIds: [] }));
       buttonIn(sectionTitled(el, 'External IDs')!, 'Add ID').click();
       await settle(el);
@@ -1844,17 +1844,12 @@ describe('PersonPage', () => {
       saveIn('app-external-id-dialog').click();
       http
         .expectOne('/api/persons/p1/external-ids')
-        .flush({ code: 'external_id_exists', message: 'The tree already has an external ID with this system and value.' }, { status: 400, statusText: 'Bad Request' });
-      http.expectOne('/api/search?kind=person&externalIdSystem=familysearch&externalId=LZ6M-QX4').flush({
-        kind: 'person',
-        truncated: false,
-        results: [{ id: 'p9', sex: 'female', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Maria Santos', writtenAs: null, writtenInSourceTitle: null } }],
-      });
+        .flush({ code: 'external_id_exists', message: 'This person already has this external ID.' }, { status: 400, statusText: 'Bad Request' });
+      http.expectNone((request) => request.url === '/api/search');
       await vi.waitFor(() => {
         TestBed.tick();
-        expect(textOf(document.body.querySelector('app-external-id-dialog .holder')!)).toBe('Maria Santos already has this ID. Open Maria Santos');
+        expect(textOf(document.body.querySelector('app-external-id-dialog [role="alert"]')!)).toBe('This person already has this external ID.');
       });
-      expect(document.body.querySelector<HTMLAnchorElement>('app-external-id-dialog .holder a')!.getAttribute('href')).toBe('/persons/p9');
       expect(document.body.querySelector<HTMLButtonElement>('app-external-id-dialog button[type="submit"]')!.disabled).toBe(false);
     });
 

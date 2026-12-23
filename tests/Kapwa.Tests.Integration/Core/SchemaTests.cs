@@ -445,6 +445,7 @@ public class SchemaTests(PostgresFixture postgres)
         Source source = new() { Title = "Source", CreatedAt = now };
         Citation citation = NewCitation(source, "5");
         Person person = NewPerson();
+        Person other = NewPerson();
         PersonName name = new() { PersonId = person.Id, NameAsWritten = "Eleuterio", Order = 1, CreatedAt = now };
         Repository repository = new() { Name = "Archive", CreatedAt = now };
         Holding holding = new() { SourceId = source.Id, RepositoryId = repository.Id, CreatedAt = now };
@@ -474,7 +475,7 @@ public class SchemaTests(PostgresFixture postgres)
         await using (KapwaDbContext db = database.CreateDbContext())
         {
             db.Sources.Add(source);
-            db.Persons.Add(person);
+            db.Persons.AddRange(person, other);
             db.Repositories.Add(repository);
             db.Places.Add(parent);
             await db.SaveChangesAsync(ct);
@@ -543,10 +544,17 @@ public class SchemaTests(PostgresFixture postgres)
             await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
         }
 
+        // Another person may carry the same one.
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.ExternalIds.Add(NewExternalId(other.Id, "L1", now));
+            await db.SaveChangesAsync(ct);
+        }
+
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            (await db.ExternalIds.SingleAsync(ct)).DeletedAt = now;
+            (await db.ExternalIds.SingleAsync(e => e.PersonId == person.Id, ct)).DeletedAt = now;
             await db.SaveChangesAsync(ct);
         }
 
@@ -559,7 +567,7 @@ public class SchemaTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            Assert.Equal(1, await db.ExternalIds.CountAsync(ct));
+            Assert.Equal(2, await db.ExternalIds.CountAsync(ct));
         }
 
         foreach (Guid id in new[] { repository.Id, place.Id, part.Id, externalId.Id, media.Id })

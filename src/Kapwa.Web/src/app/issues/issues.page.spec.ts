@@ -91,12 +91,13 @@ describe('IssuesPage', () => {
       'Parent-child loop',
       'Citation loaded twice',
       'Couple recorded twice',
+      'External ID shared by several people',
       'Citation about a living person',
       'Research note about a living person',
       'Original of a living person’s photo',
       'Living person named in text',
     ]);
-    document.getElementById(options[8].htmlFor)!.click();
+    document.getElementById(options[9].htmlFor)!.click();
     expect(await answer(page(examples))).toEqual({ kind: 'citation_about_living', pageSize: '50' });
     expect(address()).toEqual({ kind: 'citation_about_living' });
 

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 using Kapwa.Core;
@@ -362,6 +363,63 @@ public class SearchTests(PostgresFixture postgres)
             client, "search", """{"searches": [{"kind": "person", "query": "ana"}, {"kind": "fact", "query": "ana"}]}""", "invalid_value: Search 1:", ct);
         string tooMany = string.Join(", ", Enumerable.Repeat("""{"kind": "person", "query": "ana"}""", 26));
         await McpTestClient.AssertRefusedAsync(client, "search", $$$"""{"searches": [{{{tooMany}}}]}""", "invalid_value", ct);
+    }
+
+    [Fact]
+    public async Task Search_by_external_ID_returns_everyone_who_carries_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string viewerToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        await using McpClient viewer = await McpTestClient.ConnectAsync(factory, viewerToken);
+        using HttpClient admin = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        async Task<Guid> CreateAsync(string given, string surname, string id) =>
+            (await McpTestClient.CallOkAsync(
+                client,
+                "create_person",
+                $$$"""
+                {"nameAsWritten": "{{{given}}} {{{surname}}}",
+                 "nameParts": [{"type": "given", "value": "{{{given}}}"}, {"type": "paternal_surname", "value": "{{{surname}}}"}],
+                 "externalId": {"system": "familysearch", "value": "{{{id}}}"}}
+                """,
+                ct)).GetProperty("personId").GetGuid();
+
+        Guid zoe = await CreateAsync("Zoe", "Reyes", "PJJW-YBJ");
+        Guid ana = await CreateAsync("Ana", "Cruz", "PJJW-YBJ");
+        await CreateAsync("Ben", "Santos", "LZ6M-QX4");
+
+        const string shared = """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""";
+        static Guid[] Ids(JsonElement result) => [.. result.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid())];
+
+        JsonElement found = await McpTestClient.SearchAsync(client, shared, ct);
+        Assert.Equal([ana, zoe], Ids(found));
+        Assert.Equal("externalId", found.GetProperty("matchedBy").GetString());
+        Assert.False(found.GetProperty("truncated").GetBoolean());
+
+        JsonElement beside = await McpTestClient.SearchAsync(
+            client, """{"kind": "person", "query": "Ben Santos", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", ct);
+        Assert.Equal([ana, zoe], Ids(beside));
+        Assert.Equal("externalId", beside.GetProperty("matchedBy").GetString());
+
+        JsonElement first = await McpTestClient.SearchAsync(
+            client, """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "limit": 1}""", ct);
+        Assert.Equal([ana], Ids(first));
+        Assert.True(first.GetProperty("truncated").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(
+            admin, LivingSettings.Audience("visible"), LivingSettings.Audience("masked"), ct)).StatusCode);
+        Assert.Empty(Ids(await McpTestClient.SearchAsync(viewer, shared, ct)));
+
+        // A masked carrier takes no place under the limit: with Zoe dead, she alone is the hit and nothing is cut off.
+        await McpTestClient.AddFactAsync(client, "death", "subject", zoe, "1940", ct);
+        JsonElement dead = await McpTestClient.SearchAsync(
+            viewer, """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "limit": 1}""", ct);
+        Assert.Equal([zoe], Ids(dead));
+        Assert.False(dead.GetProperty("truncated").GetBoolean());
     }
 
     [Fact]

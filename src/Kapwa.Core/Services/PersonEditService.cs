@@ -10,7 +10,7 @@ namespace Kapwa.Core.Services;
 public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbContext db)
 {
     // Writes one person that cites no citation, with their notes, their first name and the parts of that name, and the
-    // external ID when one is given, refused with external_id_exists when the tree already holds it.
+    // external ID when one is given, whoever else carries it.
     public async Task<CreatePersonResult> CreateAsync(Actor actor, NewPerson person, CancellationToken ct, NewExternalId? externalId = null)
     {
         if (person is null)
@@ -34,11 +34,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         return new CreatePersonResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), personId, nameId);
     }
 
-    // The person that carries the external ID, or null when nothing carries it.
-    internal static async Task<Guid?> FindByExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct) =>
-        (await ReadQueries.ExternalIdAsync(db, externalId, ct))?.PersonId;
-
-    // Gives the person one more external ID, refused with external_id_exists when the tree already holds it.
+    // Gives the person one more external ID, refused with external_id_exists when the person already carries it.
     public async Task<CreateExternalIdResult> AddExternalIdAsync(Actor actor, Guid personId, NewExternalId externalId, CancellationToken ct)
     {
         NewExternalId given = externalId ?? throw new WriteRejectedException("invalid_value", "An external ID is required.");
@@ -47,7 +43,8 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
         return new CreateExternalIdResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), externalIdId);
     }
 
-    // Gives an external ID a new system and value, refused with external_id_exists when another holds them.
+    // Gives an external ID a new system and value, refused with external_id_exists when the person already
+    // carries them.
     public async Task<UpdateResult> UpdateExternalIdAsync(Actor actor, Guid externalIdId, NewExternalId externalId, CancellationToken ct)
     {
         NewExternalId given = externalId ?? throw new WriteRejectedException("invalid_value", "An external ID is required.");

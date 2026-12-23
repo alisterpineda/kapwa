@@ -5,15 +5,13 @@ using Kapwa.Core.Services;
 
 namespace Kapwa.Core.Evidence;
 
-// OtherCitationIdsAtLink lists the citations with a copy at one of the bundle's links that the caller found to be of other records.
 public sealed record SourceBundle(
     Guid? SourceId,
     NewSource? Source,
     NewCitation Citation,
     IReadOnlyList<NewCitationName> Names,
     IReadOnlyList<NewCitationFact>? Facts = null,
-    IReadOnlyList<NewCitationRelationship>? Relationships = null,
-    IReadOnlyList<Guid>? OtherCitationIdsAtLink = null);
+    IReadOnlyList<NewCitationRelationship>? Relationships = null);
 
 // IsPrivate left out makes a new source public, and leaves a stored one as it is.
 public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? Date = null, bool? IsPrivate = null);

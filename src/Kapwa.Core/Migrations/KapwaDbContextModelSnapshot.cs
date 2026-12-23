@@ -520,9 +520,10 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PersonId");
-
                     b.HasIndex("System", "Value")
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.HasIndex("PersonId", "System", "Value")
                         .IsUnique()
                         .HasFilter("\"DeletedAt\" IS NULL");
 

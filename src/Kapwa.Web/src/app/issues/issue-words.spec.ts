@@ -43,6 +43,32 @@ describe('issue words', () => {
     expect(loadedTwice('Baptisms', null)).toBe('Also loaded as Baptisms');
     // Deleted since the check that found it.
     expect(loadedTwice(null, null)).toBe('Also loaded as another citation');
+
+    const shared = (title: string | null) =>
+      problem({
+        kind: 'shared_external_id',
+        detail: 'familysearch',
+        records: [
+          { type: 'person', id: 'p1' },
+          { type: 'person', id: 'p2' },
+          { type: 'external_id', id: 'e1' },
+          { type: 'external_id', id: 'e2' },
+        ],
+        untrusted: {
+          record: null,
+          locator: null,
+          people: ['Ana Reyes'],
+          records: [
+            { title: 'Ben Cruz', locator: null },
+            { title: 'Ana Reyes', locator: null },
+            { title, locator: null },
+            { title, locator: null },
+          ],
+        },
+      });
+    expect(shared('LZ6M-QX4')).toBe('Shares the FamilySearch ID LZ6M-QX4 with Ana Reyes');
+    // Removed since the check that found it.
+    expect(shared(null)).toBe('Shares the FamilySearch ID with Ana Reyes');
   });
 
   it('names the living people a record leads to', () => {

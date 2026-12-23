@@ -42,6 +42,7 @@ public static class TestCitations
         Dictionary<string, Guid> places = await EnsurePlacesAsync(client, ct);
         ReplacePlaces(citation, places);
         await LinkPriestAsync(client, citation, ct);
+        await LinkByExternalIdAsync(client, citation, ct);
         return citation;
     }
 
@@ -71,6 +72,21 @@ public static class TestCitations
             {
                 item.Remove("person");
                 item["personId"] = hits[0].GetProperty("id").GetGuid().ToString();
+            }
+        }
+    }
+
+    // The server matches nobody by external ID, so an agent searches for each FamilySearch ID and passes the ID of the person found.
+    private static async Task LinkByExternalIdAsync(McpClient client, JsonObject citation, CancellationToken ct)
+    {
+        foreach (JsonNode? name in citation["names"]!.AsArray())
+        {
+            JsonObject item = name!.AsObject();
+            if (item["person"]?["externalId"]?["value"]?.GetValue<string>() is { } externalId
+                && await McpTestClient.FindPersonByExternalIdAsync(client, externalId, ct) is { } found)
+            {
+                item.Remove("person");
+                item["personId"] = found.ToString();
             }
         }
     }
@@ -154,6 +170,7 @@ public static class TestCitations
 
         ReplacePlaces(citation, await EnsurePlacesAsync(client, ct));
         await LinkPriestAsync(client, citation, ct);
+        await LinkByExternalIdAsync(client, citation, ct);
         foreach (JsonNode? fact in citation["facts"]!.AsArray())
         {
             if (fact!.AsObject().Remove("$fact", out JsonNode? pointed))

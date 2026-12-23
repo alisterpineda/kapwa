@@ -89,7 +89,7 @@ public partial class TreeWrites
         CheckExternalId(system, value);
 
         Guid personId = await ResolveAsync<Person>(person, ct);
-        await CheckExternalIdFreeAsync(system, value, null, ct);
+        await CheckExternalIdFreeAsync(personId, system, value, null, ct);
 
         ExternalId externalId = new()
         {
@@ -110,17 +110,17 @@ public partial class TreeWrites
         CheckExternalId(system, value);
 
         ExternalId externalId = await LoadAsync<ExternalId>(externalIdId, ct);
-        await CheckExternalIdFreeAsync(system, value, externalIdId, ct);
+        await CheckExternalIdFreeAsync(externalId.PersonId, system, value, externalIdId, ct);
         externalId.System = system;
         externalId.Value = value;
         MarkUpdated(externalId);
         await db.SaveChangesAsync(ct);
     }
 
-    // Refused with external_id_exists when a live external ID other than the one named carries this system and value.
-    private async Task CheckExternalIdFreeAsync(string system, string value, Guid? except, CancellationToken ct)
+    // Refused with external_id_exists when a live external ID of this person, other than the one named, has this system and value.
+    private async Task CheckExternalIdFreeAsync(Guid personId, string system, string value, Guid? except, CancellationToken ct)
     {
-        if (await db.ExternalIds.AnyAsync(e => e.System == system && e.Value == value && e.Id != except, ct))
+        if (await db.ExternalIds.AnyAsync(e => e.PersonId == personId && e.System == system && e.Value == value && e.Id != except, ct))
         {
             throw ExternalIdExists();
         }
@@ -285,5 +285,5 @@ public partial class TreeWrites
     private static partial Regex FamilySearchPersonId();
 
     private static WriteRejectedException ExternalIdExists() =>
-        new("external_id_exists", "The tree already has an external ID with this system and value.");
+        new("external_id_exists", "This person already has this external ID.");
 }

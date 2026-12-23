@@ -13,7 +13,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 
     public const int MaxSearches = 25;
 
-    // With externalId, a person search finds the person who carries it, and takes no query.
+    // With externalId, a person search finds everyone who carries it, and takes no query.
     public async Task<SearchResult> SearchAsync(
         Actor actor, string kind, string? query, int limit, CancellationToken ct, NewExternalId? externalId = null)
     {
@@ -27,7 +27,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     }
 
     // Runs several searches and answers them in order, with each person found carrying their dates and parents. A person search that gives
-    // both an external ID and a query looks for the text only when nobody carries the ID. A refused search refuses the call and is named by its index.
+    // both an external ID and a query looks for the text only when nobody is found by the ID. A refused search refuses the call and is named by its index.
     public async Task<SearchManyResult> SearchManyAsync(Actor actor, IReadOnlyList<SearchRequest> searches, CancellationToken ct)
     {
         if (searches is null || searches.Count is 0 or > MaxSearches)
@@ -132,7 +132,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         int take = limit + 1;
         List<SearchHit> hits = kind switch
         {
-            "person" when externalId is not null => await FindPersonByExternalIdAsync(rules, externalId, ct),
+            "person" when externalId is not null => await FindPersonsByExternalIdAsync(rules, externalId, take, ct),
             "person" => await FindPersonsAsync(rules, normalized, take, ct),
             "place" when query.Contains(',') => await FindPlacesByPathAsync(query, take, ct),
             "place" => await FindPlacesAsync(normalized, take, ct),
@@ -169,27 +169,40 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         return new SearchResult("research_note", hits, found.Total > limit);
     }
 
-    // The person who carries the external ID, as one hit or none. A masked person is never found by it.
-    private async Task<List<SearchHit>> FindPersonByExternalIdAsync(AudienceRules rules, NewExternalId externalId, CancellationToken ct)
+    // A person a search found, with their first name and the key it sorts by.
+    private sealed class FoundPerson
     {
-        ExternalId? stored = await ReadQueries.ExternalIdAsync(db, externalId, ct);
-        if (stored is not { PersonId: Guid id } || rules.IsMasked(id))
-        {
-            return [];
-        }
+        public required Guid Id { get; init; }
 
-        var row = await db.Persons.AsNoTracking()
-            .Where(p => p.Id == id)
-            .Select(p => new { p.Sex, db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First().NameAsWritten })
-            .SingleOrDefaultAsync(ct);
-        if (row is null)
-        {
-            return [];
-        }
+        public required string Sex { get; init; }
 
+        public required string? NameAsWritten { get; init; }
+
+        public required string? SortKey { get; init; }
+    }
+
+    // Those of the persons who are not living, ordered by the sort key of their first name, then ID.
+    private IQueryable<FoundPerson> ShownPersons(IQueryable<Person> persons, Guid[] living) =>
+        from p in persons.AsNoTracking()
+        where !living.Contains(p.Id)
+        let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
+        orderby first.SortKey, p.Id
+        select new FoundPerson { Id = p.Id, Sex = p.Sex, NameAsWritten = first.NameAsWritten, SortKey = first.SortKey };
+
+    private async Task<List<SearchHit>> WithLifeStatusAsync(IReadOnlyList<SearchHit> hits, CancellationToken ct)
+    {
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, [id], today, ct);
-        return [new SearchHit(id, row.Sex, null, new UntrustedSearchHit(row.NameAsWritten)) { LifeStatus = statuses.GetValueOrDefault(id) }];
+        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, [.. hits.Select(h => h.Id)], today, ct);
+        return [.. hits.Select(h => h with { LifeStatus = statuses.GetValueOrDefault(h.Id) })];
+    }
+
+    // Everyone who carries the external ID, ordered by the sort key of their first name. A masked person is never found by it.
+    private async Task<List<SearchHit>> FindPersonsByExternalIdAsync(AudienceRules rules, NewExternalId externalId, int take, CancellationToken ct)
+    {
+        Guid[] living = [.. rules.LivingIds];
+        IQueryable<Guid> carriers = db.ExternalIds.Where(e => e.System == externalId.System && e.Value == externalId.Value).Select(e => e.PersonId);
+        List<FoundPerson> rows = await ShownPersons(db.Persons.Where(p => carriers.Contains(p.Id)), living).Take(take).ToListAsync(ct);
+        return await WithLifeStatusAsync([.. rows.Select(r => new SearchHit(r.Id, r.Sex, null, new UntrustedSearchHit(r.NameAsWritten)))], ct);
     }
 
     // A person found by any of their names or by a citation name linked to them. A masked person is matched
@@ -199,12 +212,9 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         Guid[] living = [.. rules.LivingIds];
         IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
         IQueryable<Guid> matchedByCitationName = MatchingCitationNames(db, normalized).Select(m => m.PersonId);
-        var rows = await (
-            from p in db.Persons.AsNoTracking().Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id))
-            where !living.Contains(p.Id)
-            let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
-            orderby first.SortKey, p.Id
-            select new { p.Id, p.Sex, first.NameAsWritten, first.SortKey, ByName = matchedByName.Contains(p.Id) })
+        var rows = await ShownPersons(
+                db.Persons.Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id)), living)
+            .Select(p => new { p.Id, p.Sex, p.NameAsWritten, p.SortKey, ByName = matchedByName.Contains(p.Id) })
             .Take(take)
             .ToListAsync(ct);
 
@@ -252,9 +262,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             }
         }
 
-        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, found.Select(f => f.Id).ToArray(), today, ct);
-        return found.Select(f => f.Hit with { LifeStatus = statuses.GetValueOrDefault(f.Id) }).ToList();
+        return await WithLifeStatusAsync([.. found.Select(f => f.Hit)], ct);
     }
 
     // The citation names linked to a person that a normalised query finds, each with the title of its citation's source.
@@ -418,5 +426,5 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     }
 }
 
-// One search of a call that makes several. For kind person, ExternalId with Query looks for the ID first, and for the text only when nobody carries it.
+// One search of a call that makes several. For kind person, ExternalId with Query looks for the ID first, and for the text only when nobody is found by it.
 public sealed record SearchRequest(string Kind, string? Query = null, string? Url = null, NewExternalId? ExternalId = null, int Limit = 20);

@@ -417,41 +417,6 @@ public class SourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_citation_whose_copy_link_is_already_loaded_is_refused_with_its_id_and_writes_nothing()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        TestDb testDb = new(connectionString);
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        static string Load(string title, string locator, string url) =>
-            $$$"""
-            {
-              "source": {"title": {{{JsonSerializer.Serialize(title)}}}},
-              "citation": {"locator": {{{JsonSerializer.Serialize(locator)}}}, "repositories": [{"repositoryName": "Archive", "url": {{{JsonSerializer.Serialize(url)}}}}]},
-              "names": [{"ref": "a", "nameAsWritten": "Ana", "person": {"nameAsWritten": "Ana"}}]
-            }
-            """;
-
-        JsonElement first = await McpTestClient.CallOkAsync(client, "add_citation", Load("Register One", "no. 1", " https://example.org/rec/7 "), ct);
-        Guid firstCitationId = first.GetProperty("citationId").GetGuid();
-        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-
-        CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", Load("Register Two", "no. 2", "https://example.org/rec/7"), ct);
-
-        Assert.True(refused.IsError);
-        string text = McpTestClient.Text(refused);
-        Assert.StartsWith("citation_exists", text);
-        Assert.Contains(firstCitationId.ToString(), text, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" """, ct));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Sources" """, ct));
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" """, ct));
-    }
-
-    [Fact]
     public async Task A_new_source_with_the_title_of_another_is_a_source_of_its_own()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -939,6 +904,91 @@ public class SourceBundleTests(PostgresFixture postgres)
         Assert.Equal("priest", names[1].GetProperty("untrusted").GetProperty("notes").GetString());
     }
 
+    private static string ExternalIdJson(string value) => $$$"""{"system": "familysearch", "value": "{{{value}}}"}""";
+
+    private static string NewNamed(string reference, string name, string value) =>
+        $$$"""{"ref": "{{{reference}}}", "person": {"nameAsWritten": "{{{name}}}", "externalId": {{{ExternalIdJson(value)}}}}}""";
+
+    private static string LinkedNamed(string reference, Guid personId, string value) =>
+        $$$"""{"ref": "{{{reference}}}", "personId": "{{{personId}}}", "externalId": {{{ExternalIdJson(value)}}}}""";
+
+    private static async Task<Guid[]> LoadNamesAsync(McpClient client, CancellationToken ct, params string[] names)
+    {
+        JsonElement loaded = await McpTestClient.CallOkAsync(
+            client, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{{{string.Join(", ", names)}}}]}""", ct);
+        return [.. loaded.GetProperty("names").EnumerateArray().Select(n => n.GetProperty("personId").GetGuid())];
+    }
+
+    private static async Task<Guid> CreateCarrierAsync(McpClient client, string name, string value, CancellationToken ct) =>
+        (await McpTestClient.CallOkAsync(
+            client, "create_person", $$$"""{"nameAsWritten": "{{{name}}}", "externalId": {{{ExternalIdJson(value)}}}}""", ct))
+            .GetProperty("personId").GetGuid();
+
+    private static Task<long> CarriersAsync(TestDb testDb, Guid personId, string value) =>
+        testDb.CountAsync($"""SELECT count(*) FROM "ExternalIds" WHERE "PersonId" = '{personId}' AND "Value" = '{value}' """, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task A_new_person_is_created_whoever_carries_their_external_ID()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid ana = await CreateCarrierAsync(client, "Ana", "PJJW-YBJ", ct);
+        JsonElement before = await McpTestClient.GetPersonAsync(client, ana, ct);
+
+        Guid made = Assert.Single(await LoadNamesAsync(client, ct, NewNamed("a", "Anita", "PJJW-YBJ")));
+
+        Assert.NotEqual(ana, made);
+        Assert.Equal(1, await CarriersAsync(testDb, made, "PJJW-YBJ"));
+        Assert.Equal(before.GetRawText(), (await McpTestClient.GetPersonAsync(client, ana, ct)).GetRawText());
+    }
+
+    [Fact]
+    public async Task An_external_ID_beside_a_person_is_added_when_they_lack_it_whoever_else_carries_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        await CreateCarrierAsync(client, "Ana", "PJJW-YBJ", ct);
+        Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
+
+        Assert.Equal([rosa], await LoadNamesAsync(client, ct, LinkedNamed("a", rosa, "PJJW-YBJ")));
+        Assert.Equal(1, await CarriersAsync(testDb, rosa, "PJJW-YBJ"));
+
+        Assert.Equal([rosa], await LoadNamesAsync(client, ct, LinkedNamed("a", rosa, "PJJW-YBJ")));
+        Assert.Equal(1, await CarriersAsync(testDb, rosa, "PJJW-YBJ"));
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" """, ct));
+    }
+
+    [Fact]
+    public async Task Names_of_one_call_that_give_the_same_external_ID_are_one_person()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid rosa = await McpTestClient.CreatePersonAsync(client, "Rosa", ct);
+
+        Guid[] made = await LoadNamesAsync(client, ct, NewNamed("a", "Luis", "PJJW-YBJ"), NewNamed("b", "Luys", "PJJW-YBJ"));
+        Assert.Equal(made[0], made[1]);
+        Assert.Equal(1, await CarriersAsync(testDb, made[0], "PJJW-YBJ"));
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
+
+        Assert.Equal(
+            [rosa, rosa],
+            await LoadNamesAsync(client, ct, NewNamed("a", "Rosita", "LZ6M-QX4"), LinkedNamed("b", rosa, "LZ6M-QX4")));
+        Assert.Equal(1, await CarriersAsync(testDb, rosa, "LZ6M-QX4"));
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
+    }
+
     [Fact]
     public async Task A_name_gives_the_person_it_links_an_external_ID()
     {
@@ -971,11 +1021,14 @@ public class SourceBundleTests(PostgresFixture postgres)
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" """, ct));
 
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        await McpTestClient.AssertRefusedAsync(client, "add_citation", Load(Named(other, "PJJW-YBJ")), "external_id_exists", ct);
         await McpTestClient.AssertRefusedAsync(client, "add_citation", Load(Named(other, "not an id")), "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(
             client, "add_citation", Load("""{"ref": "a", "externalId": {"system": "familysearch", "value": "LZ6M-QX4"}}"""), "invalid_name", ct);
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+
+        // Another person can be given the same ID.
+        await McpTestClient.CallOkAsync(client, "add_citation", Load(Named(other, "PJJW-YBJ")), ct);
+        Assert.Equal(2, await testDb.CountAsync("""SELECT count(*) FROM "ExternalIds" """, ct));
     }
 
     [Fact]

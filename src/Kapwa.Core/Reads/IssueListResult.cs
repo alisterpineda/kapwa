@@ -31,8 +31,8 @@ public sealed record IssueRecordView(string Type, Guid Id);
 public sealed record UntrustedIssueText(
     string? Record, string? Locator, IReadOnlyList<string> People, IReadOnlyList<UntrustedIssueRecord> Records);
 
-// Title is a person's first name, a citation's source title or the title of another record with a page, and Locator where
-// in its source a citation sits. Both are null for a record with no name of its own.
+// Title is a person's first name, a citation's source title, the title of another record with a page or an external ID's
+// value, and Locator where in its source a citation sits. Both are null for a record with no name of its own.
 public sealed record UntrustedIssueRecord(string? Title, string? Locator);
 
 // An issue as it was read: which one, and the values it had then.

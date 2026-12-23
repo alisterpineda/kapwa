@@ -115,7 +115,7 @@ public static class SearchEndpoints
     private static async Task<IResult> ListResearchNotesAsync(ClaimsPrincipal user, ResearchNoteListService notes, HttpRequest request, CancellationToken ct) =>
         Results.Ok(await notes.ListAsync(ActorClaims.ToReadActor(user), ResearchNoteListQuery.Parse(ListParameters.Of(request)), ct));
 
-    // With externalIdSystem and externalId in place of q, the person who carries that external ID.
+    // With externalIdSystem and externalId in place of q, everyone who carries that external ID.
     private static async Task<IResult> SearchAsync(
         ClaimsPrincipal user, SearchService search, string? q, string? kind, int? limit, string? externalIdSystem, string? externalId, CancellationToken ct)
     {

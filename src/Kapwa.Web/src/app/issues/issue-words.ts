@@ -14,6 +14,7 @@ export const issueKindLabels: Record<IssueKind, string> = {
   parent_child_loop: 'Parent-child loop',
   duplicate_citation: 'Citation loaded twice',
   duplicate_couple_fact: 'Couple recorded twice',
+  shared_external_id: 'External ID shared by several people',
   citation_about_living: 'Citation about a living person',
   note_about_living: 'Research note about a living person',
   photo_original: 'Original of a living person’s photo',
@@ -44,6 +45,11 @@ function otherCitation(issue: IssueView): string {
   return joinKnown([other.title, other.locator], ' ') || 'another citation';
 }
 
+/** The value of the external ID that an issue's people share, or nothing if it has been removed since. */
+function sharedValue(issue: IssueView): string | null {
+  return issue.untrusted.records[issue.records.findIndex((r) => r.type === 'external_id')]?.title ?? null;
+}
+
 /** What is wrong, in a sentence. */
 export function issueProblem(issue: IssueView): string {
   const names = issue.untrusted.people.map((name) => name || unnamedPersonName);
@@ -69,6 +75,8 @@ export function issueProblem(issue: IssueView): string {
       return `Also loaded as ${otherCitation(issue)}`;
     case 'duplicate_couple_fact':
       return `${label(issue.factType)} with ${people} is recorded twice`;
+    case 'shared_external_id':
+      return joinKnown(['Shares the', label(issue.detail), 'ID', sharedValue(issue), 'with', people], ' ');
     case 'citation_about_living':
       return issue.detail === 'backs' ? `Backs a fact or relationship of ${living}: ${people}` : `Names ${living}: ${people}`;
     case 'note_about_living':

@@ -49,7 +49,6 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         Assert.False(externalId.TryGetProperty("value", out _));
 
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        await McpTestClient.AssertRefusedAsync(client, "create_person", Create("PJJW-YBJ", "Someone Else"), "external_id_exists", ct);
         await McpTestClient.AssertRefusedAsync(client, "create_person", Create("PJJW-NEW", "Ana", system: "ancestry"), "invalid_value", ct);
         await McpTestClient.AssertRefusedAsync(client, "create_person", Create("  ", "Ana"), "invalid_text", ct);
         Assert.Equal(counts, await testDb.CountRecordRowsAsync(ct, withAudit: true));
@@ -62,6 +61,9 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         JsonElement both = await McpTestClient.SearchAsync(
             client, """{"kind": "person", "query": "Nobody", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}""", ct);
         Assert.Equal(personId, Assert.Single(both.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
+
+        // Another person may be created with the ID.
+        await McpTestClient.CallOkAsync(client, "create_person", Create("PJJW-YBJ", "Someone Else"), ct);
     }
 
     [Fact]
@@ -87,8 +89,7 @@ public class PersonExternalIdTests(PostgresFixture postgres)
             $$$"""{"personId": "{{{personId}}}", "removeExternalIdIds": ["{{{externalIdId}}}"]}""";
         Task<JsonElement> UpdateAsync(string json) => McpTestClient.CallOkAsync(client, "update_person", json, ct);
         Task AssertRefusedAsync(string json, string code) => McpTestClient.AssertRefusedAsync(client, "update_person", json, code, ct);
-        async Task<Guid> ExternalIdOfAsync(Guid personId) =>
-            Assert.Single((await McpTestClient.GetPersonAsync(client, personId, ct)).GetProperty("externalIds").EnumerateArray()).GetProperty("id").GetGuid();
+        Task<Guid> ExternalIdOfAsync(Guid personId) => McpTestClient.ExternalIdOfAsync(client, personId, ct);
 
         // A name and an external ID added in one call share a batch.
         JsonElement added = await UpdateAsync(
@@ -103,12 +104,10 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         Guid externalIdId = await ExternalIdOfAsync(ana);
         Guid othersId = await ExternalIdOfAsync(other);
 
-        // Refused, writing nothing: an ID another person or this one carries, a missing person, and an external ID that is not this person's.
+        // Refused, writing nothing: an ID this person carries, a missing person, and an external ID that is not this person's.
         long[] counts = await testDb.CountRecordRowsAsync(ct, withAudit: true);
-        await AssertRefusedAsync(Add(ana, "G4K2-8PN"), "external_id_exists");
         await AssertRefusedAsync(Add(ana, "LZ6M-QX4"), "external_id_exists");
         await AssertRefusedAsync(Add(Guid.NewGuid(), "NEW1-234"), "record_not_found");
-        await AssertRefusedAsync(Change(ana, externalIdId, "G4K2-8PN"), "external_id_exists");
         await AssertRefusedAsync(Change(ana, Guid.NewGuid(), "NEW1-234"), "record_not_found");
         await AssertRefusedAsync(Change(ana, othersId, "NEW1-234"), "record_not_found");
         await AssertRefusedAsync(Remove(ana, othersId), "record_not_found");
@@ -129,7 +128,7 @@ public class PersonExternalIdTests(PostgresFixture postgres)
 
         // A refused external ID keeps the call's other changes from being written.
         await AssertRefusedAsync(
-            $$$"""{"personId": "{{{ana}}}", "sex": "female", "addNames": [{"nameAsWritten": "Annie"}], "addExternalIds": [{"system": "familysearch", "value": "G4K2-8PN"}]}""",
+            $$$"""{"personId": "{{{ana}}}", "sex": "female", "addNames": [{"nameAsWritten": "Annie"}], "addExternalIds": [{"system": "familysearch", "value": "LZ6M-QX4"}]}""",
             "external_id_exists");
 
         // Refused, writing nothing: a FamilySearch value that is not a tree person ID as FamilySearch writes it.
@@ -158,8 +157,17 @@ public class PersonExternalIdTests(PostgresFixture postgres)
         Assert.Null(await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX5", ct));
         await AssertRefusedAsync(Remove(ana, again), "record_not_found");
 
-        // A deleted external ID frees its value for another person.
+        // A removed value can be given to another person, who is then found by it.
         await UpdateAsync(Add(other, "LZ6M-QX5"));
         Assert.Equal(other, await McpTestClient.FindPersonByExternalIdAsync(client, "LZ6M-QX5", ct));
+
+        // One of a person's external IDs cannot be changed into another they carry.
+        await AssertRefusedAsync(Change(other, othersId, "LZ6M-QX5"), "external_id_exists");
+
+        // An ID another person carries can be added, and changed to.
+        await UpdateAsync(Add(ana, "G4K2-8PN"));
+        await UpdateAsync(Change(ana, await ExternalIdOfAsync(ana), "LZ6M-QX5"));
+        Assert.Equal("LZ6M-QX5", Assert.Single((await McpTestClient.GetPersonAsync(client, ana, ct)).GetProperty("externalIds").EnumerateArray())
+            .GetProperty("untrusted").GetProperty("value").GetString());
     }
 }

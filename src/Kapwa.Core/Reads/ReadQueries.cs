@@ -1,6 +1,5 @@
 using System.Linq.Expressions;
 
-using Kapwa.Core.ExternalIds;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
@@ -11,11 +10,6 @@ namespace Kapwa.Core.Reads;
 // What more than one read service needs to build its views the same way.
 internal static class ReadQueries
 {
-    // The stored external ID with this system and value, or null when the tree holds none; search and add_citation
-    // both find a person by it, so they match an ID the same way.
-    public static Task<ExternalId?> ExternalIdAsync(KapwaDbContext db, NewExternalId externalId, CancellationToken ct) =>
-        db.ExternalIds.AsNoTracking().FirstOrDefaultAsync(e => e.System == externalId.System && e.Value == externalId.Value, ct);
-
     // The research note links that are about any of the people: to one of them, to a fact they are on in any role or to a
     // relationship with them at either end.
     public static IQueryable<ResearchNoteLink> ResearchNoteLinksAbout(KapwaDbContext db, Guid[] personIds) =>

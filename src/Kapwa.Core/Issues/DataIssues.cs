@@ -122,8 +122,30 @@ internal static class DataIssues
             .GroupBy(c => (c.Type, c.First, c.Second), c => c.Fact)
             .Where(couple => couple.Count() > 1 && couple.Any(f => f.Date is null))
             .Select(couple => CoupleIssue(couple.Key.Type, couple.Key.First, couple.Key.Second, [.. couple.OrderBy(f => f.Id)])));
+
+        var externalIds = await db.ExternalIds.AsNoTracking()
+            .Select(e => new { e.Id, e.PersonId, e.System, e.Value })
+            .ToListAsync(ct);
+        issues.AddRange(externalIds
+            .Where(e => sexes.ContainsKey(e.PersonId))
+            .GroupBy(e => (e.System, e.Value))
+            .Where(g => g.Count() > 1)
+            .Select(g => SharedExternalIdIssue(
+                g.Key.System, g.Key.Value, [.. g.Select(e => e.PersonId).Order()], [.. g.Select(e => e.Id).Order()])));
         return issues;
     }
+
+    // People who carry one external ID, so that one of them may have it wrongly or they may be one person. The issue is about the
+    // person with the lowest ID, and only who carries it changes the fingerprint. The key holds a hash of the value, which may be
+    // as long as a key.
+    private static Issue SharedExternalIdIssue(string system, string value, IReadOnlyList<Guid> people, IReadOnlyList<Guid> externalIds) =>
+        new(
+            Issue.KeyOf(IssueKinds.SharedExternalId, system, Issue.FingerprintOf(value)),
+            IssueKinds.SharedExternalId,
+            Issue.FingerprintOf([.. people.Select(id => id.ToString())]),
+            PersonRecord(people[0]),
+            [.. people.Select(PersonRecord), .. externalIds.Select(id => new IssueRecordView(RecordTypes.ExternalId, id))],
+            Detail: system);
 
     // The marriages, or the partnerships, of one couple, which may be one recorded more than once when any has no date. The issue
     // is about the person with the lower ID.

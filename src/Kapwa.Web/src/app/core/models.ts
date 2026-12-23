@@ -1167,6 +1167,7 @@ export type IssueKind =
   | 'parent_child_loop'
   | 'duplicate_citation'
   | 'duplicate_couple_fact'
+  | 'shared_external_id'
   | 'citation_about_living'
   | 'note_about_living'
   | 'photo_original'
@@ -1205,11 +1206,12 @@ export interface IssueRecordView {
     | 'holding'
     | 'media'
     | 'citation_name'
-    | 'citation_image';
+    | 'citation_image'
+    | 'external_id';
   id: string;
 }
 
-/** A person's first name, or a titled record's title and a citation's locator; nulls for a record with no name. */
+/** A person's first name, a titled record's title and a citation's locator, or an external ID's value; nulls for a record with no name. */
 export interface UntrustedIssueRecord {
   title: string | null;
   locator: string | null;

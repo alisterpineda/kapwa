@@ -626,6 +626,93 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_external_ID_several_people_carry_is_one_issue_from_every_write_that_takes_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        const string shared = "LZ6M-QX4";
+        static string ExternalId(string value) => $$$"""{"system": "familysearch", "value": "{{{value}}}"}""";
+        static object Body(string value) => new { system = "familysearch", value };
+
+        async Task<Guid> CreateAsync(string name, string? value = null) =>
+            (await McpTestClient.CallOkAsync(
+                mcp,
+                "create_person",
+                $$$"""{"nameAsWritten": "{{{name}}}"{{{(value is null ? "" : $", \"externalId\": {ExternalId(value)}")}}}}""",
+                ct)).GetProperty("personId").GetGuid();
+
+        Task<Guid> ExternalIdOfAsync(Guid person) => McpTestClient.ExternalIdOfAsync(mcp, person, ct);
+
+        Task<JsonElement> UpdateAsync(Guid person, string lists) =>
+            McpTestClient.CallOkAsync(mcp, "update_person", $$$"""{"personId": "{{{person}}}", {{{lists}}}}""", ct);
+
+        Guid ana = await CreateAsync("Ana Reyes", shared);
+
+        // Nobody shares an ID yet.
+        Assert.Empty(await IssuesAsync(factory, web, ct));
+
+        Guid byCreate = await CreateAsync("Berto Cruz", shared);
+
+        Guid byAdding = await CreateAsync("Carla Santos");
+        await UpdateAsync(byAdding, $$$""" "addExternalIds": [{{{ExternalId(shared)}}}] """);
+
+        Guid byChanging = await CreateAsync("Dina Lim", "AAAA-111");
+        await UpdateAsync(
+            byChanging,
+            $$$""" "changeExternalIds": [{"id": "{{{await ExternalIdOfAsync(byChanging)}}}", "system": "familysearch", "value": "{{{shared}}}"}] """);
+
+        Guid byPost = await CreateAsync("Elias Tan");
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{byPost}/external-ids", Body(shared), ct)).StatusCode);
+
+        Guid byPut = await CreateAsync("Fe Ramos", "BBBB-222");
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/external-ids/{await ExternalIdOfAsync(byPut)}", Body(shared), ct))
+                .StatusCode);
+
+        Guid byCitation = await CreateAsync("Gil Ong");
+        await McpTestClient.CallOkAsync(
+            mcp,
+            "add_citation",
+            $$$"""
+            {
+              "source": {"title": "Register"},
+              "citation": {},
+              "names": [{"ref": "a", "nameAsWritten": "Gil", "personId": "{{{byCitation}}}", "externalId": {{{ExternalId(shared)}}}}]
+            }
+            """,
+            ct);
+
+        Guid[] people = [ana, byCreate, byAdding, byChanging, byPost, byPut, byCitation];
+        List<Guid> externalIds = [];
+        foreach (Guid person in people)
+        {
+            externalIds.Add(await ExternalIdOfAsync(person));
+        }
+
+        JsonElement issue = Assert.Single(await IssuesAsync(factory, web, ct), i => i.GetProperty("category").GetString() == "data");
+
+        Assert.Equal("shared_external_id", issue.GetProperty("kind").GetString());
+        Assert.Equal("familysearch", issue.GetProperty("detail").GetString());
+        Assert.Equal(people.Order().First(), issue.GetProperty("record").GetProperty("id").GetGuid());
+        Assert.False(issue.GetProperty("canMakePrivate").GetBoolean());
+        Assert.Equal([.. ById("person", people), .. ById("external_id", [.. externalIds])], Records(issue));
+        Assert.All(
+            issue.GetProperty("untrusted").GetProperty("records").EnumerateArray().Skip(people.Length),
+            r => Assert.Equal(shared, r.GetProperty("title").GetString()));
+
+        // A person cannot be given the ID they carry a second time.
+        await McpTestClient.AssertRefusedAsync(
+            mcp, "update_person", $$$"""{"personId": "{{{ana}}}", "addExternalIds": [{{{ExternalId(shared)}}}]}""", "external_id_exists", ct);
+    }
+
+    [Fact]
     public async Task The_list_reports_living_people_s_names_in_text_others_can_read()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Kapwa.Core.Model;
 
 using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
 
 using Xunit;
 
@@ -22,7 +21,6 @@ public class BaptismCitationTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User owner) = await TestTokens.MintAsync(factory);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        TestDb testDb = new(connectionString);
 
         LoadedCitation loaded = await TestCitations.LoadBaptismAsync(client, ct);
         Assert.NotNull(loaded.BundleBatchId);
@@ -69,12 +67,9 @@ public class BaptismCitationTests(PostgresFixture postgres)
         Assert.Contains("396, struck through", citation.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Contains("Diocese: Cebú", citation.GetProperty("source").GetProperty("untrusted").GetProperty("notes").GetString());
 
-        long[] before = await testDb.CountRecordRowsAsync(ct, withAudit: true);
         string again = (await TestCitations.PrepareBaptismAsync(client, ct)).ToJsonString();
-        CallToolResult refused = await McpTestClient.CallJsonAsync(client, "add_citation", again, ct);
-        Assert.True(refused.IsError);
-        Assert.StartsWith("citation_exists", McpTestClient.Text(refused));
-        Assert.Equal(before, await testDb.CountRecordRowsAsync(ct, withAudit: true));
+        JsonElement second = await McpTestClient.CallOkAsync(client, "add_citation", again, ct);
+        Assert.NotEqual(loaded.CitationId, second.GetProperty("citationId").GetGuid());
     }
 
     // The order the server's instructions give: one search, one read of the people found, one load.

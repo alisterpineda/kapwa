@@ -107,6 +107,10 @@ public static class McpTestClient
         return hits.Length == 0 ? null : hits[0].GetProperty("id").GetGuid();
     }
 
+    // The ID of the one external ID the person carries.
+    public static async Task<Guid> ExternalIdOfAsync(McpClient client, Guid personId, CancellationToken ct) =>
+        Assert.Single((await GetPersonAsync(client, personId, ct)).GetProperty("externalIds").EnumerateArray()).GetProperty("id").GetGuid();
+
     public static async Task<Guid> CreatePlaceAsync(McpClient client, string name, Guid? parentPlaceId, CancellationToken ct)
     {
         string parentJson = parentPlaceId is null ? "" : $$$""", "parentPlaceId": "{{{parentPlaceId}}}" """;

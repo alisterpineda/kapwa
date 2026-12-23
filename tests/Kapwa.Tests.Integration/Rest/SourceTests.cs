@@ -18,14 +18,6 @@ public class SourceTests(PostgresFixture postgres)
     private static object Locator(string? locator = null) =>
         new { locator };
 
-    private static async Task<(Guid Id, Guid SourceId)> SaveCitationAsync(HttpClient web, object source, object citation, CancellationToken ct)
-    {
-        HttpResponseMessage created = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", source is Guid sourceId ? new { sourceId, citation } : new { source, citation }, ct);
-        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-        JsonElement body = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
-        return (body.GetProperty("citationId").GetGuid(), body.GetProperty("sourceId").GetGuid());
-    }
-
     [Fact]
     public async Task A_source_is_deleted_over_rest_only_when_it_has_no_citation_or_file()
     {
@@ -37,7 +29,7 @@ public class SourceTests(PostgresFixture postgres)
 
         Task<HttpResponseMessage> DeleteAsync(Guid id) => WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/sources/{id}", null, ct);
 
-        (_, Guid cited) = await SaveCitationAsync(web, new { title = "Register" }, Locator("no. 1"), ct);
+        (_, Guid cited) = await WebTestClient.SaveCitationAsync(web, new { title = "Register" }, Locator("no. 1"), ct);
         HttpResponseMessage refused = await DeleteAsync(cited);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("record_in_use", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
@@ -61,13 +53,13 @@ public class SourceTests(PostgresFixture postgres)
         (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        (Guid firstId, Guid sourceA) = await SaveCitationAsync(
+        (Guid firstId, Guid sourceA) = await WebTestClient.SaveCitationAsync(
             web,
             new { title = "Maribojoc. Baptisms 1900", holdings = new[] { new { repositoryName = "Diocese of Tagbilaran" } }, notes = "Bound volume" },
             Locator("bk. 1, f. 9v, no. 2"),
             ct);
-        (Guid secondId, _) = await SaveCitationAsync(web, sourceA, Locator("no. 2"), ct);
-        (Guid otherId, Guid sourceB) = await SaveCitationAsync(web, new { title = "Loon. Burials 1901" }, Locator("no. 1"), ct);
+        (Guid secondId, _) = await WebTestClient.SaveCitationAsync(web, sourceA, Locator("no. 2"), ct);
+        (Guid otherId, Guid sourceB) = await WebTestClient.SaveCitationAsync(web, new { title = "Loon. Burials 1901" }, Locator("no. 1"), ct);
         Assert.NotEqual(sourceA, sourceB);
 
         foreach (string name in new[] { "Antonio", "Vicente", "Josefa", "Maria", "Pedro" })
@@ -108,7 +100,7 @@ public class SourceTests(PostgresFixture postgres)
         (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        (Guid citationId, Guid sourceId) = await SaveCitationAsync(
+        (Guid citationId, Guid sourceId) = await WebTestClient.SaveCitationAsync(
             web,
             new { title = "Maribojoc. Baptisms 1900", holdings = new[] { new { repositoryName = "FamilySearch", note = (string?)"film 1" } } },
             Locator("no. 1"),
@@ -164,7 +156,7 @@ public class SourceTests(PostgresFixture postgres)
         {
             var (key, date, locator) = register[index];
             object citation = new { locator, date };
-            (Guid id, Guid source) = await SaveCitationAsync(web, sourceId is { } existing ? existing : new { title = "Register" }, citation, ct);
+            (Guid id, Guid source) = await WebTestClient.SaveCitationAsync(web, sourceId is { } existing ? existing : new { title = "Register" }, citation, ct);
             sourceId ??= source;
             ids[key] = id;
         }
@@ -184,18 +176,18 @@ public class SourceTests(PostgresFixture postgres)
         (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        (Guid c15a, Guid sourceId) = await SaveCitationAsync(web, new { title = "Register" }, new { locator = "no. 9", date = "1915-03-02" }, ct);
-        (Guid c14_85, _) = await SaveCitationAsync(web, sourceId, new { locator = "no. 85", date = "1914-11-17" }, ct);
-        (Guid c14_9, _) = await SaveCitationAsync(web, sourceId, new { locator = "no. 9", date = "1914-11-17" }, ct);
-        (Guid cUndated, _) = await SaveCitationAsync(web, sourceId, new { locator = "no. 1" }, ct);
-        (Guid c15b, _) = await SaveCitationAsync(web, sourceId, new { locator = "no. 9", date = "1915-03-02" }, ct);
+        (Guid c15a, Guid sourceId) = await WebTestClient.SaveCitationAsync(web, new { title = "Register" }, new { locator = "no. 9", date = "1915-03-02" }, ct);
+        (Guid c14_85, _) = await WebTestClient.SaveCitationAsync(web, sourceId, new { locator = "no. 85", date = "1914-11-17" }, ct);
+        (Guid c14_9, _) = await WebTestClient.SaveCitationAsync(web, sourceId, new { locator = "no. 9", date = "1914-11-17" }, ct);
+        (Guid cUndated, _) = await WebTestClient.SaveCitationAsync(web, sourceId, new { locator = "no. 1" }, ct);
+        (Guid c15b, _) = await WebTestClient.SaveCitationAsync(web, sourceId, new { locator = "no. 9", date = "1915-03-02" }, ct);
 
         JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/sources/{sourceId}", ct);
         Assert.Equal(
             [c14_9, c14_85, c15a, c15b, cUndated],
             page.GetProperty("citations").EnumerateArray().Select(e => e.GetProperty("citationId").GetGuid()).ToArray());
 
-        (Guid c17, _) = await SaveCitationAsync(web, sourceId, new { locator = "no. 2", date = "1917-01-01" }, ct);
+        (Guid c17, _) = await WebTestClient.SaveCitationAsync(web, sourceId, new { locator = "no. 2", date = "1917-01-01" }, ct);
         HttpResponseMessage dated = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{sourceId}", new { title = "Register", date = "1916" }, ct);
         Assert.Equal(HttpStatusCode.NoContent, dated.StatusCode);
 
@@ -217,7 +209,7 @@ public class SourceTests(PostgresFixture postgres)
         Guid? sourceId = null;
         for (int number = 51; number >= 1; number--)
         {
-            (_, Guid source) = await SaveCitationAsync(web, sourceId is { } existing ? existing : new { title = "Long register" }, new { locator = number.ToString() }, ct);
+            (_, Guid source) = await WebTestClient.SaveCitationAsync(web, sourceId is { } existing ? existing : new { title = "Long register" }, new { locator = number.ToString() }, ct);
             sourceId ??= source;
         }
 
@@ -236,8 +228,8 @@ public class SourceTests(PostgresFixture postgres)
         (_, User user) = await TestTokens.MintAsync(factory);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
 
-        (Guid firstId, Guid sourceId) = await SaveCitationAsync(web, new { title = "Loon. Baptisms 1900", holdings = new[] { new { repositoryName = "FamilySearch" } } }, Locator("no. 1"), ct);
-        (Guid secondId, _) = await SaveCitationAsync(web, sourceId, Locator("no. 2"), ct);
+        (Guid firstId, Guid sourceId) = await WebTestClient.SaveCitationAsync(web, new { title = "Loon. Baptisms 1900", holdings = new[] { new { repositoryName = "FamilySearch" } } }, Locator("no. 1"), ct);
+        (Guid secondId, _) = await WebTestClient.SaveCitationAsync(web, sourceId, Locator("no. 2"), ct);
 
         HttpResponseMessage retitled = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/sources/{sourceId}", new { title = "Loon. Baptisms", notes = "Bound volume." }, ct);
         Assert.Equal(HttpStatusCode.NoContent, retitled.StatusCode);

@@ -1,6 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
@@ -8,14 +7,14 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmNativeSelect, HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
-import { UserTableItem, UserTableResult } from '../core/models';
+import { UserTableItem } from '../core/models';
 import { Role, SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 
@@ -50,8 +49,6 @@ const columns: ListControllerColumn<ColumnKey, SortKey>[] = [
 ];
 
 const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
-
-type Loaded = { result: UserTableResult; failed: false } | { result: null; failed: true };
 
 /**
  * The users who have signed in as a searchable, sortable, paged table, with each one's role, which an admin changes
@@ -187,20 +184,11 @@ export class UsersPage {
     pageSize: usersPageSize,
   });
 
-  /** Bumped after a role is saved, so the page, its order and the role counts are read again. */
-  private readonly saved = signal(0);
-
-  protected readonly loaded = toSignal(
-    toObservable(computed(() => ({ params: this.ctrl.requestParams(), saved: this.saved() }))).pipe(
-      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap(({ params }) =>
-        this.api.listUsers(params).pipe(
-          map((result): Loaded => ({ result, failed: false })),
-          catchError(() => of<Loaded>({ result: null, failed: true })),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: this.ctrl.requestParams,
+    load: (params) => this.api.listUsers(params),
+  });
+  protected readonly loaded = this.list.loaded;
 
   /** The users of this page as loaded, with each role changed here since. */
   protected readonly users = linkedSignal<UserTableItem[]>(() => this.loaded()?.result?.results ?? []);
@@ -225,7 +213,8 @@ export class UsersPage {
         if (user.id === this.session.user()?.userId && role !== 'admin') {
           void this.router.navigateByUrl('/');
         } else {
-          this.saved.update((n) => n + 1);
+          // The page, its order and the role counts follow the role.
+          this.list.reload();
         }
       },
       error: (error: unknown) => {

@@ -1,6 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -9,15 +8,16 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 import { ApiService, photoUrl } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { lifeStatusLooks, nameInitials, sexWord } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
-import { LifeYearView, PersonListItem, PersonListResult } from '../core/models';
+import { LifeYearView, PersonListItem } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { FilterKind, SortKey, sexValues, sortKeys, statusValues } from './people-query';
 import { NewRecords } from '../edit/new-records';
@@ -95,8 +95,6 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     presence: { hasText: 'People with at least one.', noneText: 'People with none.' },
   },
 };
-
-type Loaded = { result: PersonListResult; failed: false } | { result: null; failed: true };
 
 /**
  * The people in the tree as a table: searched by name, filtered by sex, life status and the criteria added with Add
@@ -305,17 +303,11 @@ export class PeoplePage {
       this.api.personSurnames(params).pipe(map((r) => r.surnames.map((s) => ({ value: s.untrusted.surname, label: s.untrusted.surname, count: s.count })))),
   });
 
-  protected readonly loaded = toSignal(
-    toObservable(this.ctrl.requestParams).pipe(
-      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap((params) =>
-        this.api.listPersons(params).pipe(
-          map((result): Loaded => ({ result, failed: false })),
-          catchError(() => of<Loaded>({ result: null, failed: true })),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: this.ctrl.requestParams,
+    load: (params) => this.api.listPersons(params),
+  });
+  protected readonly loaded = this.list.loaded;
 
   private readonly facets = computed(() => this.loaded()?.result?.facets ?? null);
   protected readonly sexOptions = computed<FacetOption[]>(() =>

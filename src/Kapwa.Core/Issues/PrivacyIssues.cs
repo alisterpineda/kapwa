@@ -291,9 +291,15 @@ internal static class PrivacyIssues
             .Where(f => f.Notes != null)
             .Select(f => new { f.Id, f.Notes })
             .ToListAsync(ct);
-        texts.AddRange(facts
-            .Where(f => ties.OwnersOfFact[f.Id].Any() && !ties.OwnersOfFact[f.Id].Any(ties.Living.Contains))
-            .Select(f => new Text(Notes, f.Id, new(RecordTypes.Person, ties.OwnersOfFact[f.Id].Min()), f.Notes)));
+        foreach (var fact in facts.Where(f => !ties.OwnersOfFact[f.Id].Any(ties.Living.Contains)))
+        {
+            // A fact with only parents on it is no one's own, so it is reported on one of them whose page shows it.
+            IEnumerable<Guid> people = ties.OwnersOfFact.Contains(fact.Id)
+                ? ties.OwnersOfFact[fact.Id]
+                : ties.InFact[fact.Id].Where(id => !ties.Living.Contains(id));
+            Guid[] ids = [.. people.Order().Take(1)];
+            texts.AddRange(ids.Select(id => new Text(Notes, fact.Id, new(RecordTypes.Person, id), fact.Notes)));
+        }
 
         var relationships = await db.Relationships.AsNoTracking()
             .Where(r => r.Notes != null)

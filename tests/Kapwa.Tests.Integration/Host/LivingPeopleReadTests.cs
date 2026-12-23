@@ -222,6 +222,13 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             await creates.RelationshipAsync(actor, new NewRelationship(husband, child), ct);
         }
 
+        foreach (Guid fact in new[] { marriage, wifeBirth, childBirth })
+        {
+            (Guid citation, _) = await WebTestClient.SaveCitationAsync(editorWeb, new { title = "Register" }, new { }, ct);
+            Assert.True((await WebTestClient.SendJsonAsync(
+                editorWeb, HttpMethod.Post, $"/api/citations/{citation}/facts", new { factId = fact }, ct)).IsSuccessStatusCode);
+        }
+
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
         // His page: the marriage keeps its link to her, as "Living Reyes", and nothing of its details.
@@ -264,6 +271,10 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal([childBirth], townPage.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToArray());
         Assert.Equal(1, townPage.GetProperty("personCount").GetInt32());
         Assert.Equal(1, townPage.GetProperty("factCount").GetInt32());
+
+        // Each fact at the place has a citation of its own, and only the listed one's is counted.
+        Assert.Equal(1, townPage.GetProperty("citationCount").GetInt32());
+        Assert.Equal(3, (await WebTestClient.GetOkAsync(editorWeb, $"/api/places/{town}", ct)).GetProperty("citationCount").GetInt32());
         JsonElement regionPage = await WebTestClient.GetOkAsync(anonymous, $"/api/places/{region}", ct);
         JsonElement row = Assert.Single(regionPage.GetProperty("children").EnumerateArray());
         Assert.Equal(1, row.GetProperty("personCount").GetInt32());

@@ -1,6 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
@@ -8,13 +7,12 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
-import { RepositoryTableResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { WebLink } from '../core/web-link';
 import { NewRecords } from '../edit/new-records';
@@ -55,8 +53,6 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     presence: { hasText: 'Repositories with a website link.', noneText: 'Repositories with no website link.' },
   },
 };
-
-type Loaded = { result: RepositoryTableResult; failed: false } | { result: null; failed: true };
 
 /** Lists the repositories in the tree as a filterable, sortable, paged table. */
 @Component({
@@ -215,15 +211,9 @@ export class RepositoriesPage {
     pageSize: repositoriesPageSize,
   });
 
-  protected readonly loaded = toSignal(
-    toObservable(this.ctrl.requestParams).pipe(
-      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap((params) =>
-        this.api.listRepositories(params).pipe(
-          map((result): Loaded => ({ result, failed: false })),
-          catchError(() => of<Loaded>({ result: null, failed: true })),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: this.ctrl.requestParams,
+    load: (params) => this.api.listRepositories(params),
+  });
+  protected readonly loaded = this.list.loaded;
 }

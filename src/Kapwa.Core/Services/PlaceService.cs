@@ -54,10 +54,10 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
         IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
-        int citationCount = factViews.SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
-        int factCount = await VisibleFacts(db.Facts.AsNoTracking(), maskedIds).CountAsync(f => f.PlaceId == placeId, ct);
+        HashSet<Guid> visibleFactIds = [.. await VisibleFacts(db.Facts.AsNoTracking(), maskedIds).Where(f => f.PlaceId == placeId).Select(f => f.Id).ToListAsync(ct)];
+        int citationCount = factViews.Where(f => visibleFactIds.Contains(f.Id)).SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
 
-        return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, factCount, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
+        return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, visibleFactIds.Count, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
     }
 
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.

@@ -314,6 +314,24 @@ public class IssueTests(PostgresFixture postgres)
         await McpTestClient.AddFactAsync(mcp, "death", "subject", dolores, "1950", ct);
         const string Told = "Told by Ana Cruz.";
 
+        // A birth with only parents on it. A tool writes one with a single parent; two of them take a direct write.
+        async Task WriteBirthOfNoChildAsync(Guid[] parents)
+        {
+            await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+            await TestWrites.RunAsync(
+                scope.ServiceProvider,
+                new Actor(editor.Id, editor.UserName!, "test"),
+                async (writes, token) =>
+                {
+                    Guid birth = await writes.CreateFactAsync("birth", null, "1930", null, 0, Told, token);
+                    foreach (Guid parent in parents)
+                    {
+                        await writes.CreateFactParticipantAsync(birth, parent, "parent", null, token);
+                    }
+                },
+                ct);
+        }
+
         async Task<JsonElement> LoadAsync(string source, string citation = "\"locator\": \"folio 1\"", string names = "") =>
             await EditAsync("add_citation", $$$"""{"source": {{{{source}}}}, "citation": {{{{citation}}}}, "names": [{{{names}}}]}""");
 
@@ -343,10 +361,12 @@ public class IssueTests(PostgresFixture postgres)
             $$$"""{"type": "death", "date": "1950", "notes": "{{{Told}}}", "participants": [{"personId": "{{{carlos}}}", "role": "subject"}]}""");
         await EditAsync("create_relationship", $$$"""{"parentPersonId": "{{{carlos}}}", "childPersonId": "{{{dolores}}}", "notes": "{{{Told}}}"}""");
         await EditAsync("create_association", $$$"""{"fromPersonId": "{{{carlos}}}", "toPersonId": "{{{dolores}}}", "role": "friend", "notes": "{{{Told}}}"}""");
+        await WriteBirthOfNoChildAsync([carlos, ana]);
         Guid musing = (await EditAsync("create_research_note", $$$"""{"title": "Where was Ana Cruz?", "text": "{{{Told}}}"}"""))
             .GetProperty("noteId").GetGuid();
 
         // What the app masks already, what is reported for linking to her, and private records.
+        await WriteBirthOfNoChildAsync([ana]);
         await EditAsync("update_person", $$$"""{"personId": "{{{ana}}}", "notes": "{{{Told}}}"}""");
         await EditAsync(
             "create_fact",
@@ -380,6 +400,7 @@ public class IssueTests(PostgresFixture postgres)
             Named("file_name", "citation", "Parish box"),
             Named("notes", "repository", "Town Hall"),
             Named("notes", "place", "Maribojoc"),
+            Named("notes", "person", "Carlos Lim"),
             Named("notes", "person", "Carlos Lim"),
             Named("notes", "person", "Carlos Lim"),
             Named("notes", "person", "Carlos Lim"),
@@ -579,13 +600,10 @@ public class IssueTests(PostgresFixture postgres)
         Task<HttpResponseMessage> DismissAsync(params ReadIssue[] issues) =>
             WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/dismiss", new { issues }, ct);
 
-        async Task DismissedAsync(params ReadIssue[] issues) =>
-            Assert.Equal(HttpStatusCode.NoContent, (await DismissAsync(issues)).StatusCode);
+        async Task DismissedAsync(params ReadIssue[] issues) => Assert.Equal(issues.Length, await CountAsync(await DismissAsync(issues), ct));
 
-        async Task RestoreAsync(params string[] keys) =>
-            Assert.Equal(
-                HttpStatusCode.NoContent,
-                (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/restore", new { keys }, ct)).StatusCode);
+        async Task<int> RestoreAsync(params string[] keys) =>
+            await CountAsync(await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/restore", new { keys }, ct), ct);
 
         async Task DateBaptismAsync(string date) =>
             Assert.Equal(
@@ -606,7 +624,7 @@ public class IssueTests(PostgresFixture postgres)
         await DismissedAsync(data);
         await DismissedAsync(data);
         Assert.Equal([Data], await RowsAsync("dismissed"));
-        await RestoreAsync(data.Key!);
+        Assert.Equal(1, await RestoreAsync(data.Key!));
         Assert.Equal([Data, Cited, Notes, Title], await RowsAsync("open"));
 
         // A second living person named on the citation is a change to what the issue says.
@@ -626,13 +644,16 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Empty(await RowsAsync("dismissed"));
 
         // Two texts of one record are two issues.
-        await DismissedAsync(await ReadAsync(Title));
+        ReadIssue title = await ReadAsync(Title);
+        await DismissedAsync(title);
         Assert.Contains(Notes, await RowsAsync("open"));
         Assert.Equal([Title], await RowsAsync("dismissed"));
 
-        // A key that names no issue, and one that was never dismissed, are passed over.
-        await DismissedAsync(new ReadIssue("fact_before_birth:gone", "gone"));
-        await RestoreAsync("fact_before_birth:gone", data.Key!);
+        // A key that names no issue is passed over and not counted; an issue that is open already is left so.
+        ReadIssue gone = new("fact_before_birth:gone", "gone");
+        Assert.Equal(0, await CountAsync(await DismissAsync(gone), ct));
+        Assert.Equal(1, await CountAsync(await DismissAsync(gone, title), ct));
+        Assert.Equal(1, await RestoreAsync(gone.Key!, data.Key!));
         Assert.Equal([Title], await RowsAsync("dismissed"));
 
         async Task AssertInvalidAsync(string action, object body)
@@ -719,12 +740,15 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Equal(audited, (await TestAudit.EntriesAsync(factory, ct)).Count);
 
         HashSet<Guid> before = [.. (await TestAudit.EntriesAsync(factory, ct)).Select(a => a.Id)];
-        Assert.Equal(HttpStatusCode.NoContent, (await MakePrivateAsync(records)).StatusCode);
+        Assert.Equal(3, await CountAsync(await MakePrivateAsync(records), ct));
         Assert.Equal(new[] { true, true, true }, await PrivateAsync());
         List<AuditEntry> written = [.. (await TestAudit.EntriesAsync(factory, ct)).Where(a => !before.Contains(a.Id))];
         Assert.Equal(["citation", "research_note", "source"], written.Select(a => a.RecordType).Order(StringComparer.Ordinal));
         Assert.Single(written.Select(a => a.BatchId).Distinct());
         Assert.Equal(["fact_before_birth"], (await IssuesAsync(web, ct)).Select(i => i.GetProperty("kind").GetString()));
+
+        // Sent again, none of them is an issue any more.
+        Assert.Equal(0, await CountAsync(await MakePrivateAsync(records), ct));
     }
 
     [Fact]
@@ -759,11 +783,18 @@ public class IssueTests(PostgresFixture postgres)
             }
         }
 
-        await AssertAnswersAsync(editorWeb, HttpStatusCode.OK, HttpStatusCode.NoContent);
-        await AssertAnswersAsync(adminWeb, HttpStatusCode.OK, HttpStatusCode.NoContent);
+        await AssertAnswersAsync(editorWeb, HttpStatusCode.OK, HttpStatusCode.OK);
+        await AssertAnswersAsync(adminWeb, HttpStatusCode.OK, HttpStatusCode.OK);
         await AssertAnswersAsync(viewerWeb, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden);
         await AssertAnswersAsync(visitor, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized);
         Assert.DoesNotContain("find_issues", (await viewerMcp.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name));
+    }
+
+    // How many issues an action says it acted on.
+    private static async Task<int> CountAsync(HttpResponseMessage answer, CancellationToken ct)
+    {
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        return (await answer.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("count").GetInt32();
     }
 
     private static string Row(JsonElement issue) => string.Join(

@@ -40,7 +40,7 @@ back always needs a backup restore.
 
 Kapwa used to mask citations and research notes about living people. It no longer does: visitors and viewers read them in full unless they are private, including names as written, text, dates and images. Check your tree before you take that version.
 
-No release is tagged, so the two versions are main builds. The one to check with has Issues in the sidebar and still has choices for a masked name's given name and surname on Admin › Access. An install that follows `latest` can skip past it, so set `KAPWA_IMAGE` in `.env` to that build's full commit SHA: the last commit on main before the one that removed those choices. Upgrade to it as described under "Upgrade".
+No release is tagged, so the two versions are main builds. The one to check with has Issues in the sidebar and still has choices for a masked name's given name and surname on Admin › Access. An install that follows `latest` can skip past it, so set `KAPWA_IMAGE` in `.env` to `ghcr.io/alisterpineda/kapwa:<the full commit SHA>`, naming that build's commit: the last one on main before the one that removed those choices. Upgrade to it as described under "Upgrade".
 
 1. On that build, open Issues. For each privacy issue, make its record private, correct it, or dismiss it if you are content for it to show. Issues lists privacy problems only while living people are masked or hidden for visitors or viewers.
 2. Check what Issues does not: transcriptions, translations, "where in the source" and names as written that are linked to no one.

@@ -1,6 +1,5 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, untracked } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
@@ -9,13 +8,14 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
-import { CitationTableItem, CitationTableResult } from '../core/models';
+import { createListLoader } from '../core/list-loader';
+import { CitationTableItem } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { CitationFilterKind, CitationSortKey, citationQuerySpec } from './citations-query';
 
@@ -76,8 +76,6 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
     presence: { hasText: 'Citations with at least one image.', noneText: 'Citations with no images.' },
   },
 };
-
-type Loaded = { result: CitationTableResult; failed: false } | { result: null; failed: true };
 
 /**
  * The citations in the tree as a table: searched by source title, locator or visible names, filtered by source,
@@ -259,17 +257,11 @@ export class CitationsPage {
     },
   });
 
-  protected readonly loaded = toSignal(
-    toObservable(this.ctrl.requestParams).pipe(
-      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap((params) =>
-        this.api.listCitations(params).pipe(
-          map((result): Loaded => ({ result, failed: false })),
-          catchError(() => of<Loaded>({ result: null, failed: true })),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: this.ctrl.requestParams,
+    load: (params) => this.api.listCitations(params),
+  });
+  protected readonly loaded = this.list.loaded;
 
   constructor() {
     effect(() => {

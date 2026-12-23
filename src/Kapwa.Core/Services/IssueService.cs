@@ -50,8 +50,8 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
     }
 
     // Sets the issues aside until the values behind them change. One whose values changed after it was read refuses them
-    // all, since nobody has looked at what it says now.
-    public Task DismissAsync(Actor actor, IReadOnlyList<ReadIssue?>? read, CancellationToken ct) =>
+    // all, since nobody has looked at what it says now. Answers how many issues it acted on, as the other two do.
+    public Task<int> DismissAsync(Actor actor, IReadOnlyList<ReadIssue?>? read, CancellationToken ct) =>
         ChangeAsync(
             actor,
             read?.Select(r => r?.Fingerprint is null ? null : r.Key).ToList(),
@@ -71,7 +71,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             },
             ct);
 
-    public Task RestoreAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
+    public Task<int> RestoreAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
         ChangeAsync(
             actor,
             keys,
@@ -85,7 +85,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             ct);
 
     // Makes private the records the issues are about, each once. One record that cannot be private refuses them all.
-    public Task MakePrivateAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
+    public Task<int> MakePrivateAsync(Actor actor, IReadOnlyList<string?>? keys, CancellationToken ct) =>
         ChangeAsync(
             actor,
             keys,
@@ -99,8 +99,9 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
             ct);
 
     // Runs a write on the issues the keys name, worked out inside its run so that none is acted on after it was fixed.
-    private async Task ChangeAsync(
-        Actor actor, IReadOnlyList<string?>? keys, Func<IEnumerable<Issue>, CancellationToken, Task> change, CancellationToken ct)
+    // Answers how many of them were still issues.
+    private async Task<int> ChangeAsync(
+        Actor actor, IReadOnlyList<string?>? keys, Func<IReadOnlyList<Issue>, CancellationToken, Task> change, CancellationToken ct)
     {
         if (keys is not { Count: > 0 and <= MaxKeys } || keys.Any(k => k is null))
         {
@@ -108,14 +109,17 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, InstanceSett
         }
 
         HashSet<string> wanted = [.. keys.OfType<string>()];
-        await writer.RunAsync(
+        (_, int count) = await writer.RunAsync(
             actor,
             async ct =>
             {
                 await audience.ForAsync(actor, ct);
-                await change((await FindAsync(ct)).Where(i => wanted.Contains(i.Key)), ct);
+                List<Issue> issues = [.. (await FindAsync(ct)).Where(i => wanted.Contains(i.Key))];
+                await change(issues, ct);
+                return issues.Count;
             },
             ct);
+        return count;
     }
 
     // Every issue the data holds now, dismissed or not.

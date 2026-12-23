@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import { routes } from '../app.routes';
 import { IssueListResult, IssueView } from '../core/models';
 import { Toasts } from '../core/toasts';
-import { clearOverlays, findButton, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { clearOverlays, findButton, openRowMenu, typeInto } from '../testing/dialog';
 import { issueView } from '../testing/issue';
 import { pendingRequest } from '../testing/http';
 import { address, openListPage } from '../testing/list-page';
@@ -162,7 +162,7 @@ describe('IssuesPage', () => {
         { key: 'c', fingerprint: 'c-values' },
       ],
     });
-    dismiss.flush(null, noContent);
+    dismiss.flush({ count: 2 });
     await answer(list);
     expect(done).toHaveBeenLastCalledWith('2 issues dismissed');
     expect(bar(root)).toBeNull();
@@ -174,7 +174,7 @@ describe('IssuesPage', () => {
     findButton(bar(root)!, 'Make private')!.click();
     const makePrivate = await pendingRequest(http, '/api/issues/make-private');
     expect(makePrivate.request.body).toEqual({ keys: ['a'] });
-    makePrivate.flush(null, noContent);
+    makePrivate.flush({ count: 1 });
     await answer(page([person]));
     expect(done).toHaveBeenLastCalledWith('Made private');
   });
@@ -207,9 +207,39 @@ describe('IssuesPage', () => {
     http.expectNone((r) => r.url === '/api/issues');
 
     findButton(bar(root)!, 'Make private')!.click();
-    (await pendingRequest(http, '/api/issues/make-private')).flush(null, noContent);
+    (await pendingRequest(http, '/api/issues/make-private')).flush({ count: 2 });
     await answer(page([]));
-    expect(done).toHaveBeenLastCalledWith("Made private: 2 issues' records");
+    expect(done).toHaveBeenLastCalledWith('Made private: records of 2 issues');
+  });
+
+  it('says how many issues were acted on when some were no longer issues', async () => {
+    const { root, answer, http, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    const refused = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const done = vi.spyOn(TestBed.inject(Toasts), 'success').mockImplementation(() => undefined);
+    const list = page([issueView('a', { ...examples[0], canMakePrivate: true }), issueView('b', { ...examples[1], canMakePrivate: true })]);
+    await answer(list);
+
+    const act = async (rowCount: number, button: string, url: string, count: number) => {
+      checkboxes(root)
+        .slice(0, rowCount)
+        .forEach((box) => box.click());
+      harness.detectChanges();
+      findButton(bar(root)!, button)!.click();
+      (await pendingRequest(http, url)).flush({ count });
+      await answer(list);
+    };
+
+    await act(2, 'Make private', '/api/issues/make-private', 1);
+    expect(done).toHaveBeenLastCalledWith('Made private: records of 1 of 2 issues');
+    await act(2, 'Dismiss', '/api/issues/dismiss', 1);
+    expect(done).toHaveBeenLastCalledWith('1 of 2 issues dismissed');
+    expect(refused).not.toHaveBeenCalled();
+
+    await act(1, 'Make private', '/api/issues/make-private', 0);
+    expect(refused).toHaveBeenLastCalledWith('Could not make private', 'It is no longer an issue.');
+    await act(2, 'Dismiss', '/api/issues/dismiss', 0);
+    expect(refused).toHaveBeenLastCalledWith('Could not dismiss', 'They are no longer issues.');
+    expect(done).toHaveBeenCalledTimes(2);
   });
 
   it('reads the list again when an issue changed before it was dismissed', async () => {
@@ -243,7 +273,7 @@ describe('IssuesPage', () => {
     items[1].click();
     const dismiss = await pendingRequest(http, '/api/issues/dismiss');
     expect(dismiss.request.body).toEqual({ issues: [{ key: 'a', fingerprint: 'a-values' }] });
-    dismiss.flush(null, noContent);
+    dismiss.flush({ count: 1 });
     await answer(list);
     expect(done).toHaveBeenLastCalledWith('1 issue dismissed');
 
@@ -257,7 +287,7 @@ describe('IssuesPage', () => {
     dismissed[0].click();
     const restore = await pendingRequest(http, '/api/issues/restore');
     expect(restore.request.body).toEqual({ keys: ['a'] });
-    restore.flush(null, noContent);
+    restore.flush({ count: 1 });
     await answer(page([]));
     expect(done).toHaveBeenLastCalledWith('1 issue restored');
   });

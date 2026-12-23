@@ -21,22 +21,25 @@ public static class IssueEndpoints
 
     public sealed record IssuesRead(IReadOnlyList<ReadIssue?>? Issues = null);
 
+    // How many of the issues sent were acted on; the rest were no longer issues.
+    public sealed record IssuesChanged(int Count);
+
     private static async Task<IResult> DismissAsync(ClaimsPrincipal user, IssueService issues, IssuesRead body, CancellationToken ct)
     {
-        await issues.DismissAsync(ActorClaims.ToWebActor(user), body.Issues, ct);
-        return Results.NoContent();
+        int count = await issues.DismissAsync(ActorClaims.ToWebActor(user), body.Issues, ct);
+        return Results.Ok(new IssuesChanged(count));
     }
 
     private static async Task<IResult> RestoreAsync(ClaimsPrincipal user, IssueService issues, IssueKeys body, CancellationToken ct)
     {
-        await issues.RestoreAsync(ActorClaims.ToWebActor(user), body.Keys, ct);
-        return Results.NoContent();
+        int count = await issues.RestoreAsync(ActorClaims.ToWebActor(user), body.Keys, ct);
+        return Results.Ok(new IssuesChanged(count));
     }
 
     private static async Task<IResult> MakePrivateAsync(ClaimsPrincipal user, IssueService issues, IssueKeys body, CancellationToken ct)
     {
-        await issues.MakePrivateAsync(ActorClaims.ToWebActor(user), body.Keys, ct);
-        return Results.NoContent();
+        int count = await issues.MakePrivateAsync(ActorClaims.ToWebActor(user), body.Keys, ct);
+        return Results.Ok(new IssuesChanged(count));
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, IssueService issues, HttpRequest request, CancellationToken ct) =>

@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucideX } from '@ng-icons/lucide';
@@ -8,15 +8,16 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { fileTypeLabel, formatBytes, shownFileName } from '../core/files';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
-import { FileTableItem, FileTableResult, SourcePageView } from '../core/models';
+import { FileTableItem, SourcePageView } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { FileSheet } from './file-sheet';
 
@@ -82,8 +83,6 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     },
   },
 };
-
-type Loaded = { result: FileTableResult; failed: false; queryKey: string } | { result: null; failed: true; queryKey: string };
 
 /**
  * Lists the source files as a filterable, sortable, paged table. A file's name opens it in the file sheet, keeping
@@ -264,7 +263,6 @@ export class FilesPage {
   private readonly fileId = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('file'))), {
     initialValue: this.route.snapshot.queryParamMap.get('file'),
   });
-  private readonly reloadTick = signal(0);
 
   protected readonly ctrl = createListController<SortKey, FilterKind, ColumnKey>({
     spec: querySpec,
@@ -283,24 +281,11 @@ export class FilesPage {
     },
   });
 
-  private readonly requestKey = computed(() => JSON.stringify(this.ctrl.requestParams()));
-  private readonly request = computed(() => ({
-    params: this.ctrl.requestParams(),
-    key: this.requestKey(),
-    tick: this.reloadTick(),
-  }));
-
-  protected readonly loaded = toSignal(
-    toObservable(this.request).pipe(
-      distinctUntilChanged((a, b) => a.key === b.key && a.tick === b.tick),
-      switchMap(({ params, key }) =>
-        this.api.listFiles(params).pipe(
-          map((result): Loaded => ({ result, failed: false, queryKey: key })),
-          catchError(() => of<Loaded>({ result: null, failed: true, queryKey: key })),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: this.ctrl.requestParams,
+    load: (params) => this.api.listFiles(params),
+  });
+  protected readonly loaded = this.list.loaded;
 
   private readonly facets = computed(() => this.loaded()?.result?.facets ?? null);
   protected readonly typeOptions = computed<FacetOption[]>(() =>
@@ -345,8 +330,7 @@ export class FilesPage {
     // The sheet follows ?file= once the list for the current address has arrived.
     effect(() => {
       const hit = this.shownHit();
-      const state = this.loaded();
-      const listed = state !== undefined && !state.failed && state.queryKey === this.requestKey();
+      const listed = this.list.current();
       untracked(() => {
         if (hit) {
           this.openHit.set(hit);
@@ -382,7 +366,7 @@ export class FilesPage {
     if (sourceId) {
       this.loadSource(sourceId);
     }
-    this.reloadTick.update((n) => n + 1);
+    this.list.reload();
   }
 
   private loadSource(sourceId: string): void {

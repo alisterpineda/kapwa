@@ -57,6 +57,15 @@ public static class WebTestClient
         return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
     }
 
+    // Saves a citation, of the source with the ID given or of a new one, and gives both IDs.
+    public static async Task<(Guid Id, Guid SourceId)> SaveCitationAsync(HttpClient web, object source, object citation, CancellationToken ct)
+    {
+        HttpResponseMessage created = await SendJsonAsync(web, HttpMethod.Post, "/api/citations", source is Guid sourceId ? new { sourceId, citation } : new { source, citation }, ct);
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        JsonElement body = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
+        return (body.GetProperty("citationId").GetGuid(), body.GetProperty("sourceId").GetGuid());
+    }
+
     // Sends a write as the page does: the antiforgery token that /api/auth/me issues goes back in the header.
     public static Task<HttpResponseMessage> SendJsonAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct) =>
         SendAsync(web, method, url, body is null ? null : JsonContent.Create(body), withToken: true, ct);

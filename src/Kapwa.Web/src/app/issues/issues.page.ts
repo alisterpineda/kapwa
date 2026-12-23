@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
@@ -10,12 +10,14 @@ import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
-import { Observable, catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { ListEmpty, ListPager, ListSearch } from '../core/list-chrome';
 import { createListController } from '../core/list-controller';
+import { LoadedList, createListLoader } from '../core/list-loader';
 import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
 import { Toasts } from '../core/toasts';
@@ -42,32 +44,38 @@ const querySpec: ListQuerySpec<'kind', never> = {
   filters: {},
 };
 
-type Loaded = { result: IssueListResult; failed: false; dismissed: boolean } | { result: null; failed: true };
-
 type IssueAction = 'dismiss' | 'restore' | 'make-private';
 
-/** What each action sends, and what a toast says when it worked, for so many issues, or was refused. */
-const issueActions: Record<IssueAction, { send: (edit: EditService, issues: IssueView[]) => Observable<void>; done: (count: number) => string; failed: string }> = {
+/** What each action sends, and what a toast says when it worked, for how many of the issues sent, or did nothing. */
+const issueActions: Record<
+  IssueAction,
+  {
+    send: (edit: EditService, issues: IssueView[]) => Observable<{ count: number }>;
+    done: (count: number, sent: number) => string;
+    failed: string;
+  }
+> = {
   dismiss: {
     send: (edit, issues) => edit.dismissIssues(issues.map(({ key, fingerprint }) => ({ key, fingerprint }))),
-    done: (count) => `${counted(count)} dismissed`,
+    done: (count, sent) => `${counted(count, sent)} dismissed`,
     failed: 'Could not dismiss',
   },
   restore: {
     send: (edit, issues) => edit.restoreIssues(issues.map((issue) => issue.key)),
-    done: (count) => `${counted(count)} restored`,
+    done: (count, sent) => `${counted(count, sent)} restored`,
     failed: 'Could not restore',
   },
   'make-private': {
     send: (edit, issues) => edit.makeIssueRecordsPrivate(issues.map((issue) => issue.key)),
     // Several issues can share a record, so records are not counted.
-    done: (count) => (count === 1 ? 'Made private' : `Made private: ${count} issues' records`),
+    done: (count, sent) => (sent === 1 ? 'Made private' : `Made private: records of ${counted(count, sent)}`),
     failed: 'Could not make private',
   },
 };
 
-function counted(count: number): string {
-  return `${count} ${count === 1 ? 'issue' : 'issues'}`;
+/** "2 issues", or "1 of 2 issues" when the server passed over some that were no longer issues. */
+function counted(count: number, sent: number): string {
+  return count === sent ? countText(count, 'issue') : `${count} of ${countText(sent, 'issue')}`;
 }
 
 /**
@@ -253,29 +261,11 @@ export class IssuesPage {
     extraParams: () => stateParams(this.issueState()),
   });
 
-  /** Bumped after an action, so the list is read again. */
-  private readonly acted = signal(0);
-
-  protected readonly loaded = toSignal(
-    toObservable(
-      computed(() => ({
-        params: { ...this.ctrl.requestParams(), ...stateParams(this.issueState()) },
-        acted: this.acted(),
-      })),
-    ).pipe(
-      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap(({ params }) =>
-        this.api.listIssues(params).pipe(
-          map((result): Loaded => ({
-            result,
-            failed: false,
-            dismissed: params['state'] === 'dismissed',
-          })),
-          catchError(() => of<Loaded>({ result: null, failed: true })),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: () => ({ ...this.ctrl.requestParams(), ...stateParams(this.issueState()) }),
+    load: (params) => this.api.listIssues(params),
+  });
+  protected readonly loaded = this.list.loaded;
 
   private readonly issues = computed<IssueView[]>(() => this.loaded()?.result?.results ?? []);
 
@@ -285,17 +275,17 @@ export class IssuesPage {
    */
   protected readonly dismissedShown = computed(() => {
     const loaded = this.loaded();
-    return loaded?.failed === false && loaded.dismissed;
+    return loaded?.failed === false && loaded.params['state'] === 'dismissed';
   });
 
   /** The keys of the ticked rows, none each time the list loads. */
-  protected readonly selection = linkedSignal<Loaded | undefined, ReadonlySet<string>>({
+  protected readonly selection = linkedSignal<LoadedList<IssueListResult> | undefined, ReadonlySet<string>>({
     source: () => this.loaded(),
     computation: () => new Set<string>(),
   });
 
   /** Whether an action is on its way, until it is refused or the list it changed has loaded. */
-  protected readonly busy = linkedSignal<Loaded | undefined, boolean>({
+  protected readonly busy = linkedSignal<LoadedList<IssueListResult> | undefined, boolean>({
     source: () => this.loaded(),
     computation: () => false,
   });
@@ -319,21 +309,26 @@ export class IssuesPage {
   }
 
   /**
-   * Acts on the issues and reads the list again. A refusal is said in a toast and leaves the ticks as they are, unless an
-   * issue changed since it was read: the list is then read again, to show what it says now.
+   * Acts on the issues and reads the list again. The toast counts the issues acted on, and says so when there were none
+   * left. A refusal is said in a toast and leaves the ticks as they are, unless an issue changed since it was read: the
+   * list is then read again, to show what it says now.
    */
   protected act(action: IssueAction, issues: IssueView[]): void {
     const { send, done, failed } = issueActions[action];
     this.busy.set(true);
     send(this.edit, issues).subscribe({
-      next: () => {
-        this.toasts.success(done(issues.length));
-        this.acted.update((n) => n + 1);
+      next: ({ count }) => {
+        if (count === 0) {
+          this.toasts.error(failed, issues.length === 1 ? 'It is no longer an issue.' : 'They are no longer issues.');
+        } else {
+          this.toasts.success(done(count, issues.length));
+        }
+        this.list.reload();
       },
       error: (error: unknown) => {
         this.toasts.error(failed, writeMessage(error));
         if (error instanceof HttpErrorResponse && error.error?.code === 'issue_changed') {
-          this.acted.update((n) => n + 1);
+          this.list.reload();
         } else {
           this.busy.set(false);
         }

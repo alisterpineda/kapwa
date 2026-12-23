@@ -79,18 +79,21 @@ export class EditService {
     return this.http.put<void>('/api/admin/system', { siteName });
   }
 
-  /** Dismisses the issues as they were read; refused whole with `issue_changed` when the values behind one changed since. */
-  dismissIssues(issues: { key: string; fingerprint: string }[]): Observable<void> {
-    return this.http.post<void>('/api/issues/dismiss', { issues });
+  /**
+   * Dismisses the issues as they were read; refused whole with `issue_changed` when the values behind one changed since.
+   * This and the next two answer how many issues they acted on, passing over any that is no longer one.
+   */
+  dismissIssues(issues: { key: string; fingerprint: string }[]): Observable<{ count: number }> {
+    return this.http.post<{ count: number }>('/api/issues/dismiss', { issues });
   }
 
-  restoreIssues(keys: string[]): Observable<void> {
-    return this.http.post<void>('/api/issues/restore', { keys });
+  restoreIssues(keys: string[]): Observable<{ count: number }> {
+    return this.http.post<{ count: number }>('/api/issues/restore', { keys });
   }
 
   /** Makes the record behind each issue private; refused whole when one of the records cannot be. */
-  makeIssueRecordsPrivate(keys: string[]): Observable<void> {
-    return this.http.post<void>('/api/issues/make-private', { keys });
+  makeIssueRecordsPrivate(keys: string[]): Observable<{ count: number }> {
+    return this.http.post<{ count: number }>('/api/issues/make-private', { keys });
   }
 
   createPerson(person: NewPerson): Observable<{ id: string }> {

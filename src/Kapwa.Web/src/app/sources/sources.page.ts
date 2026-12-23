@@ -1,7 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, Signal, computed, inject } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
@@ -10,14 +9,14 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
-import { EMPTY, catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
-import { SourceTableResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { NewRecords } from '../edit/new-records';
 
@@ -69,8 +68,6 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     presence: { hasText: 'Sources with at least one file.', noneText: 'Sources with no files.' },
   },
 };
-
-type Loaded = { result: SourceTableResult; failed: false } | { result: null; failed: true };
 
 /** Lists the sources in the tree as a filterable, sortable, paged table. */
 @Component({
@@ -250,32 +247,27 @@ export class SourcesPage {
       this.api.sourceRepositories(params).pipe(map((r) => r.options.map((o) => ({ value: o.id, label: o.untrusted.label, count: o.count })))),
   });
 
-  protected readonly loaded = toSignal(
-    toObservable(this.ctrl.requestParams).pipe(
-      distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap((params) =>
-        this.api.listSources(params).pipe(
-          map((result): Loaded => ({ result, failed: false })),
-          catchError((err: unknown) => {
-            // An audience without source files cannot filter or sort by files: strip those params from a shared link and reload.
-            const q = this.ctrl.query();
-            const hasFilesParam = q.sort === 'files' || q.filters.some((f) => f.kind === 'files');
-            if (err instanceof HttpErrorResponse && err.status === 400 && hasFilesParam) {
-              this.ctrl.navigate({
-                ...q,
-                filters: q.filters.filter((f) => f.kind !== 'files'),
-                sort: q.sort === 'files' ? 'added' : q.sort,
-                dir: q.sort === 'files' ? 'desc' : q.dir,
-                page: 1,
-              });
-              return EMPTY;
-            }
-            return of<Loaded>({ result: null, failed: true });
-          }),
-        ),
-      ),
-    ),
-  );
+  private readonly list = createListLoader({
+    params: this.ctrl.requestParams,
+    load: (params) => this.api.listSources(params),
+    recover: (error) => {
+      // An audience without source files cannot filter or sort by files: strip those params from a shared link and reload.
+      const q = this.ctrl.query();
+      const hasFilesParam = q.sort === 'files' || q.filters.some((f) => f.kind === 'files');
+      if (!(error instanceof HttpErrorResponse && error.status === 400 && hasFilesParam)) {
+        return false;
+      }
+      this.ctrl.navigate({
+        ...q,
+        filters: q.filters.filter((f) => f.kind !== 'files'),
+        sort: q.sort === 'files' ? 'added' : q.sort,
+        dir: q.sort === 'files' ? 'desc' : q.dir,
+        page: 1,
+      });
+      return true;
+    },
+  });
+  protected readonly loaded = this.list.loaded;
 
   protected readonly showsFiles: Signal<boolean> = computed(() => this.loaded()?.result?.showsFiles ?? this.session.canEdit());
 }

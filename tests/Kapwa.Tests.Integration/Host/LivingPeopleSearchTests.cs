@@ -59,26 +59,15 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked", givenName: "initial"), ct);
+        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
 
         Assert.Empty(await ResultsAsync(anonymous, "/api/search?q=ana", ct));
         Assert.Empty(await ResultsAsync(anonymous, "/api/search?q=anita", ct));
         List<JsonElement> reyes = await ResultsAsync(anonymous, "/api/search?q=reyes", ct);
         Assert.Equal([ana, al], reyes.Select(h => h.GetProperty("id").GetGuid()));
-        Assert.Equal("A. Reyes", reyes[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("Living Reyes", reyes[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("Al Reyes", reyes[1].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-        Assert.Equal(ana, Assert.Single(await ResultsAsync(anonymous, "/api/search?q=a.%20reyes", ct)).GetProperty("id").GetGuid());
-
-        // Hidden people count toward neither the limit nor the truncated flag.
-        await SetVisitorsAsync(adminWeb, Audience("hidden"), ct);
-        JsonElement limited = await WebTestClient.GetOkAsync(anonymous, "/api/search?q=reyes&limit=1", ct);
-        Assert.Equal(al, Assert.Single(limited.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
-        Assert.False(limited.GetProperty("truncated").GetBoolean());
-
-        // The newest person is hidden, and the recent list still holds one and is not truncated.
-        JsonElement recent = await WebTestClient.GetOkAsync(anonymous, "/api/persons?limit=1", ct);
-        Assert.Equal(al, Assert.Single(recent.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
-        Assert.False(recent.GetProperty("truncated").GetBoolean());
+        Assert.Equal(ana, Assert.Single(await ResultsAsync(anonymous, "/api/search?q=living%20reyes", ct)).GetProperty("id").GetGuid());
 
         // An editor finds her by her full name.
         Assert.Equal(ana, Assert.Single(await ResultsAsync(editorWeb, "/api/search?q=ana", ct)).GetProperty("id").GetGuid());
@@ -120,7 +109,7 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", givenName: "initial"), Audience("visible"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
 
         List<Guid> editorOrder = [.. (await ResultsAsync(editorWeb, "/api/search?q=reyes", ct)).Select(h => h.GetProperty("id").GetGuid())];
         List<Guid> visitorOrder = [.. (await ResultsAsync(anonymous, "/api/search?q=reyes", ct)).Select(h => h.GetProperty("id").GetGuid())];

@@ -93,14 +93,14 @@ public class PlaceListTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
-        // Viewer with Masked (facts=false): Ana's birth at Maribojoc is protected, so only Al's death counts (1 fact, 1 person).
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("hidden"), Audience("masked", facts: false), ct)).StatusCode);
+        // A masked viewer: Ana's birth at Maribojoc is withheld, so only Al's death counts (1 fact, 1 person).
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         JsonElement viewerList = await WebTestClient.GetOkAsync(viewerWeb, "/api/places/list", ct);
         JsonElement maribojocViewer = Row(viewerList, seed.Maribojoc);
         Assert.Equal(1, maribojocViewer.GetProperty("factCount").GetInt32());
         Assert.Equal(1, maribojocViewer.GetProperty("personCount").GetInt32());
 
-        // Visitor with Hidden: same — Ana's birth is excluded from factCount and personCount.
+        // A masked visitor: the same, Ana's birth is excluded from factCount and personCount.
         JsonElement visitorList = await WebTestClient.GetOkAsync(anonymous, "/api/places/list", ct);
         JsonElement maribojocVisitor = Row(visitorList, seed.Maribojoc);
         Assert.Equal(1, maribojocVisitor.GetProperty("factCount").GetInt32());

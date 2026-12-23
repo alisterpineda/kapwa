@@ -7,9 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The citations list: every live citation, searched by source title, locator or visible names, filtered, sorted and
-// paged in the database. Audience rules are applied before filtering and sorting so masked citations withhold their
-// date and image count and hidden people never appear in names, counts, search or sorts.
+// The citations list: every live citation, searched by source title, locator, names or text, filtered, sorted and
+// paged in the database. What an audience may not read is left out by the context's filters.
 public class CitationListService(KapwaDbContext db, ReadAudience audience)
 {
     private const string SearchFacet = "q";
@@ -32,14 +31,13 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             return new CitationTableResult([], total, query.Page, query.PageSize);
         }
 
-        Dictionary<Guid, PageRow> shown = await Rows(listing.Rules, [.. pageIds])
+        Dictionary<Guid, PageRow> shown = await Rows([.. pageIds])
             .Select(r => new PageRow
             {
                 Id = r.Id,
                 SourceId = r.SourceId,
                 SourceTitle = r.SourceTitle,
                 Locator = r.Locator,
-                Masked = r.Masked,
                 NameCount = r.NameCount,
                 UnlinkedCount = r.UnlinkedCount,
                 ImageCount = r.ImageCount,
@@ -48,19 +46,16 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             })
             .ToDictionaryAsync(r => r.Id, ct);
 
-        Guid[] unmaskedIds = [.. pageIds.Where(id => !shown[id].Masked)];
-        Dictionary<Guid, DateView?> dates = unmaskedIds.Length == 0
-            ? []
-            : (await (
-                from c in db.Citations.AsNoTracking()
-                join s in db.Sources.AsNoTracking() on c.SourceId equals s.Id
-                where unmaskedIds.Contains(c.Id)
-                select new { Citation = c, Source = s })
-                .ToListAsync(ct))
-                .ToDictionary(x => x.Citation.Id, x => ReadQueries.RecordDate(x.Citation, x.Source));
+        Dictionary<Guid, DateView?> dates = (await (
+            from c in db.Citations.AsNoTracking()
+            join s in db.Sources.AsNoTracking() on c.SourceId equals s.Id
+            where pageIds.Contains(c.Id)
+            select new { Citation = c, Source = s })
+            .ToListAsync(ct))
+            .ToDictionary(x => x.Citation.Id, x => ReadQueries.RecordDate(x.Citation, x.Source));
 
         IQueryable<CitationName> pageNames = db.CitationNames.AsNoTracking().Where(n => pageIds.Contains(n.CitationId));
-        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(pageNames, listing.Rules, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(pageNames, ct);
 
         List<CitationTableItem> items = [.. pageIds.Select(id =>
         {
@@ -68,7 +63,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             return new CitationTableItem(
                 row.Id,
                 row.SourceId,
-                row.Masked ? null : dates.GetValueOrDefault(row.Id),
+                dates.GetValueOrDefault(row.Id),
                 row.NameCount,
                 row.UnlinkedCount,
                 row.ImageCount,
@@ -129,14 +124,15 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
 
     private async Task<Listing> ListingAsync(Actor actor, CitationListQuery query, CancellationToken ct)
     {
-        AudienceRules rules = await audience.ForAsync(actor, ct);
-        Listing listing = new(Rows(rules), rules);
+        // Called before the first query, since it sets whether the context leaves out private records.
+        await audience.ForAsync(actor, ct);
+        Listing listing = new(Rows());
 
         if (query.Text is not null)
         {
             string normalized = ListRules.NormalizeQuery(query.Text);
             string like = $"%{ListQuery.EscapeLike(query.Text.Trim())}%";
-            listing.Filters.Add((SearchFacet, Found(rules, normalized, like)));
+            listing.Filters.Add((SearchFacet, Found(normalized, like)));
         }
 
         if (query.Sources is { Count: > 0 } sources)
@@ -183,20 +179,16 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             listing.Filters.Add(("unlinked", r => hasUnlinked ? r.UnlinkedCount > 0 : r.UnlinkedCount == 0));
         }
 
-        // On a masked citation, images are withheld (ImageCount is null), so it passes neither has nor none.
         if (query.HasImages is { } hasImages)
         {
-            listing.Filters.Add(("images", r => r.ImageCount != null && (hasImages ? r.ImageCount > 0 : r.ImageCount == 0)));
+            listing.Filters.Add(("images", r => hasImages ? r.ImageCount > 0 : r.ImageCount == 0));
         }
 
         return listing;
     }
 
-    private IQueryable<Row> Rows(AudienceRules rules, Guid[]? only = null)
+    private IQueryable<Row> Rows(Guid[]? only = null)
     {
-        Guid[] hidden = [.. rules.HiddenIds];
-        Guid[] maskedCitations = [.. rules.MaskedCitationIds];
-
         IQueryable<Citation> citations = db.Citations.AsNoTracking();
         IQueryable<CitationName> names = db.CitationNames.AsNoTracking();
         IQueryable<CitationImage> images = db.CitationImages.AsNoTracking();
@@ -207,12 +199,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             images = images.Where(i => only.Contains(i.CitationId));
         }
 
-        // Visible names: leave out names linked to hidden people.
-        IQueryable<CitationName> visibleNames = hidden.Length == 0
-            ? names
-            : names.Where(n => n.PersonId == null || !hidden.Contains(n.PersonId.Value));
-
-        var nameCounts = visibleNames
+        var nameCounts = names
             .GroupBy(n => n.CitationId)
             .Select(g => new
             {
@@ -232,8 +219,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             from nc in namesFound.DefaultIfEmpty()
             join ic in imageCounts on c.Id equals ic.CitationId into imagesFound
             from ic in imagesFound.DefaultIfEmpty()
-            let isMasked = maskedCitations.Contains(c.Id)
-            let recordSortDate = isMasked ? (DateOnly?)null : c.SortDate ?? s.SortDate
+            let recordSortDate = c.SortDate ?? s.SortDate
             select new Row
             {
                 Id = c.Id,
@@ -241,47 +227,28 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 SourceTitle = s.Title,
                 SourceSearchText = s.SearchText,
                 Locator = c.Locator,
-                Masked = isMasked,
                 RecordSortDate = recordSortDate,
                 RecordYear = recordSortDate != null ? recordSortDate.Value.Year : null,
                 NameCount = (int?)nc.Total ?? 0,
                 UnlinkedCount = (int?)nc.Unlinked ?? 0,
-                ImageCount = isMasked ? null : (int?)ic.Count ?? 0,
+                ImageCount = (int?)ic.Count ?? 0,
                 CreatedAt = c.CreatedAt,
                 IsPrivate = c.IsPrivate || s.IsPrivate,
             };
     }
 
-    // Matches source title, locator, any visible citation name (for a protected masked person, only their masked display name),
-    // or the transcription or a translation of a citation that is not masked.
-    private Expression<Func<Row, bool>> Found(AudienceRules rules, string normalized, string like)
+    // Matches source title, locator, any citation name, or the transcription or a translation.
+    private Expression<Func<Row, bool>> Found(string normalized, string like)
     {
-        Guid[] protectedIds = [.. rules.CitationsProtectedIds];
-        IQueryable<Guid> byText = BrowseService.MatchingByText(db, normalized, [.. rules.MaskedCitationIds]);
-        Guid[] maskedNameFound = [.. rules.CitationsProtectedIds
-            .Where(id => !rules.IsHidden(id) && TextNormalizer.Normalize(rules.MaskedName(id)?.Display ?? "").Contains(normalized, StringComparison.Ordinal))];
-
-        IQueryable<Guid> byUnprotectedName = db.CitationNames
-            .Where(n => n.SearchText.Contains(normalized) && (n.PersonId == null || !protectedIds.Contains(n.PersonId.Value)))
-            .Select(n => n.CitationId);
-
-        if (maskedNameFound.Length == 0)
-        {
-            return r => r.SourceSearchText.Contains(normalized)
-                || (r.Locator != null && EF.Functions.ILike(r.Locator, like, "\\"))
-                || byUnprotectedName.Contains(r.Id)
-                || byText.Contains(r.Id);
-        }
-
-        IQueryable<Guid> byMaskedName = db.CitationNames
-            .Where(n => n.PersonId != null && maskedNameFound.Contains(n.PersonId.Value))
+        IQueryable<Guid> byText = BrowseService.MatchingByText(db, normalized);
+        IQueryable<Guid> byName = db.CitationNames
+            .Where(n => n.SearchText.Contains(normalized))
             .Select(n => n.CitationId);
 
         return r => r.SourceSearchText.Contains(normalized)
             || (r.Locator != null && EF.Functions.ILike(r.Locator, like, "\\"))
-            || byUnprotectedName.Contains(r.Id)
-            || byText.Contains(r.Id)
-            || byMaskedName.Contains(r.Id);
+            || byName.Contains(r.Id)
+            || byText.Contains(r.Id);
     }
 
     private static IQueryable<Row> Ordered(IQueryable<Row> rows, CitationListQuery query)
@@ -298,15 +265,13 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             CitationListQuery.ByDate => By(r => r.RecordSortDate, r => r.RecordSortDate == null),
             CitationListQuery.ByNames => By(r => r.NameCount),
             CitationListQuery.ByUnlinked => By(r => r.UnlinkedCount),
-            _ => By(r => r.ImageCount, r => r.ImageCount == null),
+            _ => By(r => r.ImageCount),
         };
     }
 
-    private sealed class Listing(IQueryable<Row> rows, AudienceRules rules)
+    private sealed class Listing(IQueryable<Row> rows)
     {
         private readonly FacetedListing<Row> inner = new(rows);
-
-        public AudienceRules Rules { get; } = rules;
 
         public List<(string Facet, Expression<Func<Row, bool>> Keeps)> Filters => inner.Filters;
 
@@ -325,8 +290,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
 
         public string? Locator { get; init; }
 
-        public bool Masked { get; init; }
-
         public DateOnly? RecordSortDate { get; init; }
 
         public int? RecordYear { get; init; }
@@ -335,7 +298,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
 
         public int UnlinkedCount { get; init; }
 
-        public int? ImageCount { get; init; }
+        public int ImageCount { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
 
@@ -352,13 +315,11 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
 
         public string? Locator { get; init; }
 
-        public bool Masked { get; init; }
-
         public int NameCount { get; init; }
 
         public int UnlinkedCount { get; init; }
 
-        public int? ImageCount { get; init; }
+        public int ImageCount { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
 

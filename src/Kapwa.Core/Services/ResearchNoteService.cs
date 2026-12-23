@@ -14,7 +14,7 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     public async Task<ResearchNoteView?> GetAsync(Actor actor, Guid noteId, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        ResearchNote? note = await ReadQueries.VisibleResearchNotes(db, rules).FirstOrDefaultAsync(n => n.Id == noteId, ct);
+        ResearchNote? note = await db.ResearchNotes.AsNoTracking().FirstOrDefaultAsync(n => n.Id == noteId, ct);
         if (note is null)
         {
             return null;
@@ -173,7 +173,11 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             .OrderBy(p => p.CreatedAt)
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
-        ILookup<Guid, Guid> participantsOf = participants.ToLookup(p => p.FactId, p => p.PersonId);
+        ILookup<Guid, FactParticipant> participantsOf = participants.ToLookup(p => p.FactId);
+        var sharedFacts = factRows
+            .Select(r => (r.LinkId, r.Fact, Share: rules.ShareOf(participantsOf[r.Fact.Id].Select(p => (p.PersonId, p.Role)))))
+            .Where(r => r.Share != FactShare.Dropped)
+            .ToList();
 
         Guid[] personIds =
         [
@@ -207,7 +211,7 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             .ToListAsync(ct);
         var noteRows = await (
             from l in db.ResearchNoteLinks.AsNoTracking()
-            from n in ReadQueries.VisibleResearchNotes(db, rules)
+            from n in db.ResearchNotes.AsNoTracking()
             where (l.NoteId == note.Id && n.Id == l.LinkedNoteId) || (l.LinkedNoteId == note.Id && n.Id == l.NoteId)
             orderby l.CreatedAt, l.Id
             select new { LinkId = l.Id, n.Id, n.State, n.Date, n.Title })
@@ -223,13 +227,13 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             People: [.. personRows.Select(r => new ResearchNotePersonView(r.LinkId, Related(r.PersonId)))],
             Facts:
             [
-                .. factRows.Select(r => new ResearchNoteFactView(
+                .. sharedFacts.Select(r => new ResearchNoteFactView(
                     r.LinkId,
                     r.Fact.Id,
                     r.Fact.Type,
-                    ReadQueries.ViewDate(r.Fact),
-                    [.. participantsOf[r.Fact.Id].Distinct().Select(Related)],
-                    new UntrustedResearchNoteFactText(r.Fact.Value))),
+                    r.Share == FactShare.Stripped ? null : ReadQueries.ViewDate(r.Fact),
+                    [.. participantsOf[r.Fact.Id].Select(p => p.PersonId).Distinct().Select(Related)],
+                    new UntrustedResearchNoteFactText(r.Share == FactShare.Stripped ? null : r.Fact.Value))),
             ],
             Relationships:
             [

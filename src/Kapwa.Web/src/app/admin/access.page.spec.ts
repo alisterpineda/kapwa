@@ -11,19 +11,8 @@ import { SessionService } from '../core/session.service';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 
-const visitorsDefault: AudienceSettingsView = {
-  level: 'masked',
-  givenName: 'hidden',
-  surname: 'full',
-  facts: false,
-  relationships: true,
-  photo: false,
-  notes: false,
-  externalIds: false,
-  citationsInFull: false,
-  sourceFiles: false,
-};
-const viewersDefault: AudienceSettingsView = { ...visitorsDefault, level: 'visible', sourceFiles: true };
+const visitorsDefault: AudienceSettingsView = { level: 'masked', sourceFiles: false };
+const viewersDefault: AudienceSettingsView = { level: 'visible', sourceFiles: true };
 
 describe('AccessPage', () => {
   let http: HttpTestingController;
@@ -55,11 +44,9 @@ describe('AccessPage', () => {
     return root.querySelector<HTMLButtonElement>('#public-access-switch')!;
   }
 
-  function clickPreset(label: string): void {
-    const btn = Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((b) =>
-      b.textContent?.includes(label),
-    )!;
-    btn.click();
+  function click(selector: string): void {
+    root.querySelector<HTMLElement>(selector)!.click();
+    harness.detectChanges();
   }
 
   const recentDeaths = 'Enter a whole number from 1 to 110, or leave it empty.';
@@ -141,51 +128,47 @@ describe('AccessPage', () => {
 
     await open(false, visitorsDefault);
     let text = await confirmText();
-    expect(text).toContain("Living people will show as 'Living' and their surname, with their relationships and nothing else.");
+    expect(text).toContain("Living people will show as 'Living' and their surname, with their sex and family ties.");
     expect(text).toContain('No source files will show.');
     expect(text).not.toContain('living people included');
 
     // An edit not yet saved does not change what the dialog describes.
-    root.querySelector<HTMLElement>('#visitors-level-hidden')!.click();
-    harness.detectChanges();
-    expect(await confirmText()).toContain("Living people will show as 'Living' and their surname");
+    click('#visitors-source-files');
+    expect(await confirmText()).toContain('No source files will show.');
 
     // Once saved, it does.
     findButton(root, 'Save')!.click();
     (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
     harness.detectChanges();
     text = await confirmText();
-    expect(text).toContain('Living people will not show at all.');
-    expect(text).toContain('No source files will show.');
+    expect(text).toContain('Source files will show.');
+    expect(text).not.toContain('No source files will show.');
   });
 
-  it('fills the masked fields from a preset, shows Custom after a change by hand, supports Discard, and saves both audiences', async () => {
+  it('offers Visible or Masked and source files for each audience and saves both', async () => {
     await open(false, visitorsDefault);
-    expect(root.textContent).toContain('Living people');
 
-    const surnamePreset = Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((b) =>
-      b.textContent?.includes('Surname only'),
-    )!;
-    expect(surnamePreset.getAttribute('aria-pressed')).toBe('true');
-    expect(root.textContent).toContain('Living Reyes');
+    const audiences = Array.from(root.querySelectorAll('app-audience-fields'));
+    expect(audiences).toHaveLength(2);
+    for (const fields of audiences) {
+      const options = Array.from(fields.querySelectorAll('button[aria-pressed]')).map((button) => button.textContent!.trim());
+      expect(options).toEqual(['Visible', 'Masked']);
+      expect(fields.querySelectorAll('button[role="switch"]')).toHaveLength(1);
+      expect(fields.textContent).toContain('Source files');
+    }
+    expect(root.querySelector('[role="checkbox"]')).toBeNull();
+    expect(root.textContent).not.toContain('Preset');
+    expect(root.textContent).not.toContain('Customize details');
 
-    clickPreset('Initial and surname');
-    harness.detectChanges();
-    expect(root.textContent).toContain('E. Reyes');
-    expect(root.textContent).toContain('Unsaved changes');
-
-    findButton(root, 'Customize details')!.click();
-    harness.detectChanges();
-    root.querySelector<HTMLElement>('#visitors-photo')!.click();
-    harness.detectChanges();
-    expect(root.textContent).toContain('Custom');
-
+    click('#visitors-source-files');
+    click('button[hlmTabsTrigger="viewers"]');
+    click('#viewers-level-masked');
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({
-      visitors: { ...visitorsDefault, givenName: 'initial', photo: true },
-      viewers: viewersDefault,
+    expect(put.request.body).toStrictEqual({
+      visitors: { level: 'masked', sourceFiles: true },
+      viewers: { level: 'masked', sourceFiles: true },
       recentDeathYears: null,
     });
     put.flush({ code: 'invalid_value', message: 'Unknown level.' }, { status: 400, statusText: 'Bad Request' });
@@ -195,23 +178,51 @@ describe('AccessPage', () => {
     // Discard restores the saved settings.
     findButton(root, 'Discard')!.click();
     harness.detectChanges();
-    expect(root.textContent).toContain('Living Reyes');
     expect(findButton(root, 'Discard')).toBeUndefined();
+    expect(root.querySelector('#viewers-level-visible')!.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('#visitors-source-files')!.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows how a masked person reads and links to Issues, only for a masked audience', async () => {
+    await open(false, visitorsDefault);
+    const visitors = root.querySelector('app-audience-fields')!;
+    const link = visitors.querySelector<HTMLAnchorElement>('a[href="/issues"]')!;
+    expect(link.textContent!.trim()).toBe('Issues');
+    expect(visitors.textContent).toContain('Citations and research notes about living people show unless they are private.');
+    expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
+    expect(root.querySelectorAll('app-audience-fields')[1].querySelector('a[href="/issues"]')).toBeNull();
+
+    click('#visitors-level-visible');
+    expect(visitors.querySelector('a[href="/issues"]')).toBeNull();
+    expect(root.querySelector('app-audience-preview')!.textContent).toContain('Elena Reyes');
+  });
+
+  it('reads a stored level it does not know as Masked', async () => {
+    const stored = { level: 'obscured', sourceFiles: false } as unknown as AudienceSettingsView;
+    await open(false, stored);
+    expect(root.querySelector('#visitors-level-masked')!.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+
+    click('#visitors-source-files');
+    findButton(root, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/access/living');
+    expect((put.request.body as { visitors: AudienceSettingsView }).visitors).toStrictEqual({ level: 'masked', sourceFiles: true });
+    put.flush(null, noContent);
   });
 
   it('keeps Save disabled until a living-people setting changes', async () => {
-    await open(false, visitorsDefault, { ...viewersDefault, level: 'hidden' });
+    await open(false, { ...visitorsDefault, level: 'visible' });
     expect(findButton(root, 'Save')!.disabled).toBe(true);
 
-    root.querySelector<HTMLElement>('#visitors-level-hidden')!.click();
-    harness.detectChanges();
+    click('#visitors-level-masked');
     expect(findButton(root, 'Save')!.disabled).toBe(false);
 
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.body).toEqual({
-      visitors: { ...visitorsDefault, level: 'hidden' },
-      viewers: { ...viewersDefault, level: 'hidden' },
+      visitors: visitorsDefault,
+      viewers: viewersDefault,
       recentDeathYears: null,
     });
     put.flush(null, noContent);
@@ -228,8 +239,7 @@ describe('AccessPage', () => {
 
   it('warns before navigating away with unsaved changes', async () => {
     await open(false, visitorsDefault);
-    clickPreset('Anonymous');
-    harness.detectChanges();
+    click('#visitors-source-files');
 
     const router = TestBed.inject(Router);
     const blocked = router.navigateByUrl('/admin/users');
@@ -254,7 +264,7 @@ describe('AccessPage', () => {
   });
 
   it('stages server defaults when Reset to defaults is clicked and hides the button once at defaults', async () => {
-    await open(false, { ...visitorsDefault, level: 'hidden' }, { ...viewersDefault, sourceFiles: false });
+    await open(false, { ...visitorsDefault, level: 'visible' }, { ...viewersDefault, sourceFiles: false });
     expect(findButton(root, 'Reset to defaults')).toBeTruthy();
     expect(findButton(root, 'Save')!.disabled).toBe(true);
 
@@ -283,8 +293,7 @@ describe('AccessPage', () => {
 
   it('does not block navigating to /signed-out after the session is cleared', async () => {
     await open(false, visitorsDefault);
-    clickPreset('Anonymous');
-    harness.detectChanges();
+    click('#visitors-source-files');
 
     TestBed.inject(SessionService).user.set(null);
     const router = TestBed.inject(Router);
@@ -380,14 +389,11 @@ describe('AccessPage', () => {
     };
 
     await open(true);
-    root.querySelector<HTMLElement>('#visitors-level-hidden')!.click();
-    harness.detectChanges();
+    click('#visitors-level-masked');
     await saveWithoutAsking();
 
-    root.querySelector<HTMLButtonElement>('button[hlmTabsTrigger="viewers"]')!.click();
-    harness.detectChanges();
-    root.querySelector<HTMLElement>('#viewers-level-hidden')!.click();
-    harness.detectChanges();
+    click('button[hlmTabsTrigger="viewers"]');
+    click('#viewers-level-masked');
     await saveWithoutAsking();
   });
 

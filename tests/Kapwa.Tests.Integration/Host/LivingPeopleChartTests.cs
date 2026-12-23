@@ -16,14 +16,13 @@ namespace Kapwa.Tests.Integration.Host;
 public class LivingPeopleChartTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Charts_drop_a_hidden_person_and_every_branch_reached_only_through_them()
+    public async Task Charts_keep_every_branch_through_a_masked_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
 
@@ -71,69 +70,39 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("hidden"), ct);
+        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
 
-        // Hidden: the line through L is gone from the chart, and L has no pages of their own.
-        string fromG = (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{g}/descendants?generations=2", ct)).GetRawText();
-        Assert.Contains(d.ToString(), fromG);
-        Assert.DoesNotContain(l.ToString(), fromG);
-        Assert.DoesNotContain(i.ToString(), fromG);
-
-        JsonElement beyond = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{p}/descendants", ct);
-        Assert.False(ChildOf(beyond.GetProperty("root")).GetProperty("childrenBeyond").GetBoolean());
-        JsonElement editorBeyond = await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{p}/descendants", ct);
-        Assert.True(ChildOf(editorBeyond.GetProperty("root")).GetProperty("childrenBeyond").GetBoolean());
-
-        JsonElement infant = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{i}", ct);
-        Assert.Empty(infant.GetProperty("relationships").EnumerateArray());
-        JsonElement infantPedigree = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{i}/pedigree", ct);
-        Assert.Single(infantPedigree.GetProperty("slots").EnumerateArray());
-        Assert.True((await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{i}/pedigree", ct)).GetProperty("slots").GetArrayLength() > 1);
-
-        // D's sister L is no sibling in the tree, by the list or by the count on D's slot.
-        Assert.DoesNotContain(l.ToString(), (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/tree-siblings", ct)).GetRawText());
-        Assert.Equal(0, (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/pedigree", ct)).GetProperty("slots")[0].GetProperty("siblings").GetInt32());
-        Assert.Contains(l.ToString(), (await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{d}/tree-siblings", ct)).GetRawText());
-        Assert.Equal(1, (await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{d}/pedigree", ct)).GetProperty("slots")[0].GetProperty("siblings").GetInt32());
-
-        foreach (string url in new[] { $"/api/persons/{l}", $"/api/persons/{l}/pedigree", $"/api/persons/{l}/descendants", $"/api/persons/{l}/tree-siblings" })
-        {
-            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(url, ct)).StatusCode);
-        }
-
-        // Masked with Relationships off: the same branches are cut, yet L still appears in lists.
-        await SetVisitorsAsync(adminWeb, Audience("masked", relationships: false), ct);
-        string maskedFromG = (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{g}/descendants?generations=2", ct)).GetRawText();
-        Assert.Contains(d.ToString(), maskedFromG);
-        Assert.DoesNotContain(l.ToString(), maskedFromG);
-        Assert.DoesNotContain(i.ToString(), maskedFromG);
-        Assert.Empty((await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{i}", ct)).GetProperty("relationships").EnumerateArray());
-        Assert.DoesNotContain(l.ToString(), (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/tree-siblings", ct)).GetRawText());
-        Assert.Single((await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/tree-siblings", ct)).GetProperty("children").EnumerateArray());
-
-        // L's own charts show L alone: neither G above nor I below.
-        JsonElement ownPedigree = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/pedigree", ct);
-        JsonElement ownSlot = Assert.Single(ownPedigree.GetProperty("slots").EnumerateArray());
-        Assert.Equal(0, ownSlot.GetProperty("moreParents").GetInt32());
-        Assert.False(ownSlot.GetProperty("parentsBeyond").GetBoolean());
-        JsonElement ownDescendants = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/descendants", ct);
-        Assert.Empty(ownDescendants.GetProperty("root").GetProperty("families").EnumerateArray());
-        Assert.DoesNotContain(i.ToString(), ownDescendants.GetRawText());
-
-        JsonElement listed = await WebTestClient.GetOkAsync(anonymous, "/api/persons", ct);
-        Assert.Contains(listed.GetProperty("results").EnumerateArray(), h => h.GetProperty("id").GetGuid() == l);
-
-        // Masked with Relationships on: L is a box named "Living", and I hangs under L.
-        await SetVisitorsAsync(adminWeb, Audience("masked", relationships: true), ct);
-        JsonElement linked = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{g}/descendants?generations=2", ct);
-        JsonElement lita = linked.GetProperty("root").GetProperty("families").EnumerateArray()
+        // L is a box named "Living" with nothing from their facts, and I hangs under it.
+        JsonElement fromG = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{g}/descendants?generations=2", ct);
+        Assert.Contains(d.ToString(), fromG.GetRawText());
+        JsonElement lita = fromG.GetProperty("root").GetProperty("families").EnumerateArray()
             .SelectMany(f => f.GetProperty("children").EnumerateArray())
             .Single(box => box.GetProperty("person").GetProperty("personId").GetGuid() == l);
         Assert.Equal("Living", lita.GetProperty("person").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, lita.GetProperty("person").GetProperty("life").ValueKind);
         Assert.Equal(i, ChildOf(lita).GetProperty("person").GetProperty("personId").GetGuid());
+
+        JsonElement beyond = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{p}/descendants", ct);
+        Assert.True(ChildOf(beyond.GetProperty("root")).GetProperty("childrenBeyond").GetBoolean());
+
+        Assert.Single((await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{i}", ct)).GetProperty("relationships").EnumerateArray());
+        JsonElement infantPedigree = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{i}/pedigree", ct);
+        Assert.Equal(3, infantPedigree.GetProperty("slots").GetArrayLength());
+
+        // D's sister L is a sibling in the tree, by the list and by the count on D's slot.
         JsonElement sister = (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/tree-siblings", ct)).GetProperty("children").EnumerateArray()
             .Single(child => child.GetProperty("personId").GetGuid() == l);
         Assert.Equal("Living", sister.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(1, (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{d}/pedigree", ct)).GetProperty("slots")[0].GetProperty("siblings").GetInt32());
+
+        // L's own pages are there, with G above and I below.
+        Assert.Contains(g.ToString(), (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/pedigree", ct)).GetRawText());
+        Assert.Contains(i.ToString(), (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/descendants", ct)).GetRawText());
+        Assert.Equal(2, (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}/tree-siblings", ct)).GetProperty("children").GetArrayLength());
+        Assert.Equal(2, (await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{l}", ct)).GetProperty("relationships").GetArrayLength());
+
+        JsonElement listed = await WebTestClient.GetOkAsync(anonymous, "/api/persons", ct);
+        Assert.Contains(listed.GetProperty("results").EnumerateArray(), h => h.GetProperty("id").GetGuid() == l);
     }
 
     [Fact]
@@ -168,7 +137,7 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 ct);
         }
 
-        // Masked to viewers with Facts off: the couple stays, with its marriage mark and no date or kind.
+        // Masked to viewers: the couple stays, with its marriage mark and no date or kind.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         string url = $"/api/persons/{pedro}/descendants";
         JsonElement masked = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, url, ct)).GetProperty("root").GetProperty("families").EnumerateArray());
@@ -246,7 +215,7 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 ct);
         }
 
-        // Masked to viewers with Facts off: Ana's couple with Dan keeps its family, its relation and Carla, and shows no mark
+        // Masked to viewers: Ana's couple with Dan keeps its family, its relation and Carla, and shows no mark
         // at all; her couple with Bob, which has no children, is left out, as her page leaves it out.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         string url = $"/api/persons/{pedro}/descendants?generations=2";
@@ -256,6 +225,9 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         Assert.Equal("spouse", masked.GetProperty("couple").GetProperty("relation").GetString());
         Assert.Empty(masked.GetProperty("couple").GetProperty("marks").EnumerateArray());
         Assert.Equal(carla, Assert.Single(masked.GetProperty("children").EnumerateArray()).GetProperty("person").GetProperty("personId").GetGuid());
+
+        // Both of Ana's couples are with a masked person, so her page lists neither.
+        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)).GetProperty("couples").EnumerateArray());
 
         // The admin sees both couples, with their marks.
         JsonElement fullAna = ChildOf((await WebTestClient.GetOkAsync(adminWeb, url, ct)).GetProperty("root"));

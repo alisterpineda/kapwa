@@ -39,7 +39,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
         Person? person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
-        if (person is null || rules.IsHidden(personId))
+        if (person is null)
         {
             return null;
         }
@@ -69,40 +69,34 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .ThenBy(f => f.Order)
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
-        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, rules, ct);
+        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
 
         List<Relationship> relationships = await ReadQueries.RelationshipsOf(db, [personId])
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id)
             .ToListAsync(ct);
-        // Relatives the audience cannot follow are left out of the relationships, co-parents, siblings and family events.
-        relationships = relationships.Where(r => !rules.Unlinked(r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)).ToList();
         Guid[] childIds = relationships.Where(r => r.FromPersonId == personId).Select(r => r.ToPersonId).Distinct().ToArray();
         List<Relationship> siblingParents = await ReadQueries.ParentRelationships(db, childIds)
             .Where(r => r.FromPersonId != personId)
             .ToListAsync(ct);
-        siblingParents = siblingParents.Where(r => !rules.Unlinked(r.FromPersonId)).ToList();
         Guid[] parentIds = relationships.Where(r => r.ToPersonId == personId && r.Status != Vocabulary.Disproven).Select(r => r.FromPersonId).Distinct().ToArray();
         List<Relationship> siblingTies = await ReadQueries.ChildRelationships(db, parentIds)
             .Where(r => r.ToPersonId != personId)
             .ToListAsync(ct);
-        siblingTies = siblingTies.Where(r => !rules.Unlinked(r.ToPersonId) && !rules.Unlinked(r.FromPersonId)).ToList();
-        // The person's couples, from their own facts, less those with someone the audience cannot follow.
+        // The person's couples, from their own facts.
         List<CoupleGroup> coupleGroups = Couples.Of(
                 personId,
                 factViews
                     .Where(f => f.Participants.Any(p => p.PersonId == personId && p.Role != Vocabulary.Parent))
                     .Select(f => Couples.FactOf(personId, f.Id, f.Type, f.Untrusted.Value, f.Date, f.Order, f.Participants.Select(p => (p.PersonId, p.Role)))))
-            .Where(c => !rules.Unlinked(c.OtherPersonId))
             .ToList();
         Guid[] spouseIds = coupleGroups.Select(c => c.OtherPersonId).Distinct().ToArray();
-        // The person's association records, either way round, less those with someone the audience cannot follow.
+        // The person's association records, either way round.
         List<Association> associationRecords = await db.Associations.AsNoTracking()
             .Where(a => a.FromPersonId == personId || a.ToPersonId == personId)
             .OrderBy(a => a.Order)
             .ThenBy(a => a.Id)
             .ToListAsync(ct);
-        associationRecords = associationRecords.Where(a => !rules.Unlinked(a.FromPersonId == personId ? a.ToPersonId : a.FromPersonId)).ToList();
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
             .Concat(siblingParents.Select(r => r.FromPersonId))
             .Concat(siblingTies.Select(r => r.ToPersonId))
@@ -130,7 +124,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         Guid[] citationIds = citationLinks.Select(l => l.CitationId).Concat(citationNames.Select(n => n.CitationId)).Distinct().ToArray();
         Dictionary<Guid, string> recordEvents = await ReadQueries.RecordEventsAsync(db, citationIds, ct);
         ILookup<Guid, CitationHoldingView> copies = await ReadQueries.CopiesAsync(db, citationIds, ct);
-        CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, rules, ct);
+        CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, ct);
 
         RelatedPersonView RelatedPerson(Guid id) => ReadQueries.ViewRelated(id, otherNames, otherSexes, lives);
 

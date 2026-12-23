@@ -212,7 +212,7 @@ type Loaded = { result: CitationTableResult; failed: false } | { result: null; f
                           <span [class]="citation.unlinkedCount > 0 ? 'text-warning-foreground' : 'text-muted-foreground'">{{ citation.unlinkedCount }}</span>
                         }
                         @case ('images') {
-                          <span [class.text-muted-foreground]="!citation.imageCount">{{ citation.imageCount ?? '—' }}</span>
+                          <span [class.text-muted-foreground]="!citation.imageCount">{{ citation.imageCount }}</span>
                         }
                         @case ('added') {
                           <span class="text-muted-foreground whitespace-nowrap">{{ citation.addedAt | date: 'mediumDate' }}</span>

@@ -7,30 +7,8 @@ namespace Kapwa.Tests.Integration.Support;
 // The living-people settings an admin sends to PUT /api/admin/access/living.
 public static class LivingSettings
 {
-    // One audience's settings: the surname-only form a new instance has, with source files on, changed where a test says.
-    public static object Audience(
-        string level,
-        string givenName = "hidden",
-        string surname = "full",
-        bool facts = false,
-        bool relationships = true,
-        bool photo = false,
-        bool notes = false,
-        bool externalIds = false,
-        bool citationsInFull = false,
-        bool sourceFiles = true) => new
-        {
-            level,
-            givenName,
-            surname,
-            facts,
-            relationships,
-            photo,
-            notes,
-            externalIds,
-            citationsInFull,
-            sourceFiles,
-        };
+    // One audience's settings: the level, with source files on unless a test says otherwise.
+    public static object Audience(string level, bool sourceFiles = true) => new { level, sourceFiles };
 
     public static Task<HttpResponseMessage> PutLivingAsync(
         HttpClient admin, object visitors, object viewers, CancellationToken ct, int? recentDeathYears = null) =>

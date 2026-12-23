@@ -208,8 +208,8 @@ internal static class PrivacyIssues
     }
 
     // Everything a masked audience reads that is written freely. The notes of a person, fact, relationship or association
-    // are among it only when no one living is among its own people: a masked audience reads the rest only where its Notes
-    // setting shows them, and those are not looked through.
+    // are among it only when no one living is among its own people: a masked audience never
+    // reads the rest, so those are not looked through.
     private static async Task<List<Text>> TextsAsync(
         KapwaDbContext db, Ties ties, HashSet<Guid> openCitations, bool sourceFiles, CancellationToken ct)
     {

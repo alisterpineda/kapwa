@@ -10,8 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-using static Kapwa.Tests.Integration.Support.LivingSettings;
-
 namespace Kapwa.Tests.Integration.Rest;
 
 public class CitationListTests(PostgresFixture postgres)
@@ -103,85 +101,6 @@ public class CitationListTests(PostgresFixture postgres)
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await web.GetAsync($"/api/citations/list?{bad}", ct)).StatusCode);
         }
-    }
-
-    [Fact]
-    public async Task Masked_and_hidden_audiences_never_leak_living_people_through_names_counts_dates_or_sorts()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
-        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-        using HttpClient anonymous = WebTestClient.Anonymous(factory);
-        Seed seed = await SeedAsync(factory, editor, ct);
-
-        // Add a living person Ana Reyes named in a new citation with a date (1995) and an image.
-        Guid livingCitation = Guid.Empty;
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
-        {
-            IServiceProvider services = scope.ServiceProvider;
-            Actor actor = new(editor.Id, editor.UserName!, "test");
-            TestCreates creates = new(services);
-            Guid ana = (await creates.PersonAsync(
-                actor,
-                new NewPerson("Ana Reyes", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Reyes")]),
-                ct)).PersonId;
-            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1995"), ct);
-
-            await TestWrites.RunAsync(
-                services,
-                actor,
-                async (writes, token) =>
-                {
-                    livingCitation = await writes.CreateCitationAsync(seed.CivilSource, new CitationValues("p. 99", null, "1995-03-04", null), token);
-                    await writes.CreateCitationNameAsync(livingCitation, 0, "Anita Reyes", null, null, ana, token);
-                    await writes.CreateCitationNameAsync(livingCitation, 1, "Witness Maria", null, null, null, token);
-                    await writes.CreateCitationImageAsync(livingCitation, null, "image/png", 123, new string('a', 64), "scan.png", "scan.png", token);
-                },
-                ct);
-        }
-
-        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-
-        // Viewer with Masked (initial + surname, citationsInFull = false):
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", givenName: "initial"), ct)).StatusCode);
-        JsonElement masked = await WebTestClient.GetOkAsync(viewerWeb, "/api/citations/list", ct);
-        JsonElement maskedRow = Row(masked, livingCitation);
-        Assert.Equal(JsonValueKind.Null, maskedRow.GetProperty("date").ValueKind);
-        Assert.Equal(JsonValueKind.Null, maskedRow.GetProperty("imageCount").ValueKind);
-        Assert.Equal(2, maskedRow.GetProperty("nameCount").GetInt32());
-        Assert.Equal(1, maskedRow.GetProperty("unlinkedCount").GetInt32());
-        Assert.Equal(["A. Reyes", "Witness Maria"], Names(maskedRow));
-
-        // Masked citation does not match original name, matches masked name, matches date=unknown, and passes neither images=has nor images=none.
-        Assert.Empty(await IdsAsync(viewerWeb, "q=anita", ct));
-        Assert.Equal([livingCitation], await IdsAsync(viewerWeb, "q=a.%20reyes", ct));
-        Assert.Contains(livingCitation, await IdsAsync(viewerWeb, "date=unknown", ct));
-        Assert.DoesNotContain(livingCitation, await IdsAsync(viewerWeb, "date=after:1990", ct));
-        Assert.DoesNotContain(livingCitation, await IdsAsync(viewerWeb, "images=has", ct));
-        Assert.DoesNotContain(livingCitation, await IdsAsync(viewerWeb, "images=none", ct));
-        // Sorts with the undated (last), not after 1905.
-        List<Guid> byDateDesc = await IdsAsync(viewerWeb, "sort=date&dir=desc", ct);
-        Assert.Equal(seed.Second, byDateDesc[0]);
-        Assert.Equal(seed.First, byDateDesc[1]);
-
-        // Visitor with Hidden: Ana is left out of names and nameCount completely, and date/imageCount stay withheld.
-        await SetVisitorsAsync(adminWeb, Audience("hidden"), ct);
-        JsonElement hidden = await WebTestClient.GetOkAsync(anonymous, "/api/citations/list", ct);
-        JsonElement hiddenRow = Row(hidden, livingCitation);
-        Assert.Equal(JsonValueKind.Null, hiddenRow.GetProperty("date").ValueKind);
-        Assert.Equal(JsonValueKind.Null, hiddenRow.GetProperty("imageCount").ValueKind);
-        Assert.Equal(1, hiddenRow.GetProperty("nameCount").GetInt32());
-        Assert.Equal(1, hiddenRow.GetProperty("unlinkedCount").GetInt32());
-        Assert.Equal(["Witness Maria"], Names(hiddenRow));
-        Assert.Empty(await IdsAsync(anonymous, "q=anita", ct));
-        Assert.Empty(await IdsAsync(anonymous, "q=a.%20reyes", ct));
-        // Sorting by names desc puts First (2 names) ahead of livingCitation (1 visible name).
-        Assert.Equal(seed.First, (await IdsAsync(anonymous, "sort=names&dir=desc", ct))[0]);
     }
 
     private sealed record Seed(Guid BaptismSource, Guid BurialSource, Guid CivilSource, Guid FamilySearch, Guid ParishArchive, Guid First, Guid Second, Guid Third);

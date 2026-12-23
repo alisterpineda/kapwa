@@ -82,7 +82,7 @@ public class CitationTextSearchTests(PostgresFixture postgres)
     private static Guid[] Sorted(params Guid[] ids) => [.. ids.Order()];
 
     [Fact]
-    public async Task A_citation_is_found_by_words_in_its_transcription_or_a_translation_but_not_when_masked()
+    public async Task A_citation_is_found_by_words_in_its_transcription_or_a_translation_even_when_it_names_a_living_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Seeded s = await SeedAsync(ct);
@@ -97,14 +97,14 @@ public class CitationTextSearchTests(PostgresFixture postgres)
             Assert.Equal(Sorted(s.Fisherman, s.Drowned), await find(editor, "fisherman", ct));
             Assert.Equal([s.Drowned], await find(editor, "drowned", ct));
 
-            Assert.Equal([s.Fisherman], await find(s.Visitor, "fisherman", ct));
-            Assert.Empty(await find(s.Visitor, "drowned", ct));
+            Assert.Equal(Sorted(s.Fisherman, s.Drowned), await find(s.Visitor, "fisherman", ct));
+            Assert.Equal([s.Drowned], await find(s.Visitor, "drowned", ct));
             Assert.Equal([s.Drowned], await find(s.Visitor, "chronicle", ct));
         }
     }
 
     [Fact]
-    public async Task The_citations_list_finds_a_citation_by_its_texts_but_not_when_masked()
+    public async Task The_citations_list_finds_a_citation_by_its_texts_even_when_it_names_a_living_person()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         Seeded s = await SeedAsync(ct);
@@ -118,9 +118,9 @@ public class CitationTextSearchTests(PostgresFixture postgres)
         Assert.Equal(2, found.GetProperty("total").GetInt32());
         Assert.Equal([s.Fisherman], IdsOf(await WebTestClient.GetOkAsync(editor, "/api/citations/list?q=FILIUM%20legitimum", ct)));
 
-        JsonElement masked = await WebTestClient.GetOkAsync(visitor, "/api/citations/list?q=fisherman", ct);
-        Assert.Equal([s.Fisherman], IdsOf(masked));
-        Assert.Equal(1, masked.GetProperty("total").GetInt32());
-        Assert.Empty(IdsOf(await WebTestClient.GetOkAsync(visitor, "/api/citations/list?q=drowned", ct)));
+        JsonElement visited = await WebTestClient.GetOkAsync(visitor, "/api/citations/list?q=fisherman", ct);
+        Assert.Equal(Sorted(s.Fisherman, s.Drowned), IdsOf(visited));
+        Assert.Equal(2, visited.GetProperty("total").GetInt32());
+        Assert.Equal([s.Drowned], IdsOf(await WebTestClient.GetOkAsync(visitor, "/api/citations/list?q=drowned", ct)));
     }
 }

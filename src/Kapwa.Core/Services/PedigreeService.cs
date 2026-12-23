@@ -23,7 +23,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
 
         Person? root = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct);
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        if (root is null || rules.IsHidden(root.Id))
+        if (root is null)
         {
             return null;
         }
@@ -33,7 +33,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
         List<(long Number, Person Person)> generation = [(1, root)];
         for (int round = 1; round <= generations && generation.Count > 0; round++)
         {
-            Dictionary<Guid, DrawnParents> drawn = await parents.ReadAsync(generation.Select(g => g.Person.Id).ToArray(), rules, ct);
+            Dictionary<Guid, DrawnParents> drawn = await parents.ReadAsync(generation.Select(g => g.Person.Id).ToArray(), ct);
             List<(long Number, Person Person)> next = [];
             foreach ((long number, Person child) in generation)
             {
@@ -59,7 +59,7 @@ public class PedigreeService(KapwaDbContext db, IReadProjection projection, Read
         }
 
         // Counted for the last generation too: its people keep their slot when a later read draws their parents.
-        Dictionary<Guid, List<Guid>> siblings = await parents.SiblingsAsync(drawnOf, rules, ct);
+        Dictionary<Guid, List<Guid>> siblings = await parents.SiblingsAsync(drawnOf, ct);
         Dictionary<Guid, TreePersonView> summaries = await people.ReadAsync(slots.Select(s => s.Person.Id).Distinct().ToArray(), ct);
         List<PedigreeSlotView> views = slots
             .OrderBy(s => s.Number)

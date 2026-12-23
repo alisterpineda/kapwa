@@ -79,7 +79,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         }
 
         List<Relationship> ties = await ReadQueries.ParentRelationships(db, foundIds).ToListAsync(ct);
-        ILookup<Guid, Guid> parents = ties.Where(r => !rules.IsHidden(r.FromPersonId)).ToLookup(r => r.ToPersonId, r => r.FromPersonId);
+        ILookup<Guid, Guid> parents = ties.ToLookup(r => r.ToPersonId, r => r.FromPersonId);
         Guid[] parentIds = [.. parents.SelectMany(p => p).Distinct()];
         Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, parentIds, ct);
         Dictionary<Guid, string> sexes = await ReadQueries.SexesAsync(db, parentIds, ct);
@@ -138,7 +138,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             "place" => await FindPlacesAsync(normalized, take, ct),
             "repository" => await FindRepositoriesAsync(normalized, take, ct),
             "file" => rules.ShowsSourceFiles ? await FindFilesAsync(normalized, take, ct) : [],
-            "citation" => await FindCitationsAsync(rules, normalized, link, take, ct),
+            "citation" => await FindCitationsAsync(normalized, link, take, ct),
             _ => await FindSourcesAsync(normalized, take, ct),
         };
 
@@ -169,12 +169,11 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         return new SearchResult("research_note", hits, found.Total > limit);
     }
 
-    // The person who carries the external ID, as one hit or none. A living person the audience hides is never found, and
-    // a masked one only when the audience shows a masked person's external IDs, under the name as shown.
+    // The person who carries the external ID, as one hit or none. A masked person is never found by it.
     private async Task<List<SearchHit>> FindPersonByExternalIdAsync(AudienceRules rules, NewExternalId externalId, CancellationToken ct)
     {
         ExternalId? stored = await ReadQueries.ExternalIdAsync(db, externalId, ct);
-        if (stored is not { PersonId: Guid id } || rules.IsHidden(id) || (rules.IsMasked(id) && !rules.Settings!.ExternalIds))
+        if (stored is not { PersonId: Guid id } || rules.IsMasked(id))
         {
             return [];
         }
@@ -188,17 +187,16 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             return [];
         }
 
-        string name = rules.IsMasked(id) ? rules.MaskedName(id)!.Display : row.NameAsWritten;
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         Dictionary<Guid, LifeStatusView> statuses = await ReadQueries.LifeStatusesAsync(db, [id], today, ct);
-        return [new SearchHit(id, row.Sex, null, new UntrustedSearchHit(name)) { LifeStatus = statuses.GetValueOrDefault(id) }];
+        return [new SearchHit(id, row.Sex, null, new UntrustedSearchHit(row.NameAsWritten)) { LifeStatus = statuses.GetValueOrDefault(id) }];
     }
 
-    // A person found by any of their names or by a citation name linked to them. A masked living person is matched
-    // only on the name as shown and sorts by it; a hidden one is never found, so neither counts toward the limit.
+    // A person found by any of their names or by a citation name linked to them. A masked person is matched
+    // only on the name as shown and sorts by it.
     private async Task<List<SearchHit>> FindPersonsAsync(AudienceRules rules, string normalized, int take, CancellationToken ct)
     {
-        Guid[] living = rules.Masks ? [.. rules.LivingIds] : [];
+        Guid[] living = [.. rules.LivingIds];
         IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
         IQueryable<Guid> matchedByCitationName = MatchingCitationNames(db, normalized).Select(m => m.PersonId);
         var rows = await (
@@ -224,7 +222,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         if (rules.Masks)
         {
-            Guid[] shown = [.. rules.MaskedIds.Where(id => rules.MaskedName(id) is { } name && TextNormalizer.Normalize(name.Display).Contains(normalized, StringComparison.Ordinal))];
+            Guid[] shown = [.. rules.LivingIds.Where(id => rules.MaskedName(id) is { } name && TextNormalizer.Normalize(name.Display).Contains(normalized, StringComparison.Ordinal))];
             if (shown.Length > 0)
             {
                 Dictionary<Guid, string> sexes = await db.Persons.AsNoTracking()
@@ -365,12 +363,12 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 
     // A live citation whose source title, one of whose names, or whose transcription or translations contain the query, as the citations list matches them, or with url
     // one with a copy whose trimmed link equals it; ordered by source title, then citation.
-    private async Task<List<SearchHit>> FindCitationsAsync(AudienceRules rules, string normalized, string? url, int take, CancellationToken ct)
+    private async Task<List<SearchHit>> FindCitationsAsync(string normalized, string? url, int take, CancellationToken ct)
     {
         IQueryable<Citation> found = url is not null
             ? db.Citations.AsNoTracking().Where(c =>
                 CitationHoldingOperations.AtLinks(db.CitationHoldings, new[] { url }).Select(h => h.CitationId).Contains(c.Id))
-            : BrowseService.Matching(db, normalized, [.. rules.CitationsProtectedIds], [.. rules.MaskedCitationIds]);
+            : BrowseService.Matching(db, normalized);
         var citations =
             from c in found
             join s in db.Sources on c.SourceId equals s.Id
@@ -382,25 +380,12 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             .Take(take)
             .Select(e => new { e.Citation.Id, e.Citation.SourceId, e.Source.Title, e.Citation.Locator })
             .ToListAsync(ct);
-        ILookup<Guid, string> names = await CitationNamesAsync(rules, [.. rows.Select(r => r.Id)], ct);
+        Guid[] ids = [.. rows.Select(r => r.Id)];
+        ILookup<Guid, string> names = await ReadQueries.NamesByCitationAsync(db.CitationNames.Where(n => ids.Contains(n.CitationId)), ct);
         return rows
             .Select(r => new SearchHit(
                 r.Id, null, null, new UntrustedSearchHit(r.Title, SourceTitle: r.Title, Locator: r.Locator, Names: [.. names[r.Id]]), SourceId: r.SourceId))
             .ToList();
-    }
-
-    // The names each citation writes, in its order, as the audience reads them on the citation: a hidden person's name is left out, and
-    // a person whose citations are protected shows by their masked name.
-    private async Task<ILookup<Guid, string>> CitationNamesAsync(AudienceRules rules, Guid[] citationIds, CancellationToken ct)
-    {
-        var names = await db.CitationNames.AsNoTracking()
-            .Where(n => citationIds.Contains(n.CitationId) && n.NameAsWritten != null)
-            .OrderBy(n => n.Position)
-            .Select(n => new { n.CitationId, n.PersonId, n.NameAsWritten })
-            .ToListAsync(ct);
-        return names
-            .Where(n => n.PersonId is not { } personId || !rules.IsHidden(personId))
-            .ToLookup(n => n.CitationId, n => (n.PersonId is { } personId ? rules.MaskedCitationName(personId) : null) ?? n.NameAsWritten!);
     }
 
     private Task<List<SearchHit>> FindRepositoriesAsync(string normalized, int take, CancellationToken ct) =>

@@ -38,14 +38,11 @@ internal static class CitationRoleAssociations
         Dictionary<Guid, (Citation Citation, Source Source)> cited = await ReadQueries.CitationsWithSourcesAsync(db, citationIds, ct);
         Dictionary<Guid, RecordEventPeople> events = await ReadQueries.RecordEventPeopleAsync(db, citationIds, ct);
 
-        // A person on a line is shown unless the audience may not see them; one whose facts are protected is not named as the event's.
-        bool ShownAsAbout(Guid id) => id != personId && !rules.IsHidden(id) && !rules.FactsProtected(id);
-
-        // A masked citation's date is left out here, before the lines are ordered, so a line's place does not give it away.
-        DateView? DateOf(Citation citation, Source source) => rules.CitationMasked(citation.Id) ? null : ReadQueries.RecordDate(citation, source);
+        // A masked person is not named as the event's, since that would give their fact away.
+        bool ShownAsAbout(Guid id) => id != personId && !rules.IsMasked(id);
 
         Guid[] aboutIds = [.. events.Values.SelectMany(e => e.PersonIds).Distinct().Where(ShownAsAbout)];
-        Guid[] namedIds = [.. roleNames.Where(n => n.PersonId is not null).Select(n => n.PersonId!.Value).Where(id => !rules.IsHidden(id))];
+        Guid[] namedIds = [.. roleNames.Where(n => n.PersonId is not null).Select(n => n.PersonId!.Value)];
         Guid[] relatedIds = [.. aboutIds.Concat(namedIds).Append(personId).Distinct()];
         Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, relatedIds, ct);
         Dictionary<Guid, string> sexes = await ReadQueries.SexesAsync(db, relatedIds, ct);
@@ -65,7 +62,7 @@ internal static class CitationRoleAssociations
             List<RelatedPersonView> about = [.. (@event?.PersonIds ?? []).Where(ShownAsAbout).Select(Related)];
             // An event whose people are all out of sight is not named, and nor is its date: the line reads by its source.
             bool eventShown = @event is not null && about.Count > 0;
-            DateView? date = @event is null || eventShown ? DateOf(found.Citation, found.Source) : null;
+            DateView? date = @event is null || eventShown ? ReadQueries.RecordDate(found.Citation, found.Source) : null;
             lines.Add((
                 new AssociationView(
                     Vocabulary.CitationRoleAssociation, name.Role!, Vocabulary.HeldSide, name.CitationId, name.Id, null,
@@ -83,11 +80,9 @@ internal static class CitationRoleAssociations
             }
 
             List<RelatedPersonView> about = [.. @event.PersonIds.Where(id => id == personId || ShownAsAbout(id)).Select(Related)];
-            // On a page whose own facts the audience may not see, the event and its date would give them away.
-            bool eventShown = !rules.FactsProtected(personId);
-            DateView? date = eventShown ? DateOf(found.Citation, found.Source) : null;
+            DateView? date = ReadQueries.RecordDate(found.Citation, found.Source);
             foreach (IGrouping<string, CitationName> group in roleNames
-                .Where(n => n.CitationId == citationId && n.PersonId != personId && (n.PersonId is not { } named || !rules.IsHidden(named)))
+                .Where(n => n.CitationId == citationId && n.PersonId != personId)
                 .GroupBy(n => n.Role!))
             {
                 List<AssociationNameView> names = [.. group.Select(n => new AssociationNameView(
@@ -97,7 +92,7 @@ internal static class CitationRoleAssociations
                 lines.Add((
                     new AssociationView(
                         Vocabulary.CitationRoleAssociation, group.Key, Vocabulary.AboutSide, citationId, null, null,
-                        eventShown ? @event.Type : null, about, names, null, [], date, new UntrustedAssociationText(found.Source.Title, null)),
+                        @event.Type, about, names, null, [], date, new UntrustedAssociationText(found.Source.Title, null)),
                     new Sort(date, found.Source.Title, citationId, 1, RoleIndex(group.Key), group.First().Position)));
             }
         }

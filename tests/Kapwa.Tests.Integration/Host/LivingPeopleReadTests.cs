@@ -89,7 +89,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
-        // Anonymous, and a user with no role, at the defaults: the masked name, and nothing else of hers but the link to her father.
+        // Anonymous, and a user with no role: the masked name, and nothing else of hers but her family ties.
         foreach (HttpClient reader in new[] { anonymous, noneWeb })
         {
             JsonElement page = await WebTestClient.GetOkAsync(reader, $"/api/persons/{ana}", ct);
@@ -101,6 +101,10 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             JsonElement relationship = Assert.Single(page.GetProperty("relationships").EnumerateArray());
             Assert.Equal(father, relationship.GetProperty("otherPerson").GetProperty("personId").GetGuid());
             Assert.Equal(JsonValueKind.Null, relationship.GetProperty("untrusted").GetProperty("notes").ValueKind);
+            Assert.Empty(relationship.GetProperty("citations").EnumerateArray());
+            JsonElement mark = Assert.Single(Assert.Single(page.GetProperty("couples").EnumerateArray()).GetProperty("marks").EnumerateArray());
+            Assert.Equal("marriage", mark.GetProperty("type").GetString());
+            Assert.Equal(JsonValueKind.Null, mark.GetProperty("date").ValueKind);
             Assert.Empty(page.GetProperty("namedIn").EnumerateArray());
             Assert.Empty(page.GetProperty("externalIds").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, page.GetProperty("photo").ValueKind);
@@ -123,31 +127,6 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal("Pedro Reyes", Assert.Single(deceased.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("death", Assert.Single(deceased.GetProperty("facts").EnumerateArray()).GetProperty("type").GetString());
 
-        // Facts, Notes and Citations in full ticked: her facts with their notes and citations, the notes on her relationship and the citation naming her.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", facts: true, notes: true, citationsInFull: true), Audience("visible"), ct)).StatusCode);
-        JsonElement withFacts = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{ana}", ct);
-        Assert.Equal("Living Reyes", Assert.Single(withFacts.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-        JsonElement[] facts = withFacts.GetProperty("facts").EnumerateArray().ToArray();
-        Assert.Equal(["birth", "marriage"], facts.Select(f => f.GetProperty("type").GetString()).Order().ToArray());
-        JsonElement birthFact = facts.Single(f => f.GetProperty("type").GetString() == "birth");
-        Assert.Equal("Born at home", birthFact.GetProperty("untrusted").GetProperty("notes").GetString());
-        Assert.Single(birthFact.GetProperty("citations").EnumerateArray());
-        Assert.DoesNotContain(
-            facts.SelectMany(f => f.GetProperty("participants").EnumerateArray()),
-            p => p.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == "Ana Reyes");
-        Assert.Equal("Father's notes", Assert.Single(withFacts.GetProperty("relationships").EnumerateArray()).GetProperty("untrusted").GetProperty("notes").GetString());
-        Assert.Equal("Ask her cousins in Cebu", withFacts.GetProperty("untrusted").GetProperty("notes").GetString());
-        Assert.Single(withFacts.GetProperty("namedIn").EnumerateArray());
-        Assert.Empty(withFacts.GetProperty("externalIds").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, withFacts.GetProperty("photo").ValueKind);
-
-        // Relationships unticked: the link to her father is gone.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", facts: true, notes: true, citationsInFull: true, relationships: false), Audience("visible"), ct)).StatusCode);
-        JsonElement unlinked = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{ana}", ct);
-        Assert.Empty(unlinked.GetProperty("relationships").EnumerateArray());
-        Assert.Empty(unlinked.GetProperty("siblings").EnumerateArray());
-        Assert.Empty(unlinked.GetProperty("familyEvents").EnumerateArray());
-
         // A viewer at Visible reads her as an editor does, except for the life status.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
         JsonElement asViewer = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct);
@@ -160,21 +139,12 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         await AssertNoLifeStatusAsync(viewerWeb, "/api/search?q=reyes", ana, ct);
         await AssertNoLifeStatusAsync(viewerWeb, "/api/persons", ana, ct);
 
-        // Viewers masked with Facts and Photo on: the masked name, the birth and the photo, but no ID.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true, photo: true), ct)).StatusCode);
+        // Viewers masked: the same masked name, and no photo.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         JsonElement maskedViewer = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct);
         Assert.Equal("Living Reyes", Assert.Single(maskedViewer.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-        Assert.Contains(maskedViewer.GetProperty("facts").EnumerateArray(), f => f.GetProperty("type").GetString() == "birth");
-        Assert.NotEqual(JsonValueKind.Null, maskedViewer.GetProperty("photo").ValueKind);
-        Assert.Empty(maskedViewer.GetProperty("externalIds").EnumerateArray());
-        Assert.Equal(HttpStatusCode.OK, (await viewerWeb.GetAsync(photoUrl, ct)).StatusCode);
-
-        // Visitors hidden: no page and no photo.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("hidden"), Audience("visible"), ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/persons/{ana}", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await noneWeb.GetAsync($"/api/persons/{ana}", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(photoUrl, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/persons/{father}", ct)).StatusCode);
+        Assert.Empty(maskedViewer.GetProperty("facts").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await viewerWeb.GetAsync(photoUrl, ct)).StatusCode);
 
         // An editor always gets everything and a life status, over REST and MCP.
         JsonElement asEditor = await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{ana}", ct);
@@ -189,7 +159,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_fact_shared_with_a_protected_person_keeps_its_link_and_loses_its_details()
+    public async Task A_fact_shared_with_a_masked_person_keeps_its_link_and_loses_its_details()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -301,12 +271,6 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         JsonElement editorRow = Assert.Single((await WebTestClient.GetOkAsync(editorWeb, $"/api/places/{region}", ct)).GetProperty("children").EnumerateArray());
         Assert.Equal(3, editorRow.GetProperty("personCount").GetInt32());
 
-        // Hidden, she is left out of the marriage's participants.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("hidden"), Audience("visible"), ct)).StatusCode);
-        JsonElement hidden = FactOf(await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{husband}", ct), marriage);
-        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("date").ValueKind);
-        Assert.Equal(husband, Assert.Single(hidden.GetProperty("participants").EnumerateArray()).GetProperty("personId").GetGuid());
-
         // An editor sees the marriage in full.
         JsonElement full = FactOf(await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{husband}", ct), marriage);
         Assert.NotEqual(JsonValueKind.Null, full.GetProperty("date").ValueKind);
@@ -339,13 +303,13 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1990"), ct);
         }
 
-        // Viewers masked at Anonymous: no part of her name shows.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false), Audience("masked", givenName: "hidden", surname: "hidden"), ct)).StatusCode);
+        // Viewers masked: only her surname shows.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false), Audience("masked"), ct)).StatusCode);
 
         string searchAna = """{"kind": "person", "query": "ana"}""";
         await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
         JsonElement asViewer = await McpTestClient.GetPersonAsync(viewerClient, ana, ct);
-        Assert.Equal("Living", Assert.Single(asViewer.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("Living Reyes", Assert.Single(asViewer.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Empty((await McpTestClient.SearchAsync(viewerClient, searchAna, ct)).GetProperty("results").EnumerateArray());
 
         await using McpClient editorClient = await McpTestClient.ConnectAsync(factory, editorToken);
@@ -366,7 +330,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_viewer_s_search_and_people_read_withhold_a_living_person_s_dates_and_ties()
+    public async Task A_viewer_s_search_and_people_read_withhold_a_living_person_s_dates()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -414,11 +378,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         const string searchPedro = """{"kind": "person", "query": "pedro"}""";
         const string searchAna = """{"kind": "person", "query": "cruz"}""";
 
-        async Task<McpClient> SetAsync(object viewers)
-        {
-            Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), viewers, ct)).StatusCode);
-            return await McpTestClient.ConnectAsync(factory, viewerToken);
-        }
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
 
         async Task<string?[]> RegisterNamesAsync(McpClient client)
         {
@@ -427,49 +387,30 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
             return [.. hit.GetProperty("untrusted").GetProperty("names").EnumerateArray().Select(n => n.GetString())];
         }
 
-        // Masked with Facts off: Pedro's own dates show, his mother by her masked name without dates, and her own hit has none.
-        await using (McpClient client = await SetAsync(Audience("masked")))
-        {
-            JsonElement hit = Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray());
-            Assert.Equal("2010", hit.GetProperty("life").GetProperty("death").GetProperty("normalized").GetString());
-            JsonElement parent = Assert.Single(hit.GetProperty("parents").EnumerateArray());
-            Assert.Equal("Living Cruz", parent.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-            Assert.False(parent.TryGetProperty("life", out _));
-            JsonElement own = Assert.Single((await McpTestClient.SearchAsync(client, searchAna, ct)).GetProperty("results").EnumerateArray());
-            Assert.Equal(ana, own.GetProperty("id").GetGuid());
-            Assert.False(own.TryGetProperty("life", out _));
+        // Masked: Pedro's own dates show, his mother by her masked name without dates, and her own hit has none.
+        await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
+        JsonElement hit = Assert.Single((await McpTestClient.SearchAsync(viewerClient, searchPedro, ct)).GetProperty("results").EnumerateArray());
+        Assert.Equal("2010", hit.GetProperty("life").GetProperty("death").GetProperty("normalized").GetString());
+        JsonElement parent = Assert.Single(hit.GetProperty("parents").EnumerateArray());
+        Assert.Equal("Living Cruz", parent.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.False(parent.TryGetProperty("life", out _));
+        JsonElement own = Assert.Single((await McpTestClient.SearchAsync(viewerClient, searchAna, ct)).GetProperty("results").EnumerateArray());
+        Assert.Equal(ana, own.GetProperty("id").GetGuid());
+        Assert.False(own.TryGetProperty("life", out _));
 
-            // The citations listed are only those a person read shows: not her diary, and the shared one without its date.
-            JsonElement read = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}", "{{{pedro}}}"]}""", ct);
-            Assert.Equal(2, read.GetProperty("people").GetArrayLength());
-            JsonElement citation = Assert.Single(read.GetProperty("citations").EnumerateArray());
-            Assert.Equal(shared, citation.GetProperty("citationId").GetGuid());
-            Assert.False(citation.TryGetProperty("recordDate", out _));
+        // The citations listed are only those a person read shows: not her diary, but the shared one, with its date.
+        JsonElement read = await McpTestClient.CallOkAsync(viewerClient, "get_people", $$$"""{"personIds": ["{{{ana}}}", "{{{pedro}}}"]}""", ct);
+        Assert.Equal(2, read.GetProperty("people").GetArrayLength());
+        JsonElement citation = Assert.Single(read.GetProperty("citations").EnumerateArray());
+        Assert.Equal(shared, citation.GetProperty("citationId").GetGuid());
+        Assert.Equal("1985", citation.GetProperty("recordDate").GetProperty("normalized").GetString());
 
-            // A citation found shows her name as the citation does to this audience.
-            Assert.Equal(["Living Cruz", "Pedro"], await RegisterNamesAsync(client));
-        }
-
-        // Masked with Relationships off: she is no longer named as his mother, and her own parents are withheld.
-        await using (McpClient client = await SetAsync(Audience("masked", relationships: false)))
-        {
-            Assert.Empty(Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray()).GetProperty("parents").EnumerateArray());
-            Assert.False(Assert.Single((await McpTestClient.SearchAsync(client, searchAna, ct)).GetProperty("results").EnumerateArray()).TryGetProperty("parents", out _));
-        }
-
-        // Hidden: she is no one's parent, and reads as not found beside the people who are.
-        await using (McpClient client = await SetAsync(Audience("hidden")))
-        {
-            Assert.Equal(["Pedro"], await RegisterNamesAsync(client));
-            Assert.Empty(Assert.Single((await McpTestClient.SearchAsync(client, searchPedro, ct)).GetProperty("results").EnumerateArray()).GetProperty("parents").EnumerateArray());
-            JsonElement read = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}", "{{{pedro}}}"]}""", ct);
-            Assert.Equal(pedro, Assert.Single(read.GetProperty("people").EnumerateArray()).GetProperty("id").GetGuid());
-            Assert.Equal(ana, Assert.Single(read.GetProperty("notFound").EnumerateArray()).GetGuid());
-        }
+        // A citation found shows the names it writes.
+        Assert.Equal(["Ana", "Pedro"], await RegisterNamesAsync(viewerClient));
     }
 
     [Fact]
-    public async Task A_viewer_gets_no_couple_with_a_partner_they_cannot_follow_and_no_date_on_a_shared_marriage()
+    public async Task A_viewer_sees_no_date_on_a_couple_with_a_masked_partner()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -502,9 +443,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
 
         string pedroUrl = $"/api/persons/{pedro}";
 
-        // Hidden from viewers: no couple with her on his page; the admin sees it.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("hidden"), ct)).StatusCode);
-        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, pedroUrl, ct)).GetProperty("couples").EnumerateArray());
+        // The admin sees the couple with its date and kind.
         JsonElement full = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, pedroUrl, ct)).GetProperty("couples").EnumerateArray());
         Assert.Equal(ana, full.GetProperty("person").GetProperty("personId").GetGuid());
         JsonElement fullMark = Assert.Single(full.GetProperty("marks").EnumerateArray());
@@ -524,12 +463,16 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal("1985", admins.GetProperty("date").GetProperty("normalized").GetString());
         Assert.Equal("civil", admins.GetProperty("untrusted").GetProperty("kind").GetString());
 
-        // Her own page, masked with Facts off: no couple, since its fact is not shown.
-        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)).GetProperty("couples").EnumerateArray());
+        // Her own page, masked: the couple stays, with its mark and no date or kind.
+        JsonElement hers = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)).GetProperty("couples").EnumerateArray());
+        Assert.Equal(pedro, hers.GetProperty("person").GetProperty("personId").GetGuid());
+        JsonElement herMark = Assert.Single(hers.GetProperty("marks").EnumerateArray());
+        Assert.Equal("marriage", herMark.GetProperty("type").GetString());
+        Assert.Equal(JsonValueKind.Null, herMark.GetProperty("date").ValueKind);
     }
 
     [Fact]
-    public async Task A_viewer_sees_citation_role_associations_with_living_people_masked_and_hidden_people_left_out()
+    public async Task A_viewer_sees_citation_role_associations_with_living_people_masked()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -595,96 +538,34 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
 
         string mariaUrl = $"/api/persons/{maria}";
 
-        // Masked with Facts on: the godmother's line names the living child by the masked name; the owner reads the real one.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true), ct)).StatusCode);
+        // Masked: the child's event is theirs to protect, so the godmother's line reads by its source; the owner reads it all.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         JsonElement masked = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
         Assert.Equal("held", masked.GetProperty("side").GetString());
-        Assert.Equal("baptism", masked.GetProperty("eventType").GetString());
-        JsonElement maskedAbout = Assert.Single(masked.GetProperty("about").EnumerateArray());
-        Assert.Equal(juan, maskedAbout.GetProperty("personId").GetGuid());
-        Assert.Equal("Living Cruz", maskedAbout.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, masked.GetProperty("eventType").ValueKind);
+        Assert.Empty(masked.GetProperty("about").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, masked.GetProperty("date").ValueKind);
+        Assert.Equal("Baptism register", masked.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
         JsonElement full = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal("baptism", full.GetProperty("eventType").GetString());
         Assert.Equal("Juan Cruz", Assert.Single(full.GetProperty("about").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("1990-03-02", full.GetProperty("date").GetProperty("normalized").GetString());
 
-        // The living godmother's own page keeps citation-role lines only with Citations in full.
-        string luciaUrl = $"/api/persons/{lucia}";
-        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, luciaUrl, ct)).GetProperty("associations").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true, citationsInFull: true), ct)).StatusCode);
-        Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, luciaUrl, ct)).GetProperty("associations").EnumerateArray());
+        // The living godmother's own page lists no line drawn from the citations naming them.
+        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{lucia}", ct)).GetProperty("associations").EnumerateArray());
 
-        // Masked with Facts off: the child's event is hers to protect, so the line reads by its source.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
-        JsonElement noFacts = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, noFacts.GetProperty("eventType").ValueKind);
-        Assert.Empty(noFacts.GetProperty("about").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, noFacts.GetProperty("date").ValueKind);
-        Assert.Equal("Baptism register", noFacts.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
-
-        // Hidden: the child is dropped from the line and has no page of their own; Rosa's group of one hidden godparent is left out.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("hidden"), ct)).StatusCode);
-        JsonElement hidden = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, mariaUrl, ct)).GetProperty("associations").EnumerateArray());
-        Assert.Empty(hidden.GetProperty("about").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("eventType").ValueKind);
-        Assert.Equal(HttpStatusCode.NotFound, (await viewerWeb.GetAsync($"/api/persons/{juan}", ct)).StatusCode);
+        // Rosa's line to a living godparent stays, with the person masked.
         string rosaUrl = $"/api/persons/{rosa}";
-        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, rosaUrl, ct)).GetProperty("associations").EnumerateArray());
+        JsonElement rosas = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, rosaUrl, ct)).GetProperty("associations").EnumerateArray());
+        Assert.Equal(
+            "Living Santos",
+            Assert.Single(rosas.GetProperty("names").EnumerateArray()).GetProperty("person").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         JsonElement owner = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, rosaUrl, ct)).GetProperty("associations").EnumerateArray());
         Assert.Equal("Luis Santos", Assert.Single(owner.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
 
         // The child's own page, read by the owner, names both godmothers.
         JsonElement juans = Assert.Single((await WebTestClient.GetOkAsync(adminWeb, $"/api/persons/{juan}", ct)).GetProperty("associations").EnumerateArray());
         Assert.Equal(2, juans.GetProperty("names").GetArrayLength());
-    }
-
-    [Fact]
-    public async Task A_citation_role_association_whose_citation_is_masked_reads_undated_and_last()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
-        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-
-        // Maria, who died in 1950, was godparent in 1920, 1990 and 2005; the 1990 baptism is of Juan, who is living.
-        Guid maria;
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
-        {
-            IServiceProvider services = scope.ServiceProvider;
-            Actor actor = new(admin.Id, admin.UserName!, "test");
-            TestCreates creates = new(services);
-            maria = (await creates.PersonAsync(actor, new NewPerson("Maria Cruz", "female", [new NewNamePart("given", "Maria"), new NewNamePart("paternal_surname", "Cruz")]), ct)).PersonId;
-            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(maria, "subject")], Date: "1950"), ct);
-            Guid juan = (await creates.PersonAsync(actor, new NewPerson("Juan Cruz", "male", [new NewNamePart("given", "Juan"), new NewNamePart("paternal_surname", "Cruz")]), ct)).PersonId;
-            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(juan, "child")], Date: "1990"), ct);
-            await TestWrites.RunAsync(
-                services,
-                actor,
-                async (writes, token) =>
-                {
-                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
-                    foreach (string date in new[] { "1920-01-01", "1990-03-02", "2005-06-07" })
-                    {
-                        Guid citation = await writes.CreateCitationAsync(source, new CitationValues(date, null, date, null), token);
-                        await writes.CreateCitationNameAsync(citation, 0, "Maria Cruz", null, "godparent", maria, token);
-                        if (date.StartsWith("1990", StringComparison.Ordinal))
-                        {
-                            await writes.CreateCitationNameAsync(citation, 1, "Juan Cruz", null, null, juan, token);
-                        }
-                    }
-                },
-                ct);
-        }
-
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked", facts: true), ct)).StatusCode);
-
-        string?[] dates = [.. (await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{maria}", ct)).GetProperty("associations").EnumerateArray()
-            .Select(a => a.GetProperty("date").ValueKind == JsonValueKind.Null ? null : a.GetProperty("date").GetProperty("normalized").GetString())];
-
-        Assert.Equal(["1920-01-01", "2005-06-07", null], dates);
     }
 
     [Fact]

@@ -80,11 +80,7 @@ public class AssociationTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
-        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
         Actor actor = new(editor.Id, editor.UserName!, "test");
 
         Guid a = Guid.Empty;
@@ -144,7 +140,7 @@ public class AssociationTests(PostgresFixture postgres)
                 scope.ServiceProvider, actor, (writes, token) => writes.CreateCitationLinkAsync(first, 5, null, null, associationId, false, token), "already_cited", ct);
         }
 
-        // The citation reads with the association it supports; a viewer, with living people hidden, gets none.
+        // The citation reads with the association it supports.
         JsonElement cites = (await WebTestClient.GetOkAsync(web, $"/api/citations/{first}", ct)).GetProperty("cites");
         JsonElement cited = Assert.Single(cites.EnumerateArray());
         Assert.Equal("association", cited.GetProperty("targetType").GetString());
@@ -152,9 +148,6 @@ public class AssociationTests(PostgresFixture postgres)
         Assert.Equal("employer", cited.GetProperty("association").GetProperty("role").GetString());
         Assert.Equal("Hired him", cited.GetProperty("association").GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal(2, cited.GetProperty("persons").GetArrayLength());
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("hidden"), ct)).StatusCode);
-        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/citations/{first}", ct)).GetProperty("cites").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("visible"), ct)).StatusCode);
 
         // Deleting the association removes its link.
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/associations/{associationId}", null, ct)).StatusCode);
@@ -215,7 +208,7 @@ public class AssociationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_association_reads_from_both_people_and_is_left_out_where_the_other_person_is_hidden()
+    public async Task An_association_reads_from_both_people_and_stays_without_notes_where_one_is_masked()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -267,11 +260,6 @@ public class AssociationTests(PostgresFixture postgres)
         Assert.Equal("Ana Santos", about.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(citation, Assert.Single(about.GetProperty("citations").EnumerateArray()).GetProperty("citationId").GetGuid());
 
-        // Living people hidden from viewers: Berto's page has no line to Ana for a viewer, while the owner still reads it.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("hidden"), ct)).StatusCode);
-        Assert.Empty(AssociationRecords(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{berto}", ct)));
-        AssociationRecord(await WebTestClient.GetOkAsync(web, $"/api/persons/{berto}", ct));
-
         // Living people masked: Ana by her masked name, and no notes.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("masked"), ct)).StatusCode);
         JsonElement masked = AssociationRecord(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{berto}", ct));
@@ -279,14 +267,11 @@ public class AssociationTests(PostgresFixture postgres)
         Assert.Equal("Living Santos", masked.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(JsonValueKind.Null, masked.GetProperty("untrusted").GetProperty("notes").ValueKind);
 
-        // Ana's own page, masked with Notes off: the record to Berto stays, without its notes.
+        // Ana's own page, masked: the record to Berto stays, without its notes or citations.
         JsonElement own = AssociationRecord(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct));
         Assert.Equal(berto, own.GetProperty("otherPerson").GetProperty("personId").GetGuid());
         Assert.Equal(JsonValueKind.Null, own.GetProperty("untrusted").GetProperty("notes").ValueKind);
-
-        // Ana's own page, masked with Relationships off: no association records.
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("masked", relationships: false), ct)).StatusCode);
-        Assert.Empty(AssociationRecords(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)));
+        Assert.Empty(own.GetProperty("citations").EnumerateArray());
 
         static JsonElement[] AssociationRecords(JsonElement person) =>
             [.. person.GetProperty("associations").EnumerateArray().Where(a => a.GetProperty("kind").GetString() == "association")];

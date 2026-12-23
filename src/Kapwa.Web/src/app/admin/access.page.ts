@@ -23,23 +23,8 @@ import { AudiencePreview } from './audience-preview';
 import { Confirmations } from '../edit/confirm-dialog';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 
-const defaultVisitorsFallback: AudienceSettingsView = {
-  level: 'masked',
-  givenName: 'hidden',
-  surname: 'full',
-  facts: false,
-  relationships: true,
-  photo: false,
-  notes: false,
-  externalIds: false,
-  citationsInFull: false,
-  sourceFiles: false,
-};
-const defaultViewersFallback: AudienceSettingsView = {
-  ...defaultVisitorsFallback,
-  level: 'visible',
-  sourceFiles: true,
-};
+const defaultVisitorsFallback: AudienceSettingsView = { level: 'masked', sourceFiles: false };
+const defaultViewersFallback: AudienceSettingsView = { level: 'visible', sourceFiles: true };
 /** What the signals hold while nothing has loaded. */
 const fallback: AdminAccessView = {
   publicAccess: false,
@@ -50,18 +35,12 @@ const fallback: AdminAccessView = {
 };
 
 function sameAudience(a: AudienceSettingsView, b: AudienceSettingsView): boolean {
-  return (
-    a.level === b.level &&
-    a.givenName === b.givenName &&
-    a.surname === b.surname &&
-    a.facts === b.facts &&
-    a.relationships === b.relationships &&
-    a.photo === b.photo &&
-    a.notes === b.notes &&
-    a.externalIds === b.externalIds &&
-    a.citationsInFull === b.citationsInFull &&
-    a.sourceFiles === b.sourceFiles
-  );
+  return a.level === b.level && a.sourceFiles === b.sourceFiles;
+}
+
+/** The settings as the page holds them: any level the server sends but visible is masked. */
+function asAudience({ level, sourceFiles }: AudienceSettingsView): AudienceSettingsView {
+  return { level: level === 'visible' ? 'visible' : 'masked', sourceFiles };
 }
 
 /** What the recent-deaths field's text means: unset when empty, a whole number from 1 to 110, or not valid. */
@@ -340,7 +319,11 @@ export class AccessPage implements HasUnsavedChanges {
 
   private loaded(): AdminAccessView {
     const current = this.state();
-    return current.status === 'ready' ? current.value : fallback;
+    if (current.status !== 'ready') {
+      return fallback;
+    }
+    const { visitors, viewers } = current.value;
+    return { ...current.value, visitors: asAudience(visitors), viewers: asAudience(viewers) };
   }
 
   protected togglePublic(next: boolean, sw: HlmSwitch): void {

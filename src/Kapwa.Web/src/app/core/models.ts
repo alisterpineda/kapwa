@@ -973,15 +973,7 @@ export interface AdminSystemView {
 
 /** How living people show to one audience, as an admin sets it. */
 export interface AudienceSettingsView {
-  level: 'visible' | 'masked' | 'hidden';
-  givenName: 'full' | 'initial' | 'hidden';
-  surname: 'full' | 'initial' | 'hidden';
-  facts: boolean;
-  relationships: boolean;
-  photo: boolean;
-  notes: boolean;
-  externalIds: boolean;
-  citationsInFull: boolean;
+  level: 'visible' | 'masked';
   sourceFiles: boolean;
 }
 
@@ -1041,14 +1033,14 @@ export interface ListOptionsResult {
   options: ListOption[];
 }
 
-/** One row of the citations list page. Withheld values on masked citations are null. */
+/** One row of the citations list page. */
 export interface CitationTableItem {
   id: string;
   sourceId: string;
   date: DateView | null;
   nameCount: number;
   unlinkedCount: number;
-  imageCount: number | null;
+  imageCount: number;
   addedAt: string;
   isPrivate: boolean;
   untrusted: {

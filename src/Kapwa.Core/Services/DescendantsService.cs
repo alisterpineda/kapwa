@@ -24,7 +24,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
         }
 
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        if (rules.IsHidden(personId) || !await db.Persons.AnyAsync(p => p.Id == personId, ct))
+        if (!await db.Persons.AnyAsync(p => p.Id == personId, ct))
         {
             return null;
         }
@@ -43,9 +43,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
                 above.UnionWith(level);
             }
 
-            // A child the audience cannot follow goes with their whole line, and does not count as children beyond; a root
-            // the audience cannot follow is drawn alone.
-            List<Relationship> ties = await ReadQueries.FollowedChildTiesAsync(db, level, rules, ct);
+            List<Relationship> ties = await ReadQueries.FollowedChildTiesAsync(db, level, ct);
             if (depth > generations)
             {
                 withChildrenBeyond.UnionWith(ties.Select(r => r.FromPersonId));
@@ -66,8 +64,8 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
         List<Relationship> childParents = await ReadQueries.ParentRelationships(db, childIds)
             .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
             .ToListAsync(ct);
-        childParents = childParents.Where(r => Lineage.Follows(r.RelationshipType) && !rules.Unlinked(r.FromPersonId)).ToList();
-        Dictionary<Guid, IReadOnlyList<CoupleGroup>> couplesOf = await CouplesAsync(parentIds, rules, ct);
+        childParents = childParents.Where(r => Lineage.Follows(r.RelationshipType)).ToList();
+        Dictionary<Guid, IReadOnlyList<CoupleGroup>> couplesOf = await CouplesAsync(parentIds, ct);
 
         Guid[] everyone = parentIds
             .Concat(childIds)
@@ -139,9 +137,8 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
     private static List<Guid> OrderChildren(List<Guid> children, Dictionary<Guid, TreePersonView> summaries) =>
         [.. ReadQueries.OrderByBirth(children.Select(id => summaries[id]), p => p.Life, p => p.Untrusted.NameAsWritten, p => p.PersonId).Select(p => p.PersonId)];
 
-    // Each person's couples, worked out by Couples.Of from their own facts of a type that begins or ends a couple, less
-    // the people the audience cannot follow.
-    private async Task<Dictionary<Guid, IReadOnlyList<CoupleGroup>>> CouplesAsync(Guid[] personIds, AudienceRules rules, CancellationToken ct)
+    // Each person's couples, worked out by Couples.Of from their own facts of a type that begins or ends a couple.
+    private async Task<Dictionary<Guid, IReadOnlyList<CoupleGroup>>> CouplesAsync(Guid[] personIds, CancellationToken ct)
     {
         string[] coupleTypes = [.. Vocabulary.FactTypeDefinitions.Where(d => d.Couple != Vocabulary.CoupleNone).Select(d => d.Type)];
         var own = await ReadQueries.OwnFactParticipants(db, personIds)
@@ -153,11 +150,9 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
             .Select(p => new { p.FactId, p.PersonId, p.Role })
             .ToListAsync(ct);
         ILookup<Guid, (Guid PersonId, string Role)> participantsOf = participants
-            .Where(p => !rules.Unlinked(p.PersonId))
             .ToLookup(p => p.FactId, p => (p.PersonId, p.Role));
 
         return own
-            .Where(o => !rules.Unlinked(o.PersonId))
             .GroupBy(o => o.PersonId)
             .ToDictionary(
                 g => g.Key,

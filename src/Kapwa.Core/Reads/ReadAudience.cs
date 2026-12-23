@@ -44,34 +44,19 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
         AudienceSettings audience = actor.Audience == Audience.Viewer ? access.Viewers : access.Visitors;
         if (audience.Level == AudienceSettings.Visible)
         {
-            return new AudienceRules(actor, audience, [], [], []);
+            return new AudienceRules(actor, audience, [], []);
         }
 
         IQueryable<Guid> livingQuery = ShownAsLivingIds(access);
         HashSet<Guid> living = (await livingQuery.ToListAsync(ct)).ToHashSet();
-        Dictionary<Guid, MaskedPersonName> names = audience.Level == AudienceSettings.Masked
-            ? await MaskedNamesAsync(livingQuery, living, audience, ct)
-            : [];
+        Dictionary<Guid, MaskedPersonName> names = await MaskedNamesAsync(livingQuery, living, ct);
 
-        // The citations rule is the same as AudienceRules.CitationsProtected, applied to the people the citation names are linked to.
-        bool hidden = audience.Level == AudienceSettings.Hidden;
-        HashSet<Guid> maskedCitations = [];
-        if (hidden || !audience.CitationsInFull)
-        {
-            List<Guid> citationIds = await db.CitationNames.AsNoTracking()
-                .Where(n => n.PersonId != null && livingQuery.Contains(n.PersonId.Value))
-                .Select(n => n.CitationId)
-                .Distinct()
-                .ToListAsync(ct);
-            maskedCitations = citationIds.ToHashSet();
-        }
-
-        return new AudienceRules(actor, audience, living, names, maskedCitations);
+        return new AudienceRules(actor, audience, living, names);
     }
 
     // The masked name of each living person, from their preferred name: the first by order, then ID.
     private async Task<Dictionary<Guid, MaskedPersonName>> MaskedNamesAsync(
-        IQueryable<Guid> livingQuery, HashSet<Guid> living, AudienceSettings audience, CancellationToken ct)
+        IQueryable<Guid> livingQuery, HashSet<Guid> living, CancellationToken ct)
     {
         List<PersonName> allNames = await db.PersonNames.AsNoTracking()
             .Where(n => livingQuery.Contains(n.PersonId))
@@ -91,7 +76,7 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
             IReadOnlyList<(string Type, string Value)> nameParts = name is null
                 ? []
                 : parts[name.Id].OrderBy(p => p.Position).Select(p => (p.Type, p.Value)).ToList();
-            result[personId] = MaskedNames.Build(nameParts, name?.NameAsWritten, audience.GivenName, audience.Surname);
+            result[personId] = MaskedNames.Build(nameParts);
         }
 
         return result;

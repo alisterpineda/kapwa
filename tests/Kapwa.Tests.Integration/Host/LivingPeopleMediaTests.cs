@@ -21,7 +21,7 @@ namespace Kapwa.Tests.Integration.Host;
 public class LivingPeopleMediaTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Media_of_a_masked_citation_and_switched_off_source_files_answer_not_found()
+    public async Task Switched_off_source_files_answer_not_found_and_citation_images_are_still_read()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -64,13 +64,12 @@ public class LivingPeopleMediaTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
 
-        // Anonymous at the defaults: the masked citation's image and the source file, and both thumbnails, are not found,
-        // and no list shows the file.
-        foreach (Guid media in new[] { image, file })
-        {
-            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/media/{media}", ct)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/media/{media}/thumbnail/small", ct)).StatusCode);
-        }
+        // Anonymous at the defaults: the image of the citation that names her is read; the source file and its thumbnail are
+        // not found, and no list shows the file.
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/media/{image}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/media/{image}/thumbnail/small", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/media/{file}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/media/{file}/thumbnail/small", ct)).StatusCode);
 
         Assert.Empty((await WebTestClient.GetOkAsync(anonymous, $"/api/sources/{source}", ct)).GetProperty("files").EnumerateArray());
         Assert.Empty((await WebTestClient.GetOkAsync(anonymous, "/api/files/list", ct)).GetProperty("results").EnumerateArray());
@@ -97,8 +96,8 @@ public class LivingPeopleMediaTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, (await viewerWeb.GetAsync($"/api/media/{image}", ct)).StatusCode);
         Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/sources/{source}", ct)).GetProperty("files").EnumerateArray());
 
-        // Visitors with Citations in full and source files on read both again.
-        await SetVisitorsAsync(adminWeb, Audience("masked", citationsInFull: true, sourceFiles: true), ct);
+        // Visitors with source files on read both.
+        await SetVisitorsAsync(adminWeb, Audience("masked", sourceFiles: true), ct);
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/media/{image}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync($"/api/media/{file}", ct)).StatusCode);
     }

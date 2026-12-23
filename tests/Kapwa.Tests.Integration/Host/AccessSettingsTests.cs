@@ -4,10 +4,14 @@ using System.Text.Json;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 using Kapwa.Tests.Integration.Support;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
+using ModelContextProtocol.Client;
 
 using Xunit;
 
@@ -27,47 +31,41 @@ public class AccessSettingsTests(PostgresFixture postgres)
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
 
-        object hiddenVisitors = Audience("hidden", "hidden", "hidden", sourceFiles: false);
-        object maskedVisitors = Audience("masked", "initial", "full", sourceFiles: true);
-        object viewers = Audience("visible", "hidden", "full", sourceFiles: true);
+        object hiddenVisitors = new { level = "hidden", sourceFiles = false, givenName = "initial", facts = true };
+        object maskedVisitors = LivingSettings.Audience("masked");
+        object viewers = LivingSettings.Audience("visible");
 
         // Nothing stored yet: the defaults.
         JsonElement defaults = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(defaults.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(defaults.GetProperty("viewers"), "visible", "hidden", "full", relationships: true, sourceFiles: true);
-        AssertAudience(defaults.GetProperty("visitors"), "masked", "hidden", "full", relationships: true, sourceFiles: false);
-        JsonElement visitorDefaults = defaults.GetProperty("visitors");
-        foreach (string box in new[] { "facts", "photo", "notes", "externalIds", "citationsInFull" })
-        {
-            Assert.False(visitorDefaults.GetProperty(box).GetBoolean());
-        }
+        AssertAudience(defaults.GetProperty("viewers"), "visible", sourceFiles: true);
+        AssertAudience(defaults.GetProperty("visitors"), "masked", sourceFiles: false);
 
-        // Hidden visitors, then public access on: the visitors stay hidden.
+        // Visitors sent as hidden are saved masked, a field the settings do not have is ignored, and public access on keeps them.
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = hiddenVisitors, viewers }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         JsonElement afterPublic = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.True(afterPublic.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(afterPublic.GetProperty("visitors"), "hidden", "hidden", "hidden", relationships: true, sourceFiles: false);
+        AssertAudience(afterPublic.GetProperty("visitors"), "masked", sourceFiles: false);
 
         // Public access off, then masked visitors: public access stays off, and defaults stay unchanged.
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = false }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = maskedVisitors, viewers }, ct)).StatusCode);
         JsonElement afterLiving = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(afterLiving.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(afterLiving.GetProperty("visitors"), "masked", "initial", "full", relationships: true, sourceFiles: true);
-        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", "hidden", "full", relationships: true, sourceFiles: false);
-        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", "hidden", "full", relationships: true, sourceFiles: true);
+        AssertAudience(afterLiving.GetProperty("visitors"), "masked", sourceFiles: true);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", sourceFiles: false);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", sourceFiles: true);
 
         // Anyone still reads only whether public access is on.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);
         Assert.Equal(["publicAccess"], open.EnumerateObject().Select(p => p.Name));
 
-        // A term the settings do not have, or a missing audience, is refused and stores nothing.
+        // A level the settings do not have, or a missing audience, is refused and stores nothing.
         foreach (object body in new object[]
         {
-            new { visitors = Audience("secret", "hidden", "full", true), viewers },
-            new { visitors = maskedVisitors, viewers = Audience("visible", "middle", "full", true) },
-            new { visitors = maskedVisitors, viewers = Audience("visible", "hidden", "everything", true) },
+            new { visitors = LivingSettings.Audience("secret"), viewers },
+            new { visitors = maskedVisitors, viewers = LivingSettings.Audience("full") },
             new { visitors = maskedVisitors },
         })
         {
@@ -134,29 +132,119 @@ public class AccessSettingsTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
     }
 
+    [Fact]
+    public async Task An_audience_stored_as_hidden_reads_living_people_masked()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+
+        // Ana is living; her father, her child and her spouse have died. A citation that names her cites her link to her father.
+        Guid ana;
+        Guid father;
+        Guid child;
+        Guid spouse;
+        Guid citation = Guid.Empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            TestCreates creates = new(services);
+            ana = (await creates.PersonAsync(
+                actor,
+                new NewPerson("Ana Santos", "female", [new NewNamePart("given", "Ana"), new NewNamePart("paternal_surname", "Santos")], "Ask her cousins"),
+                ct)).PersonId;
+            father = await TestTrees.AddPersonAsync(services, actor, "Pedro Santos", "male", ct);
+            child = await TestTrees.AddPersonAsync(services, actor, "Luis Cruz", "male", ct);
+            spouse = await TestTrees.AddPersonAsync(services, actor, "Juan Cruz", "male", ct);
+            foreach (Guid dead in new[] { father, child, spouse })
+            {
+                await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(dead, "subject")], Date: "2001"), ct);
+            }
+
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1960"), ct);
+            await creates.FactAsync(
+                actor,
+                new NewFact("marriage", [new NewFactParticipant(spouse, "spouse"), new NewFactParticipant(ana, "spouse")], Date: "1985"),
+                ct);
+            Guid parentage = (await creates.RelationshipAsync(actor, new NewRelationship(father, ana), ct)).RelationshipId;
+            await creates.RelationshipAsync(actor, new NewRelationship(ana, child), ct);
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
+                    citation = await writes.CreateCitationAsync(source, new CitationValues("p. 4", null, null, null), token);
+                    await writes.CreateCitationNameAsync(citation, 0, "Ana Maria Santos", null, null, ana, token);
+                    await writes.CreateCitationLinkAsync(citation, 0, null, parentage, false, token);
+                    await writes.CreateExternalIdAsync(ana, "familysearch", "ANA1-234", token);
+                },
+                ct);
+        }
+
+        Guid sourceId = await WebTestClient.CreateAsync(editorWeb, "/api/sources", new { title = "Family photos" }, ct);
+        Guid fileId = await TestMedia.UploadToSourceAsync(editorWeb, sourceId, null, TestImages.Jpeg(2000, 1500), "family.jpg", ct);
+        byte[] photo = TestImages.Jpeg(256, 256);
+        Assert.Equal(HttpStatusCode.OK, (await TestMedia.PhotoFormAsync(editorWeb, ana, photo, fileId, null, (0, 0, 1, 1), ct)).StatusCode);
+
+        // The row holds what an earlier settings page could store: a hidden level beside the fields it had.
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await LivingSettings.PutLivingAsync(adminWeb, LivingSettings.Audience("masked"), LivingSettings.Audience("visible"), ct)).StatusCode);
+        const string stored = """
+            {"publicAccess":false,
+             "visitors":{"level":"masked","givenName":"hidden","surname":"full","facts":false,"relationships":true,"sourceFiles":false},
+             "viewers":{"level":"hidden","givenName":"initial","surname":"hidden","facts":true,"relationships":false,"photo":true,"notes":true,"externalIds":true,"citationsInFull":true,"sourceFiles":true}}
+            """;
+        await new TestDb(connectionString).ExecuteAsync(
+            """UPDATE "InstanceSettings" SET "Value" = CAST(@value AS jsonb) WHERE "Key" = 'access'""", ct, ("value", stored));
+
+        JsonElement page = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct);
+        Assert.Equal("Living Santos", Assert.Single(page.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("female", page.GetProperty("sex").GetString());
+        Assert.Equal(
+            new[] { father, child }.Order(),
+            page.GetProperty("relationships").EnumerateArray().Select(r => r.GetProperty("otherPerson").GetProperty("personId").GetGuid()).Order());
+        JsonElement couple = Assert.Single(page.GetProperty("couples").EnumerateArray());
+        Assert.Equal(spouse, couple.GetProperty("person").GetProperty("personId").GetGuid());
+        JsonElement mark = Assert.Single(couple.GetProperty("marks").EnumerateArray());
+        Assert.Equal("marriage", mark.GetProperty("type").GetString());
+        Assert.Equal(JsonValueKind.Null, mark.GetProperty("date").ValueKind);
+        foreach (string list in new[] { "facts", "externalIds", "namedIn" })
+        {
+            Assert.Empty(page.GetProperty(list).EnumerateArray());
+        }
+
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("photo").ValueKind);
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("untrusted").GetProperty("notes").ValueKind);
+
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, viewerToken);
+        JsonElement people = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}"]}""", ct);
+        foreach (string body in new[] { page.GetRawText(), people.GetRawText() })
+        {
+            Assert.DoesNotContain("Ana Maria Santos", body, StringComparison.Ordinal);
+            Assert.DoesNotContain(citation.ToString(), body, StringComparison.Ordinal);
+        }
+
+        JsonElement read = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
+        Assert.Equal("masked", read.GetProperty("viewers").GetProperty("level").GetString());
+    }
+
     private static Task<HttpResponseMessage> Put(HttpClient web, string url, object body, CancellationToken ct) =>
         WebTestClient.SendJsonAsync(web, HttpMethod.Put, url, body, ct);
 
-    private static object Audience(string level, string givenName, string surname, bool sourceFiles) => new
+    // An audience reads back as its level and whether it has source files, and nothing else.
+    private static void AssertAudience(JsonElement audience, string level, bool sourceFiles)
     {
-        level,
-        givenName,
-        surname,
-        facts = false,
-        relationships = true,
-        photo = false,
-        notes = false,
-        externalIds = false,
-        citationsInFull = false,
-        sourceFiles,
-    };
-
-    private static void AssertAudience(JsonElement audience, string level, string givenName, string surname, bool relationships, bool sourceFiles)
-    {
+        Assert.Equal(["level", "sourceFiles"], audience.EnumerateObject().Select(p => p.Name));
         Assert.Equal(level, audience.GetProperty("level").GetString());
-        Assert.Equal(givenName, audience.GetProperty("givenName").GetString());
-        Assert.Equal(surname, audience.GetProperty("surname").GetString());
-        Assert.Equal(relationships, audience.GetProperty("relationships").GetBoolean());
         Assert.Equal(sourceFiles, audience.GetProperty("sourceFiles").GetBoolean());
     }
 }

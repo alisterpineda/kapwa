@@ -84,17 +84,14 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
     // The surnames a surname filter can pick from: those of the people every other filter keeps, narrowed by the find
     // text, most common first. Each is counted once per person however it is cased or accented, and shown as it is
-    // most often written. A masked person's surnames count only when the audience sees their surname in full, and only
-    // those of the name it is shown.
+    // most often written. A masked person has only the surnames of the name they are shown.
     public async Task<SurnameOptionsResult> SurnamesAsync(Actor actor, PersonListQuery query, string? find, CancellationToken ct)
     {
         Listing listing = await ListingAsync(actor, query, ct);
-        bool maskedSurnamesShown = listing.MaskedSurnamesShown;
         string? found = find is null ? null : TextNormalizer.Normalize(find);
         IQueryable<Guid> shownNames = PreferredNameIds();
         var parts =
             from r in listing.Matching(SurnameFacet)
-            where !r.Masked || maskedSurnamesShown
             from n in db.PersonNames
             where n.PersonId == r.Id && (!r.Masked || shownNames.Contains(n.Id))
             from part in db.NameParts
@@ -161,12 +158,12 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
         if (query.Surnames is { Count: > 0 } surnames)
         {
-            listing.Filters.Add((SurnameFacet, HasSurname(surnames, listing.MaskedSurnamesShown, wanted: true)));
+            listing.Filters.Add((SurnameFacet, HasSurname(surnames, wanted: true)));
         }
 
         if (query.NotSurnames is { Count: > 0 } notSurnames)
         {
-            listing.Filters.Add((SurnameFacet, HasSurname(notSurnames, listing.MaskedSurnamesShown, wanted: false)));
+            listing.Filters.Add((SurnameFacet, HasSurname(notSurnames, wanted: false)));
         }
 
         if (query.Born is { } born)
@@ -199,15 +196,10 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     // ordering the whole tree by one costs one pass over its table; a value a query does not read is not worked out.
     private IQueryable<Row> Rows(AudienceRules rules, DateOnly today, Guid[]? only = null)
     {
-        Guid[] hidden = [.. rules.HiddenIds];
-        Guid[] masked = [.. rules.MaskedIds];
+        Guid[] masked = [.. rules.LivingIds];
         string[] maskedKeys = [.. masked.Select(id => rules.MaskedName(id)?.SortKey ?? "")];
-        Guid[] factsProtected = [.. rules.FactsProtectedIds];
-        Guid[] citationsProtected = [.. rules.CitationsProtectedIds];
-        Guid[] unlinked = [.. rules.UnlinkedIds];
-        Guid[] photoProtected = [.. rules.PhotoProtectedIds];
 
-        IQueryable<Person> persons = db.Persons.AsNoTracking().Where(p => !hidden.Contains(p.Id));
+        IQueryable<Person> persons = db.Persons.AsNoTracking();
         IQueryable<PersonName> names = db.PersonNames.AsNoTracking();
         IQueryable<FactParticipant> participants = db.FactParticipants.AsNoTracking();
         IQueryable<FactParticipant> ownParticipants = ReadQueries.OwnFactParticipants(db);
@@ -259,24 +251,23 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             .Select(g => new { PersonId = g.Key, Count = g.Select(n => n.CitationId).Distinct().Count() });
 
         // How many facts the person takes part in have no citation, not even one the audience may not see, of those the audience
-        // is shown: as on a person's page, a fact whose participants in any role but parent all have their facts protected is not shown.
+        // is shown: as on a person's page, a fact whose participants in any role but parent are all masked is not shown.
         IQueryable<FactParticipant> unsourcedParticipants = participants
             .Where(p => db.Facts.Any(f => f.Id == p.FactId) && !db.CitationLinks.Any(l => l.FactId == p.FactId));
-        if (factsProtected.Length > 0)
+        if (masked.Length > 0)
         {
             unsourcedParticipants = unsourcedParticipants.Where(p =>
                 !db.FactParticipants.Any(o => o.FactId == p.FactId && o.Role != Vocabulary.Parent)
-                || db.FactParticipants.Any(o => o.FactId == p.FactId && o.Role != Vocabulary.Parent && !factsProtected.Contains(o.PersonId)));
+                || db.FactParticipants.Any(o => o.FactId == p.FactId && o.Role != Vocabulary.Parent && !masked.Contains(o.PersonId)));
         }
 
         var unsourced = unsourcedParticipants
             .GroupBy(p => p.PersonId)
             .Select(g => new { PersonId = g.Key, Count = g.Select(p => p.FactId).Distinct().Count() });
 
-        // How many parents the person has by relationships that are not disproven; a parent the audience may not see
-        // is not counted.
+        // How many parents the person has by relationships that are not disproven.
         var parents = parentLinks
-            .Where(r => r.Status != Vocabulary.Disproven && !unlinked.Contains(r.FromPersonId))
+            .Where(r => r.Status != Vocabulary.Disproven)
             .GroupBy(r => r.ToPersonId)
             .Select(g => new { PersonId = g.Key, Count = g.Select(r => r.FromPersonId).Distinct().Count() });
 
@@ -294,26 +285,25 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
             from r in parentsFound.DefaultIfEmpty()
             join s in lifeStatuses on p.Id equals s.PersonId
             let isMasked = masked.Contains(p.Id)
-            let factsShown = !factsProtected.Contains(p.Id)
             select new Row
             {
                 Id = p.Id,
                 Sex = p.Sex,
-                PhotoKey = photoProtected.Contains(p.Id) ? null : p.PhotoKey,
+                PhotoKey = isMasked ? null : p.PhotoKey,
                 CreatedAt = p.CreatedAt,
                 Masked = isMasked,
                 Name = isMasked ? null : n.Name,
                 SortKey = isMasked ? maskedKeys[Array.IndexOf(masked, p.Id)] : n.SortKey,
                 Status = s.Status,
-                Born = factsShown ? l.Birth ?? l.Baptism : null,
+                Born = isMasked ? null : l.Birth ?? l.Baptism,
                 BornByBaptism = l.Birth == null,
-                BornYear = factsShown && (l.Birth ?? l.Baptism) != null ? (l.Birth ?? l.Baptism)!.Value.Year : null,
-                Died = factsShown ? l.Death ?? l.Burial : null,
+                BornYear = !isMasked && (l.Birth ?? l.Baptism) != null ? (l.Birth ?? l.Baptism)!.Value.Year : null,
+                Died = isMasked ? null : l.Death ?? l.Burial,
                 DiedByBurial = l.Death == null,
-                DiedYear = factsShown && (l.Death ?? l.Burial) != null ? (l.Death ?? l.Burial)!.Value.Year : null,
-                Citations = citationsProtected.Contains(p.Id) ? null : (int?)c.Count ?? 0,
-                UnsourcedFacts = factsShown ? (int?)u.Count ?? 0 : null,
-                Parents = unlinked.Contains(p.Id) ? null : (int?)r.Count ?? 0,
+                DiedYear = !isMasked && (l.Death ?? l.Burial) != null ? (l.Death ?? l.Burial)!.Value.Year : null,
+                Citations = isMasked ? null : (int?)c.Count ?? 0,
+                UnsourcedFacts = isMasked ? null : (int?)u.Count ?? 0,
+                Parents = (int?)r.Count ?? 0,
             };
     }
 
@@ -321,7 +311,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     // people only by the name shown, as a person search finds them.
     private Expression<Func<Row, bool>> Found(AudienceRules rules, string normalized)
     {
-        Guid[] maskedFound = [.. rules.MaskedIds.Where(id =>
+        Guid[] maskedFound = [.. rules.LivingIds.Where(id =>
             TextNormalizer.Normalize(rules.MaskedName(id)?.Display ?? "").Contains(normalized, StringComparison.Ordinal))];
         IQueryable<Guid> byName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
         IQueryable<Guid> byCitationName = SearchService.MatchingCitationNames(db, normalized).Select(m => m.PersonId);
@@ -329,8 +319,8 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     }
 
     // Whether a person has, or has none of, these surnames, however they are cased or accented. A masked person has only
-    // the surnames of the name the audience is shown, and none when it does not see their surname.
-    private Expression<Func<Row, bool>> HasSurname(IEnumerable<string> surnames, bool maskedSurnamesShown, bool wanted)
+    // the surnames of the name the audience is shown.
+    private Expression<Func<Row, bool>> HasSurname(IEnumerable<string> surnames, bool wanted)
     {
         string[] keys = [.. surnames.Select(TextNormalizer.Normalize).Where(k => k.Length > 0).Distinct()];
         IQueryable<PersonName> named =
@@ -340,7 +330,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         IQueryable<Guid> holders = named.Select(n => n.PersonId);
         IQueryable<Guid> shownNames = PreferredNameIds();
         IQueryable<Guid> maskedHolders = named.Where(n => shownNames.Contains(n.Id)).Select(n => n.PersonId);
-        return r => (r.Masked ? maskedSurnamesShown && maskedHolders.Contains(r.Id) : holders.Contains(r.Id)) == wanted;
+        return r => (r.Masked ? maskedHolders.Contains(r.Id) : holders.Contains(r.Id)) == wanted;
     }
 
     // Each person's preferred name: their first by order, then ID, the one a masked name is built from.
@@ -424,8 +414,6 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         public bool ReadsStatus { get; } = readsStatus;
 
         public DateOnly Today { get; } = today;
-
-        public bool MaskedSurnamesShown { get; } = rules.Settings?.Surname == Settings.AudienceSettings.Full;
 
         // The normalised search text, when the query searches.
         public string? Search { get; set; }

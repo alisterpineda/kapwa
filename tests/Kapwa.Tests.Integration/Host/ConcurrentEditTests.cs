@@ -95,33 +95,19 @@ public class ConcurrentEditTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
-        object Audience(string level) => new
-        {
-            level,
-            givenName = "hidden",
-            surname = "full",
-            facts = false,
-            relationships = true,
-            photo = false,
-            notes = false,
-            externalIds = false,
-            citationsInFull = false,
-            sourceFiles = false,
-        };
-
         HttpResponseMessage[] answers = await SendTogetherAsync(
             factory,
             new TestDb(connectionString),
             web,
             db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct),
-            () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access/living", new { visitors = Audience("hidden"), viewers = Audience("visible") }, ct),
+            () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access/living", new { visitors = LivingSettings.Audience("visible"), viewers = LivingSettings.Audience("visible") }, ct),
             ct);
 
         Assert.All(answers, a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
         JsonElement access = await WebTestClient.GetOkAsync(web, "/api/admin/access", ct);
         Assert.True(access.GetProperty("publicAccess").GetBoolean());
-        Assert.Equal("hidden", access.GetProperty("visitors").GetProperty("level").GetString());
+        Assert.Equal("visible", access.GetProperty("visitors").GetProperty("level").GetString());
     }
 
     [Fact]

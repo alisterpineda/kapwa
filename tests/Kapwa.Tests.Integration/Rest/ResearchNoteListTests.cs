@@ -18,7 +18,7 @@ namespace Kapwa.Tests.Integration.Rest;
 public class ResearchNoteListTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task The_list_searches_filters_sorts_and_pages_notes_and_counts_only_those_the_reader_may_see()
+    public async Task The_list_searches_filters_sorts_and_pages_notes_and_counts_those_the_reader_may_see()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -139,18 +139,18 @@ public class ResearchNoteListTests(PostgresFixture postgres)
             Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
 
-        // A viewer from whom living people are masked neither counts nor finds the note that links to one.
+        // A viewer from whom living people are masked counts and finds the note that links to one, though not by that person.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("masked"), ct)).StatusCode);
 
         JsonElement seen = await ListAsync(viewerWeb, "");
-        Assert.Equal([second, first], Ids(seen));
-        Assert.Equal(2, seen.GetProperty("total").GetInt32());
-        foreach (string query in new[] { "q=penaranda", $"personId={seed.Living}", $"repositoryId={seed.Repository}" })
+        Assert.Equal([third, second, first], Ids(seen));
+        Assert.Equal(3, seen.GetProperty("total").GetInt32());
+        foreach (string query in new[] { "q=penaranda", $"repositoryId={seed.Repository}" })
         {
-            Assert.Equal(0, (await ListAsync(viewerWeb, query)).GetProperty("total").GetInt32());
+            Assert.Equal([third], Ids(await ListAsync(viewerWeb, query)));
         }
 
-        Assert.Equal(3, (await ListAsync(web, "")).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await ListAsync(viewerWeb, $"personId={seed.Living}")).GetProperty("total").GetInt32());
     }
 
     // A parent and a child who have died, the child's occupation, the relationship between them, a citation naming the

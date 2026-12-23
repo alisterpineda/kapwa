@@ -54,27 +54,24 @@ public class ReadAudienceTests(PostgresFixture postgres)
         AudienceRules visitors = await audience.ForAsync(visitor, ct);
         Assert.True(visitors.IsMasked(ana));
         Assert.False(visitors.IsMasked(dead));
-        Assert.True(visitors.FactsProtected(ana));
-        Assert.True(visitors.CitationsProtected(ana));
-        Assert.False(visitors.Unlinked(ana));
         Assert.False(visitors.ShowsSourceFiles);
         Assert.Equal("Living Reyes", visitors.MaskedName(ana)!.Display);
         Assert.Equal("reyes", visitors.MaskedName(ana)!.SortKey);
         Assert.Null(visitors.MaskedName(dead));
-        Assert.Same(visitors.Settings, (await audience.ForAsync(visitor, ct)).Settings);
+        Assert.Same(visitors.MaskedName(ana), (await audience.ForAsync(visitor, ct)).MaskedName(ana));
 
+        // A stored level that is not "visible" masks, whatever it says.
         InstanceSettings settings = services.GetRequiredService<InstanceSettings>();
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
-        access.Visitors = new AudienceSettings { Level = AudienceSettings.Hidden };
+        access.Viewers = new AudienceSettings { Level = "secret" };
         await settings.SetAsync(editor, access, ct);
 
         // A fresh scope reads the new settings; the first scope kept the rules it loaded.
         await using AsyncServiceScope next = provider.CreateAsyncScope();
-        AudienceRules hidden = await next.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(visitor, ct);
-        Assert.True(hidden.IsHidden(ana));
-        Assert.True(hidden.Unlinked(ana));
-        Assert.False(hidden.IsHidden(dead));
-        Assert.Null(hidden.MaskedName(ana));
+        AudienceRules unknown = await next.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(viewer, ct);
+        Assert.True(unknown.IsMasked(ana));
+        Assert.False(unknown.IsMasked(dead));
+        Assert.Equal("Living Reyes", unknown.MaskedName(ana)!.Display);
     }
 
     [Fact]

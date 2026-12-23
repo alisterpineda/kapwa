@@ -280,7 +280,7 @@ public class IssueTests(PostgresFixture postgres)
         await SetLivingAsync(Audience("visible"), Audience("visible"));
         Assert.Empty(await IssuesAsync(web, ct));
 
-        await SetLivingAsync(Audience("visible"), Audience("hidden"));
+        await SetLivingAsync(Audience("visible"), Audience("masked"));
         Assert.Equal(expected[1..], (await IssuesAsync(web, ct)).Select(Row));
     }
 

@@ -14,7 +14,7 @@ public class ResearchNoteListService(KapwaDbContext db, ReadAudience audience)
     public async Task<ResearchNoteTableResult> ListAsync(Actor actor, ResearchNoteListQuery query, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        IQueryable<ResearchNote> matching = Matching(ReadQueries.VisibleResearchNotes(db, rules), query);
+        IQueryable<ResearchNote> matching = Matching(rules, db.ResearchNotes.AsNoTracking(), query);
 
         int total = await matching.CountAsync(ct);
         long skip = (long)(query.Page - 1) * query.PageSize;
@@ -29,13 +29,14 @@ public class ResearchNoteListService(KapwaDbContext db, ReadAudience audience)
             .ThenBy(l => l.Id)
             .ToListAsync(ct);
         ILookup<Guid, ResearchNoteLink> linksOf = links.ToLookup(l => l.NoteId);
+        HashSet<Guid> dropped = await DroppedFactsAsync(rules, links, ct);
 
         List<ResearchNoteTableItem> items = [.. page.Select(n => new ResearchNoteTableItem(
             n.Id,
             n.State,
             n.Date,
             n.CreatedAt,
-            [.. linksOf[n.Id].Where(l => l.FactId != null).Select(l => l.FactId!.Value)],
+            [.. linksOf[n.Id].Where(l => l.FactId != null).Select(l => l.FactId!.Value).Where(id => !dropped.Contains(id))],
             [.. linksOf[n.Id].Where(l => l.RelationshipId != null).Select(l => l.RelationshipId!.Value)],
             new UntrustedResearchNoteTableText(n.Title),
             n.IsPrivate))];
@@ -43,7 +44,26 @@ public class ResearchNoteListService(KapwaDbContext db, ReadAudience audience)
         return new ResearchNoteTableResult(items, total, query.Page, query.PageSize);
     }
 
-    private IQueryable<ResearchNote> Matching(IQueryable<ResearchNote> notes, ResearchNoteListQuery query)
+    // The linked facts a note's own read leaves out for this audience.
+    private async Task<HashSet<Guid>> DroppedFactsAsync(AudienceRules rules, List<ResearchNoteLink> links, CancellationToken ct)
+    {
+        if (!rules.Masks)
+        {
+            return [];
+        }
+
+        Guid[] factIds = links.Where(l => l.FactId != null).Select(l => l.FactId!.Value).Distinct().ToArray();
+        List<FactParticipant> participants = await db.FactParticipants.AsNoTracking().Where(p => factIds.Contains(p.FactId)).ToListAsync(ct);
+
+        return
+        [
+            .. participants.GroupBy(p => p.FactId)
+                .Where(g => rules.ShareOf(g.Select(p => (p.PersonId, p.Role))) == FactShare.Dropped)
+                .Select(g => g.Key),
+        ];
+    }
+
+    private IQueryable<ResearchNote> Matching(AudienceRules rules, IQueryable<ResearchNote> notes, ResearchNoteListQuery query)
     {
         if (query.Text is not null)
         {
@@ -59,9 +79,11 @@ public class ResearchNoteListService(KapwaDbContext db, ReadAudience audience)
         }
 
         // A note is about a person when it links to them, to a fact they are on or to a relationship with them at either end.
+        // A living person the audience does not see in full has none, so that their page lists no notes.
         if (query.PersonId is { } personId)
         {
-            IQueryable<ResearchNoteLink> about = ReadQueries.ResearchNoteLinksAbout(db, [personId]);
+            Guid[] people = rules.LivingIds.Contains(personId) ? [] : [personId];
+            IQueryable<ResearchNoteLink> about = ReadQueries.ResearchNoteLinksAbout(db, people);
             notes = notes.Where(n => about.Any(l => l.NoteId == n.Id));
         }
 

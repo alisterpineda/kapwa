@@ -9,25 +9,21 @@ namespace Kapwa.Core.Services;
 public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
     // The citations a normalised query finds: those whose source title or one of whose names contains it, or whose
-    // transcription or one of whose translations does. A name linked to one of the protected people does not count, since
-    // the audience sees it masked or not at all, and a masked citation's texts are not searched, as they are not shown.
-    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized, Guid[] citationsProtectedPersonIds, Guid[] maskedCitationIds)
+    // transcription or one of whose translations does.
+    internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized)
     {
-        IQueryable<Guid> byText = MatchingByText(db, normalized, maskedCitationIds);
+        IQueryable<Guid> byText = MatchingByText(db, normalized);
         return db.Citations.AsNoTracking().Where(c =>
             db.Sources.Any(s => s.Id == c.SourceId && s.SearchText.Contains(normalized))
-            || db.CitationNames.Any(n => n.CitationId == c.Id && n.SearchText.Contains(normalized)
-                && (n.PersonId == null || !citationsProtectedPersonIds.Contains(n.PersonId.Value)))
+            || db.CitationNames.Any(n => n.CitationId == c.Id && n.SearchText.Contains(normalized))
             || byText.Contains(c.Id));
     }
 
-    // The IDs of the citations whose transcription or one of whose translations contains a normalised query, leaving out
-    // the masked ones.
-    internal static IQueryable<Guid> MatchingByText(KapwaDbContext db, string normalized, Guid[] maskedCitationIds) =>
+    // The IDs of the citations whose transcription or one of whose translations contains a normalised query.
+    internal static IQueryable<Guid> MatchingByText(KapwaDbContext db, string normalized) =>
         db.Citations
-            .Where(c => !maskedCitationIds.Contains(c.Id)
-                && (c.TranscriptionSearchText.Contains(normalized)
-                    || db.CitationTranslations.Any(t => t.CitationId == c.Id && t.SearchText.Contains(normalized))))
+            .Where(c => c.TranscriptionSearchText.Contains(normalized)
+                || db.CitationTranslations.Any(t => t.CitationId == c.Id && t.SearchText.Contains(normalized)))
             .Select(c => c.Id);
 
     // The newest citations, or with a query the newest citations whose source title, one of whose names, or whose texts contain it;
@@ -37,13 +33,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
         ListRules.CheckLimit(limit);
         string? normalized = query is null ? null : ListRules.NormalizeQuery(query);
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        if (personId is { } named && rules.IsHidden(named))
-        {
-            return projection.Project(rules, new CitationListResult([], false))!;
-        }
-
         var citations =
-            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized, [.. rules.CitationsProtectedIds], [.. rules.MaskedCitationIds])
+            from c in normalized is null ? db.Citations.AsNoTracking() : Matching(db, normalized)
             join s in db.Sources on c.SourceId equals s.Id
             select new { Citation = c, Source = s };
 
@@ -63,7 +54,7 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         Guid[] citationIds = rows.Select(r => r.Citation.Id).ToArray();
         IQueryable<CitationName> names = db.CitationNames.Where(n => citationIds.Contains(n.CitationId));
-        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, rules, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, ct);
         ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = rows.Select(r => CitationRow(r.Citation, r.Source, namesByCitation, personsByCitation)).ToList();
@@ -80,13 +71,12 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
             return null;
         }
 
-        // A masked citation's date is withheld, so it sorts as undated.
         List<Citation> citations = await db.Citations.AsNoTracking().Where(c => c.SourceId == sourceId).ToListAsync(ct);
-        citations.Sort((a, b) => RegisterOrder.Compare(source, c => rules.CitationMasked(c.Id), a, b));
+        citations.Sort((a, b) => RegisterOrder.Compare(source, a, b));
 
         // Filtered by the source, not by a list of citation IDs, since a source's citations have no cap.
         IQueryable<CitationName> names = db.CitationNames.Where(n => db.Citations.Any(c => c.Id == n.CitationId && c.SourceId == sourceId));
-        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, rules, ct);
+        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(names, ct);
         ILookup<Guid, Guid> personsByCitation = await ReadQueries.PersonsByCitationAsync(names, ct);
 
         List<CitationListItem> items = citations.Select(c => CitationRow(c, source, namesByCitation, personsByCitation)).ToList();
@@ -112,11 +102,8 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
     // The persons added last, each with their preferred name.
     public async Task<SearchResult> RecentPersonsAsync(Actor actor, int limit, CancellationToken ct)
     {
-        // Hidden people are left out in the query, so they never count toward the limit.
-        Guid[] hidden = [.. (await audience.ForAsync(actor, ct)).HiddenIds];
         IQueryable<SearchHit> newestFirst =
             from p in db.Persons.AsNoTracking()
-            where !hidden.Contains(p.Id)
             let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).FirstOrDefault()
             orderby p.CreatedAt descending, p.Id descending
             select new SearchHit(p.Id, p.Sex, null, new UntrustedSearchHit(first == null ? null : first.NameAsWritten, null, null));

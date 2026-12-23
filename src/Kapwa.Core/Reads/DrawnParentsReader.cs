@@ -19,17 +19,15 @@ public sealed record DrawnParents(Person? Father, Person? Mother, int Related)
 }
 
 // Reads the parents the tree draws, and from them a person's siblings in the tree: the other people the tree draws the
-// same parents for. Shared by the pedigree and the siblings reads.
+// same parents for. Shared by the pedigree and the siblings reads. It masks no one: the read projection does.
 public class DrawnParentsReader(KapwaDbContext db)
 {
-    // The drawn parents of each child. A parent the audience cannot follow is left out with every line above them, and
-    // is not counted as another parent; a child the audience cannot follow has none.
-    public async Task<Dictionary<Guid, DrawnParents>> ReadAsync(Guid[] childIds, AudienceRules rules, CancellationToken ct)
+    // The drawn parents of each child.
+    public async Task<Dictionary<Guid, DrawnParents>> ReadAsync(Guid[] childIds, CancellationToken ct)
     {
         List<Relationship> relationships = await ReadQueries.ParentRelationships(db, childIds)
             .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
             .ToListAsync(ct);
-        relationships = relationships.Where(r => !rules.Unlinked(r.FromPersonId) && !rules.Unlinked(r.ToPersonId)).ToList();
         Guid[] parentIds = relationships.Select(r => r.FromPersonId).Distinct().ToArray();
         Dictionary<Guid, Person> parents = await db.Persons.AsNoTracking()
             .Where(p => parentIds.Contains(p.Id))
@@ -55,14 +53,14 @@ public class DrawnParentsReader(KapwaDbContext db)
 
     // The siblings of each person the tree draws parents for, given those parents: every other child of one of them,
     // through a relationship the walk follows, whose own drawn parents are the same. A half-sibling is not one, nor is a
-    // child with one more parent drawn than the person has. The audience's rules apply as in ReadAsync.
-    public async Task<Dictionary<Guid, List<Guid>>> SiblingsAsync(IReadOnlyDictionary<Guid, DrawnParents> drawn, AudienceRules rules, CancellationToken ct)
+    // child with one more parent drawn than the person has.
+    public async Task<Dictionary<Guid, List<Guid>>> SiblingsAsync(IReadOnlyDictionary<Guid, DrawnParents> drawn, CancellationToken ct)
     {
         Guid[] parentIds = drawn.Values.SelectMany(d => d.Ids).Distinct().ToArray();
-        ILookup<Guid, Guid> childrenOf = (await ReadQueries.FollowedChildTiesAsync(db, parentIds, rules, ct))
+        ILookup<Guid, Guid> childrenOf = (await ReadQueries.FollowedChildTiesAsync(db, parentIds, ct))
             .ToLookup(r => r.FromPersonId, r => r.ToPersonId);
         Guid[] childIds = childrenOf.SelectMany(c => c).Distinct().ToArray();
-        Dictionary<Guid, DrawnParents> drawnOfChildren = await ReadAsync(childIds, rules, ct);
+        Dictionary<Guid, DrawnParents> drawnOfChildren = await ReadAsync(childIds, ct);
 
         return drawn.ToDictionary(
             d => d.Key,

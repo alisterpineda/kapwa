@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // The places list: every live place, searched by main or alternative name, filtered, sorted and paged in Postgres.
-// Fact and person counts exclude facts with a protected non-parent participant, matching PlaceService.
+// Fact and person counts exclude facts with a masked non-parent participant, matching PlaceService.
 public class PlaceListService(KapwaDbContext db, ReadAudience audience)
 {
     private const string SearchFacet = "q";
@@ -144,9 +144,9 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
 
     private IQueryable<Row> Rows(AudienceRules rules, Guid[]? only = null)
     {
-        Guid[] protectedIds = [.. rules.FactsProtectedIds];
+        Guid[] maskedIds = [.. rules.LivingIds];
         IQueryable<Place> places = db.Places.AsNoTracking();
-        IQueryable<Fact> visibleFacts = ReadQueries.VisiblePlaceFacts(db, db.Facts.AsNoTracking().Where(f => f.PlaceId != null), protectedIds);
+        IQueryable<Fact> visibleFacts = ReadQueries.VisiblePlaceFacts(db, db.Facts.AsNoTracking().Where(f => f.PlaceId != null), maskedIds);
         IQueryable<Place> children = db.Places.AsNoTracking().Where(p => p.ParentPlaceId != null);
 
         if (only is not null)

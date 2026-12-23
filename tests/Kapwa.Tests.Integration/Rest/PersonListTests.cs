@@ -163,13 +163,13 @@ public class PersonListTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked", givenName: "initial"), ct);
+        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
 
         // She shows by her masked name with nothing drawn from her facts or citations, and no one's life status shows.
         JsonElement all = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
         Assert.Equal(5, all.GetProperty("total").GetInt32());
         JsonElement shown = Row(all, ana);
-        Assert.Equal("A. Reyes", shown.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("Living Reyes", shown.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         foreach (string withheld in new[] { "born", "citations", "unsourcedFacts" })
         {
             Assert.Equal(JsonValueKind.Null, shown.GetProperty(withheld).ValueKind);
@@ -186,14 +186,14 @@ public class PersonListTests(PostgresFixture postgres)
         Assert.Contains(ana, await IdsAsync(anonymous, "born=unknown", ct));
         Assert.DoesNotContain(ana, await IdsAsync(anonymous, "born=after:1985", ct));
         Assert.Equal(ana, (await IdsAsync(anonymous, "sort=born&dir=desc", ct))[2]);
-        // By name, she sorts by her masked name among the names in full: "cruz, c" (Cy), "cruz, di", "reyes, a", "reyes, al".
+        // By name, she sorts by her masked name among the names in full: "cruz, c" (Cy), "cruz, di", "reyes", "reyes, al".
         Assert.Equal([tree.Cy, tree.Di, ana, tree.Al, tree.Bo], await IdsAsync(anonymous, "sort=name", ct));
         Assert.Equal([tree.Bo, tree.Al, ana, tree.Di, tree.Cy], await IdsAsync(anonymous, "sort=name&dir=desc", ct));
         Assert.DoesNotContain(ana, await IdsAsync(anonymous, "citations=has", ct));
         Assert.DoesNotContain(ana, await IdsAsync(anonymous, "citations=none", ct));
         Assert.Empty(await IdsAsync(anonymous, "q=anita", ct));
         Assert.Empty(await IdsAsync(anonymous, "q=ana", ct));
-        Assert.Contains(ana, await IdsAsync(anonymous, "q=a.%20reyes", ct));
+        Assert.Contains(ana, await IdsAsync(anonymous, "q=living%20reyes", ct));
         Assert.Contains(ana, await IdsAsync(anonymous, "surname=Reyes", ct));
         Assert.Equal(["Reyes:3", "Cruz:2"], await SurnamesAsync(anonymous, "", ct));
         // Her other name is never shown, so its surname neither finds her nor is offered.
@@ -205,18 +205,6 @@ public class PersonListTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync("/api/persons/list?status=living", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync("/api/persons/list?sort=status", ct)).StatusCode);
 
-        // With her surname hidden, no surname filter finds her.
-        await SetVisitorsAsync(adminWeb, Audience("masked", surname: "hidden"), ct);
-        Assert.DoesNotContain(ana, await IdsAsync(anonymous, "surname=Reyes", ct));
-        Assert.Contains(ana, await IdsAsync(anonymous, "surname.not=Reyes", ct));
-        Assert.Equal(["Reyes:2", "Cruz:1"], await SurnamesAsync(anonymous, "", ct));
-
-        // Hidden, the living are not listed or counted: Ana, and Cy, who has no dates.
-        await SetVisitorsAsync(adminWeb, Audience("hidden"), ct);
-        JsonElement hidden = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
-        Assert.Equal([tree.Di, tree.Bo, tree.Al], Ids(hidden));
-        Assert.Equal(3, hidden.GetProperty("total").GetInt32());
-        Assert.Equal(["Reyes:2", "Cruz:1"], await SurnamesAsync(anonymous, "", ct));
     }
 
     [Fact]
@@ -253,16 +241,13 @@ public class PersonListTests(PostgresFixture postgres)
         Assert.Equal(cyKey, PhotoKey(edited, tree.Cy));
         Assert.Null(PhotoKey(edited, tree.Bo));
 
-        // A masked audience sees a living person's photo only with Photo on; the dead are shown in full.
+        // A masked audience sees no photo of a living person; the dead are shown in full.
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
         JsonElement withheld = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
         Assert.Equal(alKey, PhotoKey(withheld, tree.Al));
         Assert.Null(PhotoKey(withheld, tree.Cy));
 
-        await SetVisitorsAsync(adminWeb, Audience("masked", photo: true), ct);
-        JsonElement shown = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
-        Assert.Equal(cyKey, PhotoKey(shown, tree.Cy));
     }
 
     [Fact]
@@ -330,15 +315,12 @@ public class PersonListTests(PostgresFixture postgres)
         Assert.Equal(cyKey, edited[tree.Cy]);
         Assert.Null(edited[tree.Bo]);
 
-        // A masked audience sees a living person's photo only with Photo on; the dead are shown in full.
+        // A masked audience sees no photo of a living person; the dead are shown in full.
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
         Dictionary<Guid, string?> withheld = await KeysAsync(anonymous);
         Assert.Equal(alKey, withheld[tree.Al]);
         Assert.Null(withheld[tree.Cy]);
-
-        await SetVisitorsAsync(adminWeb, Audience("masked", photo: true), ct);
-        Assert.Equal(cyKey, (await KeysAsync(anonymous))[tree.Cy]);
     }
 
     private sealed record Tree(Guid Al, Guid Bo, Guid Cy, Guid Di);

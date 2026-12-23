@@ -21,7 +21,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         }
 
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        Guid[] protectedIds = [.. rules.FactsProtectedIds];
+        Guid[] maskedIds = [.. rules.LivingIds];
         List<string> alternativeNames = await db.PlaceNames.AsNoTracking()
             .Where(n => n.PlaceId == placeId)
             .OrderBy(n => n.Order)
@@ -35,12 +35,12 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
         Guid[] childIds = childPlaces.Select(p => p.Id).ToArray();
-        Dictionary<Guid, int> childFactCounts = await VisibleFacts(db.Facts.AsNoTracking(), protectedIds)
+        Dictionary<Guid, int> childFactCounts = await VisibleFacts(db.Facts.AsNoTracking(), maskedIds)
             .Where(f => f.PlaceId != null && childIds.Contains(f.PlaceId.Value))
             .GroupBy(f => f.PlaceId!.Value)
             .Select(g => new { PlaceId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
-        Dictionary<Guid, int> personCounts = await PersonCountsAsync([placeId, .. childIds], protectedIds, ct);
+        Dictionary<Guid, int> personCounts = await PersonCountsAsync([placeId, .. childIds], maskedIds, ct);
         List<PlaceChildView> children = childPlaces
             .Select(p => new PlaceChildView(p.Id, p.ParentPlaceId, new UntrustedPlaceName(p.Name), childFactCounts.GetValueOrDefault(p.Id), personCounts.GetValueOrDefault(p.Id)))
             .ToList();
@@ -53,9 +53,9 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .ThenBy(f => f.Order)
             .ThenBy(f => f.Id)
             .ToListAsync(ct);
-        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, rules, ct);
+        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
         int citationCount = factViews.SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
-        int factCount = await VisibleFacts(db.Facts.AsNoTracking(), protectedIds).CountAsync(f => f.PlaceId == placeId, ct);
+        int factCount = await VisibleFacts(db.Facts.AsNoTracking(), maskedIds).CountAsync(f => f.PlaceId == placeId, ct);
 
         return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, factCount, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
     }
@@ -63,12 +63,12 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
     public Task<Guid?> MergedIntoAsync(Guid placeId, CancellationToken ct) => ReadQueries.MergedPlaceAsync(db, placeId, ct);
 
-    private IQueryable<Fact> VisibleFacts(IQueryable<Fact> facts, Guid[] protectedIds) =>
-        ReadQueries.VisiblePlaceFacts(db, facts, protectedIds);
+    private IQueryable<Fact> VisibleFacts(IQueryable<Fact> facts, Guid[] maskedIds) =>
+        ReadQueries.VisiblePlaceFacts(db, facts, maskedIds);
 
     // How many people the facts at each place name in a role other than parent; a place with none has no item.
-    private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, Guid[] protectedIds, CancellationToken ct) =>
-        await ReadQueries.PlacePersonCounts(db, VisibleFacts(db.Facts, protectedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)))
+    private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, Guid[] maskedIds, CancellationToken ct) =>
+        await ReadQueries.PlacePersonCounts(db, VisibleFacts(db.Facts, maskedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)))
             .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
 
     // Writes one place, inside its parent or at the top, with its other names and notes.

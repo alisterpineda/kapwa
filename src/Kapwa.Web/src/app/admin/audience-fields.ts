@@ -1,47 +1,21 @@
-import { Component, OnInit, computed, input, model, signal } from '@angular/core';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown } from '@ng-icons/lucide';
-import { HlmBadge } from '@spartan-ng/helm/badge';
-import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
-import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
+import { Component, computed, input, model } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { AudienceSettingsView } from '../core/models';
-import { AlsoShowsKey, NameForm, alsoShows, presetOf, presets } from './audience-terms';
 
 type Level = AudienceSettingsView['level'];
 
 const levels: { value: Level; label: string; hint: string }[] = [
   { value: 'visible', label: 'Visible', hint: 'Full profile and details.' },
-  { value: 'masked', label: 'Masked', hint: 'Limited name and selected details.' },
-  { value: 'hidden', label: 'Hidden', hint: 'Omitted from the tree and search.' },
+  { value: 'masked', label: 'Masked', hint: "'Living' and their surname, with their sex and family ties." },
 ];
 
-const nameForms: { value: NameForm; label: string }[] = [
-  { value: 'full', label: 'Full' },
-  { value: 'initial', label: 'Initial' },
-  { value: 'hidden', label: 'Hidden' },
-];
-
-const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: string }[] = [
-  { field: 'givenName', idPart: 'given-name-label', label: 'Given name' },
-  { field: 'surname', idPart: 'surname-label', label: 'Surname' },
-];
-
-/** How living people show to one audience: a level and, when masked, presets with optional custom details. */
+/** How living people show to one audience: in full or masked, and whether it reads source files. */
 @Component({
   selector: 'app-audience-fields',
-  imports: [
-    NgIcon,
-    HlmBadge,
-    HlmCheckboxImports,
-    HlmCollapsibleImports,
-    HlmFieldImports,
-    HlmSwitchImports,
-    HlmToggleGroupImports,
-  ],
-  providers: [provideIcons({ lucideChevronDown })],
+  imports: [HlmFieldImports, HlmSwitchImports, HlmToggleGroupImports, RouterLink],
   template: `
     <section hlmFieldGroup [attr.aria-labelledby]="id('heading')">
       <h3 class="sr-only" [id]="id('heading')">{{ audience() }}</h3>
@@ -71,87 +45,13 @@ const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: strin
           }
         </hlm-toggle-group>
         <hlm-field-description>{{ levelHint() }}</hlm-field-description>
+        @if (value().level === 'masked') {
+          <hlm-field-description>
+            Citations and research notes about living people show unless they are private. Check them in
+            <a routerLink="/issues">Issues</a>.
+          </hlm-field-description>
+        }
       </hlm-field>
-
-      @if (value().level === 'masked') {
-        <!-- Presets -->
-        <hlm-field [attr.aria-labelledby]="id('preset-label')">
-          <div class="flex items-center gap-2">
-            <span hlmFieldTitle [id]="id('preset-label')">Preset</span>
-            @if (preset() === 'custom') {
-              <span hlmBadge variant="secondary">Custom</span>
-            }
-          </div>
-          <hlm-toggle-group
-            class="flex-wrap"
-            type="single"
-            variant="outline"
-            size="sm"
-            spacing="1.5"
-            [nullable]="false"
-            [value]="preset()"
-            (valueChange)="choosePreset($any($event))"
-          >
-            @for (option of presets; track option.key) {
-              <button hlmToggleGroupItem type="button" [value]="option.key">{{ option.label }}</button>
-            }
-          </hlm-toggle-group>
-        </hlm-field>
-
-        <!-- Collapsible custom details -->
-        <hlm-collapsible [expanded]="customizeOpen()" (expandedChange)="customizeOpen.set($event)" class="block">
-          <button
-            hlmCollapsibleTrigger
-            type="button"
-            class="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium transition-colors"
-          >
-            <span>Customize details</span>
-            <ng-icon
-              name="lucideChevronDown"
-              class="text-sm transition-transform"
-              [class.rotate-180]="customizeOpen()"
-              aria-hidden="true"
-            />
-          </button>
-
-          <hlm-collapsible-content class="block space-y-5 pt-4">
-            <div class="grid gap-4 sm:grid-cols-2">
-              @for (part of nameFields; track part.field) {
-                <hlm-field [attr.aria-labelledby]="id(part.idPart)">
-                  <span hlmFieldTitle [id]="id(part.idPart)">{{ part.label }}</span>
-                  <hlm-toggle-group
-                    class="w-full"
-                    type="single"
-                    variant="outline"
-                    size="sm"
-                    [nullable]="false"
-                    [value]="value()[part.field]"
-                    (valueChange)="changeName(part.field, $any($event))"
-                  >
-                    @for (form of nameForms; track form.value) {
-                      <button hlmToggleGroupItem class="flex-1" type="button" [value]="form.value">
-                        {{ form.label }}
-                      </button>
-                    }
-                  </hlm-toggle-group>
-                </hlm-field>
-              }
-            </div>
-
-            <hlm-field [attr.aria-labelledby]="id('also-shows')">
-              <span hlmFieldTitle [id]="id('also-shows')">Also shows</span>
-              <div class="grid gap-x-4 gap-y-2.5 sm:grid-cols-2">
-                @for (box of checkboxes; track box.key) {
-                  <hlm-field orientation="horizontal">
-                    <hlm-checkbox [inputId]="id(box.key)" [checked]="value()[box.key]" (checkedChange)="tick(box.key, $event)" />
-                    <label hlmFieldLabel class="cursor-pointer font-normal" [for]="id(box.key)">{{ box.label }}</label>
-                  </hlm-field>
-                }
-              </div>
-            </hlm-field>
-          </hlm-collapsible-content>
-        </hlm-collapsible>
-      }
 
       <!-- Source files -->
       <hlm-field orientation="horizontal" class="border-border border-t pt-5">
@@ -168,25 +68,14 @@ const nameFields: { field: 'givenName' | 'surname'; idPart: string; label: strin
     </section>
   `,
 })
-export class AudienceFields implements OnInit {
+export class AudienceFields {
   /** Who the settings are for, as the heading says: Visitors or Viewers. */
   readonly audience = input.required<string>();
   /** The settings, as loaded and as changed here since. */
   readonly value = model.required<AudienceSettingsView>();
 
   protected readonly levels = levels;
-  protected readonly presets = presets;
-  protected readonly nameForms = nameForms;
-  protected readonly nameFields = nameFields;
-  protected readonly checkboxes = alsoShows;
-  protected readonly preset = computed(() => presetOf(this.value()));
   protected readonly levelHint = computed(() => levels.find((l) => l.value === this.value().level)?.hint ?? '');
-  /** Opens automatically on load only when the loaded settings don't match a preset; never auto-collapses during edits. */
-  protected readonly customizeOpen = signal(false);
-
-  ngOnInit(): void {
-    this.customizeOpen.set(this.preset() === 'custom');
-  }
 
   protected id(part: string): string {
     return `${this.audience().toLowerCase()}-${part}`;
@@ -199,24 +88,6 @@ export class AudienceFields implements OnInit {
   protected changeLevel(next: Level | undefined): void {
     if (next) {
       this.change({ level: next });
-    }
-  }
-
-  protected changeName(field: 'givenName' | 'surname', next: NameForm | undefined): void {
-    if (next) {
-      this.change({ [field]: next });
-    }
-  }
-
-  protected tick(key: AlsoShowsKey, checked: boolean): void {
-    this.change({ [key]: checked });
-  }
-
-  /** Fills the name forms and checkboxes from the preset. Source files is not part of a preset. */
-  protected choosePreset(key: string): void {
-    const preset = presets.find((p) => p.key === key);
-    if (preset) {
-      this.change(preset.values);
     }
   }
 }

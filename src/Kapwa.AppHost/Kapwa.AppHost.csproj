@@ -6,6 +6,12 @@
     <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.Keycloak" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <!-- Nothing here uses YamlDotNet directly. Aspire.Hosting (up to 17.0.2 at least) asks for 18.1.0, which has a known
+         vulnerability, https://github.com/advisories/GHSA-r5w3-c3gf-w53h, and the NuGet audit fails the build over it.
+         This raises it to 18.1.2, the first patched version.
+         To undo once Aspire.Hosting asks for 18.1.2 or later: delete this reference and the YamlDotNet line in
+         Directory.Packages.props. If `dotnet build` then reports no NU1903, the pin was no longer needed. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <PropertyGroup>

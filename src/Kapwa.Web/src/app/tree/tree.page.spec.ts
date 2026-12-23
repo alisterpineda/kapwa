@@ -123,7 +123,7 @@ describe('TreePage', () => {
     expect(el.querySelectorAll('path[stroke-dasharray]').length).toBe(0);
   });
 
-  it('draws each box with a photo, life years, birthplace and sex, ringing the root', async () => {
+  it('draws each box with a photo, life years, birthplace and sex', async () => {
     const harness = await RouterTestingHarness.create('/persons/p1/tree');
     await answerRoot('p1', 'Eleuterio Alagon', {
       pedigree: {
@@ -154,9 +154,6 @@ describe('TreePage', () => {
     expect(mother.classList.contains('border-l-rose-600/50')).toBe(true);
     expect(mother.querySelector('img')).toBeNull();
     expect(mother.textContent).toContain('AR');
-    const root = atSlot(el, '1')!.querySelector<HTMLElement>('.tree-box')!;
-    expect(root.classList.contains('ring-2')).toBe(true);
-    expect(father.classList.contains('ring-2')).toBe(false);
     expect(el.querySelector('a[aria-label^="Open"]')).toBeNull();
   });
 

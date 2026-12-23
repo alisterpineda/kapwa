@@ -23,13 +23,7 @@ const sexEdges: Record<string, string> = {
   host: { class: 'block h-full' },
   template: `
     <div hlmPopover align="start" sideOffset="6" class="block h-full" (stateChanged)="$event === 'open' && opened.emit()">
-      <div
-        class="tree-box relative h-full rounded-lg border border-l-4 bg-card text-card-foreground {{ edge() }}"
-        [class.ring-2]="root()"
-        [class.ring-primary]="root()"
-        [class.ring-offset-2]="root()"
-        [class.ring-offset-background]="root()"
-      >
+      <div class="tree-box relative h-full rounded-lg border border-l-4 bg-card text-card-foreground {{ edge() }}">
         @if (row()) {
           <button
             type="button"

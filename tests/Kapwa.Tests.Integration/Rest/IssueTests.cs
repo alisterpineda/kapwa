@@ -365,8 +365,10 @@ public class IssueTests(PostgresFixture postgres)
         Guid musing = (await EditAsync("create_research_note", $$$"""{"title": "Where was Ana Cruz?", "text": "{{{Told}}}"}"""))
             .GetProperty("noteId").GetGuid();
 
-        // What the app masks already, what is reported for linking to her, and private records.
+        // A fact with only living parents on it is not reported, though reading a place or a citation can return its notes.
         await WriteBirthOfNoChildAsync([ana]);
+
+        // What the app masks already, what is reported for linking to her, and private records.
         await EditAsync("update_person", $$$"""{"personId": "{{{ana}}}", "notes": "{{{Told}}}"}""");
         await EditAsync(
             "create_fact",

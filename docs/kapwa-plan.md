@@ -90,7 +90,7 @@ Decision numbers are not reused, so a gap is a decision since removed.
 
 <!-- Ends the list, so the next number is shown as written. -->
 
-29. **Soft delete everywhere.** An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The same bytes can be kept under several records, so before it deletes a stored file it counts the references to it across source files, citation images and person photos, and deletes it only when none is left; a photo whose original is purged stays, as it does when the original is removed. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link, a citation name, a holding, a repository no source lists, a research note and a research note's link.
+29. **Soft delete everywhere,** apart from the stored issues: a check deletes the rows of an issue that is gone outright, since they hold nothing of the user's and can be rebuilt from the tree (decision 67). A dismissal is the user's own, and is soft-deleted. An admin-only purge, run from the command line, hard-deletes a record and its media and blanks its audit values. The same bytes can be kept under several records, so before it deletes a stored file it counts the references to it across source files, citation images and person photos, and deletes it only when none is left; a photo whose original is purged stays, as it does when the original is removed. The browser reaches soft delete for a person, a person's name, a fact, a relationship, a citation link, a citation name, a holding, a repository no source lists, a research note and a research note's link.
 30. **Row versions:** every record has a version number that increments on each write.
 31. **Users:** the user table uses the key type ASP.NET Core Identity uses, so audit rows need no remapping.
 
@@ -102,6 +102,7 @@ Decision numbers are not reused, so a gap is a decision since removed.
 35. **Undo:** revert a whole batch, as a new compensating batch. Refused if any affected row's current version differs from the version that batch left it at, or if any live row outside the batch refers to a row the batch created.
 36. **Merge:** an ordinary audited batch. It moves names, citation-name links, participants, relationships and external IDs to the surviving person, and soft-deletes the absorbed person with a pointer to the survivor.
    - Person-level fields: the survivor's values win.
+   - External IDs: one the survivor already carries is not moved, and is soft-deleted with the absorbed person, so the survivor carries it once.
    - Photo: the survivor keeps their own, and takes the absorbed person's when they have none.
    - Duplicate relationships, and marriage facts that record the same ceremony, are collapsed, with their citation links moved to the kept row. A couple may have several marriages, so two marriages of one pair are not duplicates by that alone.
    - Two persons with a relationship to each other cannot be merged.

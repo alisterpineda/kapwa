@@ -286,7 +286,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         modelBuilder.Entity<StoredIssue>(issue =>
         {
             issue.ToTable("Issues");
-            issue.HasKey(i => i.Key);
+            issue.Property(i => i.Id).ValueGeneratedNever();
             issue.Property(i => i.Key).HasMaxLength(TextLimits.Short);
             issue.Property(i => i.Kind).HasMaxLength(TextLimits.Short);
             issue.Property(i => i.Fingerprint).HasMaxLength(64);
@@ -295,7 +295,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             issue.Property(i => i.FactType).HasMaxLength(TextLimits.Short);
             issue.Property(i => i.Date).HasMaxLength(TextLimits.Short);
             issue.Property(i => i.OtherDate).HasMaxLength(TextLimits.Short);
-            issue.HasMany(i => i.Records).WithOne().HasForeignKey(r => r.IssueKey).OnDelete(DeleteBehavior.Cascade);
+            issue.HasIndex(i => i.Key).IsUnique();
+            issue.HasMany(i => i.Records).WithOne().HasForeignKey(r => r.IssueId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<StoredIssueRecord>(record =>

@@ -29,7 +29,7 @@ public sealed class IssueCheck(KapwaDbContext db, ReadAudience audience, Instanc
                 continue;
             }
 
-            StoredIssue now = Stored(issue);
+            StoredIssue now = Stored(issue, row.Id);
             if (!SameRecords(row, now))
             {
                 db.RemoveRange(row.Records.ToList());
@@ -39,7 +39,7 @@ public sealed class IssueCheck(KapwaDbContext db, ReadAudience audience, Instanc
             db.Entry(row).CurrentValues.SetValues(now);
         }
 
-        db.AddRange(found.Values.Select(Stored));
+        db.AddRange(found.Values.Select(issue => Stored(issue, Guid.CreateVersion7())));
         int written = await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return written > 0;
@@ -64,8 +64,9 @@ public sealed class IssueCheck(KapwaDbContext db, ReadAudience audience, Instanc
             : await PrivacyIssues.FindAsync(db, audience.ShownAsLivingIds(access), masked.Any(a => a.SourceFiles), ct);
     }
 
-    private static StoredIssue Stored(Issue issue) => new()
+    private static StoredIssue Stored(Issue issue, Guid id) => new()
     {
+        Id = id,
         Key = issue.Key,
         Kind = issue.Kind,
         Fingerprint = issue.Fingerprint,
@@ -78,7 +79,7 @@ public sealed class IssueCheck(KapwaDbContext db, ReadAudience audience, Instanc
         Records =
         [
             .. issue.Records.Select((record, position) =>
-                new StoredIssueRecord { IssueKey = issue.Key, Position = position, Type = record.Type, RecordId = record.Id }),
+                new StoredIssueRecord { IssueId = id, Position = position, Type = record.Type, RecordId = record.Id }),
         ],
     };
 

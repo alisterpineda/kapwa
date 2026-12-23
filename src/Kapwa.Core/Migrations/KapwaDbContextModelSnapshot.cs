@@ -1365,9 +1365,8 @@ namespace Kapwa.Core.Migrations
 
             modelBuilder.Entity("Kapwa.Core.Model.StoredIssue", b =>
                 {
-                    b.Property<string>("Key")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Date")
                         .HasMaxLength(512)
@@ -1386,6 +1385,11 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -1403,7 +1407,10 @@ namespace Kapwa.Core.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.HasKey("Key");
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
 
                     b.ToTable("Issues", (string)null);
                 });
@@ -1413,9 +1420,8 @@ namespace Kapwa.Core.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("IssueKey")
-                        .IsRequired()
-                        .HasColumnType("character varying(512)");
+                    b.Property<Guid>("IssueId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Position")
                         .HasColumnType("integer");
@@ -1430,7 +1436,7 @@ namespace Kapwa.Core.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IssueKey");
+                    b.HasIndex("IssueId");
 
                     b.HasIndex("RecordId");
 
@@ -1884,7 +1890,7 @@ namespace Kapwa.Core.Migrations
                 {
                     b.HasOne("Kapwa.Core.Model.StoredIssue", null)
                         .WithMany("Records")
-                        .HasForeignKey("IssueKey")
+                        .HasForeignKey("IssueId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

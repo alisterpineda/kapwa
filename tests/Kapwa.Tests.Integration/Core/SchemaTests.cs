@@ -650,6 +650,34 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_issue_is_stored_once()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        static StoredIssue NewIssue(string key) => new()
+        {
+            Key = key,
+            Kind = "fact_before_birth",
+            Fingerprint = new string('0', 64),
+            RecordType = "person",
+            RecordId = Guid.CreateVersion7(),
+        };
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.StoredIssues.AddRange(NewIssue("one"), NewIssue("other"));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.StoredIssues.Add(NewIssue("one"));
+            DbUpdateException refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+            Assert.Equal("IX_Issues_Key", Assert.IsType<PostgresException>(refused.InnerException).ConstraintName);
+        }
+    }
+
+    [Fact]
     public async Task Schema_holds_exactly_the_expected_tables()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

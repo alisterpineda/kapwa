@@ -58,6 +58,7 @@ public class IssueCheckTests(PostgresFixture postgres)
         Assert.True(await CheckAsync());
         Dictionary<Guid, StoredIssue> found = await StoredAsync();
         Assert.Equal(new[] { first, second }.Order(), found.Keys.Order());
+        Assert.All(found.Values, i => Assert.Equal(7, i.Id.Version));
 
         Assert.False(await CheckAsync());
 
@@ -66,6 +67,7 @@ public class IssueCheckTests(PostgresFixture postgres)
         Dictionary<Guid, StoredIssue> redated = await StoredAsync();
         Assert.Equal("1889", redated[first].Date);
         Assert.NotEqual(found[first].Fingerprint, redated[first].Fingerprint);
+        Assert.Equal(found[first].Id, redated[first].Id);
         Assert.Equal(found[second].Records.Select(r => r.Id), redated[second].Records.Select(r => r.Id));
 
         await DateBaptismAsync("1893");

@@ -1,8 +1,11 @@
 namespace Kapwa.Core.Model;
 
-// An issue the last check found. It is derived: emptying the table and checking again gives the same rows.
+// An issue the last check found. It is derived: emptying the table and checking again gives the same issues, under new IDs.
 public class StoredIssue
 {
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    // What tells one issue from another, the same at every check. A dismissal matches it.
     public required string Key { get; set; }
 
     public required string Kind { get; set; }
@@ -29,7 +32,7 @@ public class StoredIssueRecord
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    public required string IssueKey { get; set; }
+    public required Guid IssueId { get; set; }
 
     public int Position { get; set; }
 

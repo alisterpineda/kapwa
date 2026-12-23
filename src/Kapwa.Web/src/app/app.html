@@ -41,6 +41,9 @@
                     <ng-icon [name]="kind.icon" />
                     <span>{{ kind.label }}</span>
                   </a>
+                  @if (kind.path === issuesPath && openIssues() > 0) {
+                    <div hlmSidebarMenuBadge>{{ openIssues() }}<span class="sr-only"> open issues</span></div>
+                  }
                 </li>
               }
             </ul>

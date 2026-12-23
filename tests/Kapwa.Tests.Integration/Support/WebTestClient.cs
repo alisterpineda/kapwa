@@ -29,6 +29,15 @@ public static class WebTestClient
         return client;
     }
 
+    // Signs in and gives the Cookie header that carries the session, for a connection that is not an HttpClient.
+    public static async Task<string> SessionCookieAsync(WebApplicationFactory<Program> factory, Guid userId)
+    {
+        using HttpClient client = factory.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = false });
+        HttpResponseMessage response = await client.GetAsync($"/test/sign-in?userId={userId}", TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        return string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+    }
+
     // A client holding the short-lived cookie the identity provider's sign-in leaves, as if the provider had just returned.
     public static async Task<HttpClient> ExternallySignedInAsync(
         WebApplicationFactory<Program> factory, string subject, string? name, IReadOnlyCollection<string>? groups = null)

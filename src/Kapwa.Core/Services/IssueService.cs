@@ -36,11 +36,8 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
         // Read before the issues, so that a list called current is: a check that ends in between only adds to it.
         DateTimeOffset? checkedAt = loop.CheckedAt;
         bool behind = loop.IsBehind;
-        List<Issue> issues = await ReadAsync(Listed(), ct);
-        Dictionary<string, string> dismissals = await db.DismissedIssues.AsNoTracking()
-            .ToDictionaryAsync(d => d.Key, d => d.Fingerprint, ct);
-        bool dismissed = query.State == IssueListQuery.Dismissed;
-        issues = [.. issues.Where(i => (dismissals.GetValueOrDefault(i.Key) == i.Fingerprint) == dismissed)];
+        IQueryable<StoredIssue> listed = query.On is { } record ? ShownOn(record) : Listed();
+        List<Issue> issues = await ReadAsync(InState(listed, dismissed: query.State == IssueListQuery.Dismissed), ct);
         if (query.Kinds is { Count: > 0 } kinds)
         {
             issues = [.. issues.Where(i => kinds.Contains(i.Kind))];
@@ -65,6 +62,18 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
         Dictionary<IssueRecordView, UntrustedIssueRecord> called = await CalledAsync(onPage.SelectMany(n => n.Issue.Records), ct);
         List<IssueView> page = [.. onPage.Select(n => View(n, called))];
         return new IssueListResult(page, sorted.Count, query.Page, query.PageSize, checkedAt, behind);
+    }
+
+    // The open issues, counted without naming them.
+    public async Task<IssueCounts> CountAsync(Actor actor, CancellationToken ct)
+    {
+        await audience.ForAsync(actor, ct);
+        string[] privacy = [.. IssueKinds.OfPrivacy];
+        var counts = await InState(Listed(), dismissed: false)
+            .GroupBy(i => privacy.Contains(i.Kind))
+            .Select(g => new { Privacy = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        return new IssueCounts(counts.Sum(c => c.Count), counts.Where(c => c.Privacy).Sum(c => c.Count));
     }
 
     // Sets the issues aside until the values behind them change. One whose values changed after it was read refuses them
@@ -157,23 +166,44 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
             records.Any(r => r.Type == i.RecordType && r.Id == i.RecordId && (!r.IsPrivate || !privacy.Contains(i.Kind))));
     }
 
+    // Those of the issues that are dismissed, or those that are open. A dismissal holds while the issue keeps the values it
+    // had when it was dismissed.
+    private IQueryable<StoredIssue> InState(IQueryable<StoredIssue> issues, bool dismissed) =>
+        issues.Where(i => db.DismissedIssues.Any(d => d.Key == i.Key && d.Fingerprint == i.Fingerprint) == dismissed);
+
+    // The listed issues that show on the record's page: a privacy issue on the page of the record that exposes someone, and
+    // on no other, and a data issue on the page of every person and citation it involves.
+    private IQueryable<StoredIssue> ShownOn(IssueRecordView record)
+    {
+        string[] privacy = [.. IssueKinds.OfPrivacy];
+        bool hasData = record.Type is RecordTypes.Person or RecordTypes.Citation;
+        return Listed().Where(i => privacy.Contains(i.Kind)
+            ? i.RecordType == record.Type && i.RecordId == record.Id
+            : hasData && i.Records.Any(r => r.Type == record.Type && r.RecordId == record.Id));
+    }
+
     // Every record an issue can be about, which is each kind of record with a page: what it is called, a citation by its
     // source's title with where in the source it sits beside it, and a person by nothing here, since their name is read
     // with the other people's.
-    private IQueryable<PageRecord> PageRecords() =>
-        db.Persons.Select(p => new PageRecord { Type = RecordTypes.Person, Id = p.Id, IsPrivate = false, Title = null, Locator = null })
-            .Concat(db.Places.Select(p => new PageRecord { Type = RecordTypes.Place, Id = p.Id, IsPrivate = false, Title = p.Name, Locator = null }))
-            .Concat(db.Repositories.Select(r => new PageRecord { Type = RecordTypes.Repository, Id = r.Id, IsPrivate = false, Title = r.Name, Locator = null }))
-            .Concat(db.Sources.Select(s => new PageRecord { Type = RecordTypes.Source, Id = s.Id, IsPrivate = s.IsPrivate, Title = s.Title, Locator = null }))
-            .Concat(db.Citations.Select(c => new PageRecord
-            {
-                Type = RecordTypes.Citation,
-                Id = c.Id,
-                IsPrivate = c.IsPrivate,
-                Title = db.Sources.Where(s => s.Id == c.SourceId).Select(s => s.Title).FirstOrDefault(),
-                Locator = c.Locator,
-            }))
-            .Concat(db.ResearchNotes.Select(n => new PageRecord { Type = RecordTypes.ResearchNote, Id = n.Id, IsPrivate = n.IsPrivate, Title = n.Title, Locator = null }));
+    private IQueryable<PageRecord> PageRecords() => RecordTypes.WithPage.Select(PageRecordsOf).Aggregate((all, more) => all.Concat(more));
+
+    private IQueryable<PageRecord> PageRecordsOf(string type) => type switch
+    {
+        RecordTypes.Person => db.Persons.Select(p => new PageRecord { Type = type, Id = p.Id, IsPrivate = false, Title = null, Locator = null }),
+        RecordTypes.Place => db.Places.Select(p => new PageRecord { Type = type, Id = p.Id, IsPrivate = false, Title = p.Name, Locator = null }),
+        RecordTypes.Repository => db.Repositories.Select(r => new PageRecord { Type = type, Id = r.Id, IsPrivate = false, Title = r.Name, Locator = null }),
+        RecordTypes.Source => db.Sources.Select(s => new PageRecord { Type = type, Id = s.Id, IsPrivate = s.IsPrivate, Title = s.Title, Locator = null }),
+        RecordTypes.Citation => db.Citations.Select(c => new PageRecord
+        {
+            Type = type,
+            Id = c.Id,
+            IsPrivate = c.IsPrivate,
+            Title = db.Sources.Where(s => s.Id == c.SourceId).Select(s => s.Title).FirstOrDefault(),
+            Locator = c.Locator,
+        }),
+        RecordTypes.ResearchNote => db.ResearchNotes.Select(n => new PageRecord { Type = type, Id = n.Id, IsPrivate = n.IsPrivate, Title = n.Title, Locator = null }),
+        _ => throw new InvalidOperationException($"No records are read for the pages of the type {type}."),
+    };
 
     private static async Task<List<Issue>> ReadAsync(IQueryable<StoredIssue> stored, CancellationToken ct) =>
     [

@@ -28,10 +28,11 @@ import { HoldingDialog } from './holding-dialog';
 import { SourceFiles } from './source-files';
 import { LinkedResearch } from '../research/linked-research';
 import { Confirmations } from '../edit/confirm-dialog';
+import { IssueNotice } from '../issues/issue-notice';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedResearch],
+  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedResearch],
   providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
@@ -78,6 +79,7 @@ import { Confirmations } from '../edit/confirm-dialog';
               </div>
             }
           </header>
+          <app-issue-notice type="source" [recordId]="source.id" class="mb-6 block" />
 
           <div [class]="hasRail(source) ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]' : 'max-w-3xl'">
             <div class="min-w-0 space-y-8">

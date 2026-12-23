@@ -31,6 +31,9 @@ internal static class RecordTypes
     internal const string ResearchNoteLink = "research_note_link";
     internal const string DismissedIssue = "dismissed_issue";
 
+    // Every kind of record with a page.
+    internal static readonly IReadOnlyList<string> WithPage = [Person, Place, Source, Citation, Repository, ResearchNote];
+
     private static readonly Dictionary<Type, string> ByType = new()
     {
         [typeof(Model.Source)] = Source,

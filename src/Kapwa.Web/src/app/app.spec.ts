@@ -8,6 +8,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
+import { IssueUpdates } from './core/issue-updates';
 import { Keyboard } from './core/keyboard';
 import { SessionService } from './core/session.service';
 import { Toasts } from './core/toasts';
@@ -201,6 +202,36 @@ describe('App', () => {
     TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'vi', role: 'viewer' });
     fixture.detectChanges();
     expect(sidebarItems(root).map(([label]) => label)).not.toContain('Issues');
+  });
+
+  it('shows the number of open issues beside Issues to whoever may edit', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    const badge = () => root.querySelector('hlm-sidebar [hlmSidebarMenuBadge]');
+    async function counted(open: number): Promise<void> {
+      (await pendingRequest(http, '/api/issues/counts')).flush({ open, openPrivacy: 0 });
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    expect(badge()).toBeNull();
+    await counted(12);
+    // Beside the Issues link and not inside it, so that the link's name stays the page's.
+    expect(badge()!.previousElementSibling?.getAttribute('href')).toBe('/issues');
+    expect(badge()!.textContent!.replace(/\s+/g, ' ').trim()).toBe('12 open issues');
+    expect(badge()!.querySelector('.sr-only')?.textContent?.trim()).toBe('open issues');
+
+    TestBed.inject(IssueUpdates).bump();
+    await counted(0);
+    expect(badge()).toBeNull();
+
+    TestBed.inject(SessionService).user.set({ userId: 'u1', userName: 'owner', role: 'viewer' });
+    await fixture.whenStable();
+    TestBed.inject(IssueUpdates).bump();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(badge()).toBeNull();
+    http.expectNone('/api/issues/counts');
   });
 
   it('shows the Admin group only to an admin', async () => {
@@ -528,6 +559,28 @@ describe('App', () => {
     TestBed.inject(SessionService).publicAccess.set(true);
     await fixture.whenStable();
     expect(hub.open).toBe(true);
+  });
+
+  it('connects to the live hub anew when the user may edit from now on, or no longer', async () => {
+    const fixture = TestBed.createComponent(App);
+    const hub = TestBed.inject(FakeLiveHub);
+    const user = TestBed.inject(SessionService).user;
+    user.set({ userId: 'u1', userName: 'ana', role: 'viewer' });
+    await fixture.whenStable();
+    expect([hub.open, hub.connections]).toEqual([true, 1]);
+
+    // The hub tells only a connection that an editor or an admin opened that the issues changed.
+    user.set({ userId: 'u1', userName: 'ana', role: 'editor' });
+    await fixture.whenStable();
+    expect([hub.open, hub.connections]).toEqual([true, 2]);
+
+    user.set({ userId: 'u1', userName: 'ana', role: 'admin' });
+    await fixture.whenStable();
+    expect(hub.connections).toBe(2);
+
+    user.set({ userId: 'u1', userName: 'ana', role: 'viewer' });
+    await fixture.whenStable();
+    expect([hub.open, hub.connections]).toEqual([true, 3]);
   });
 
   it('keeps the page in a centred column', async () => {

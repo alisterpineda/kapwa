@@ -76,6 +76,7 @@ import { isDetailsProblem, isTextProblem } from './problem-places';
 import { Typeahead } from './typeahead';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmItemImports } from '@spartan-ng/helm/item';
+import { IssueNotice } from '../issues/issue-notice';
 
 /** Where the share of the width the user gave the scan and the form is kept, for every citation. */
 export const splitKey = 'kapwa.citationSplit';
@@ -115,7 +116,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
  * with nothing unsaved has them in its header too.
  */
 @Component({
-  imports: [HlmItemImports, HlmAlertImports, 
+  imports: [IssueNotice, HlmItemImports, HlmAlertImports, 
     DatePipe,
     DateInput,
     LoadFailed,

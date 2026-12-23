@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
-import { DescendantsView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
+import { DescendantView, DescendantsView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
 import { descendant, spouseCouple } from '../testing/tree';
 import {
   TreeCharts,
@@ -116,6 +116,55 @@ describe('graftDescendants', () => {
     const drawn = graftDescendants(childless, new Map(), new Set());
     expect(drawn.families.length).toBe(1);
     expect(drawn.childrenBeyond).toBe(false);
+  });
+});
+
+describe('a tree with a loop', () => {
+  // r is a parent of a, who is a parent of r. Every chart is read and everyone is open.
+  const open = new Set(['r', 'a']);
+  const loop = (personId: string, child: string) => descendant(personId, [{ ...spouseCouple, coParents: [], children: [descendant(child, [], true)] }], true);
+
+  it('draws a person in a loop once more and stops, below and above', () => {
+    const charts = new Map<string, DescendantsView>([
+      ['r', { rootPersonId: 'r', root: loop('r', 'a') }],
+      ['a', { rootPersonId: 'a', root: loop('a', 'r') }],
+    ]);
+    const below = graftDescendants(loop('r', 'a'), charts, open);
+    const a = below.families[0].children[0];
+    const again = a.families[0].children[0];
+    expect([below.person.personId, a.person.personId, again.person.personId]).toEqual(['r', 'a', 'r']);
+    expect(again.families).toEqual([]);
+    expect(again.childrenBeyond).toBe(false);
+
+    const root: PedigreeView = { rootPersonId: 'r', slots: [slot(1, 'r'), slot(2, 'a'), slot(4, 'r', true)] };
+    const upCharts = new Map<string, PedigreeView>([
+      ['r', { rootPersonId: 'r', slots: [slot(1, 'r'), slot(2, 'a', true)] }],
+      ['a', { rootPersonId: 'a', slots: [slot(1, 'a'), slot(2, 'r', true)] }],
+    ]);
+    const above = graftAncestors(root, upCharts, open);
+    expect([...above].map(([n, s]) => [n, s.personId])).toEqual([[1, 'r'], [2, 'a'], [4, 'r']]);
+    expect(above.get(4)).toMatchObject({ repeated: true, parentsBeyond: false });
+    expect(above.get(1)!.repeated).toBeUndefined();
+    expect(above.get(2)!.repeated).toBeUndefined();
+  });
+
+  it('draws a person on two separate lines in full on both', () => {
+    const family = (children: DescendantView[]) => [{ ...spouseCouple, coParents: [], children }];
+    const grandchild = descendant('g', family([descendant('gg')]), true);
+    const below = graftDescendants(
+      descendant('r', family([descendant('c1', family([grandchild]), true), descendant('c2', family([grandchild]), true)]), true),
+      new Map(),
+      new Set(['r', 'c1', 'c2', 'g']),
+    );
+    expect(below.families[0].children.map((c) => c.families[0].children[0])).toEqual([grandchild, grandchild]);
+
+    const root: PedigreeView = {
+      rootPersonId: 'r',
+      slots: [slot(1, 'r'), slot(2, 'f'), slot(3, 'm'), slot(4, 'x'), slot(6, 'x'), slot(8, 'xf'), slot(12, 'xf')],
+    };
+    const above = graftAncestors(root, new Map(), new Set(['r', 'f', 'm', 'x']));
+    expect([...above.keys()]).toEqual([1, 2, 3, 4, 6, 8, 12]);
+    expect([...above.values()].some((s) => s.repeated)).toBe(false);
   });
 });
 

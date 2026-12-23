@@ -1,16 +1,36 @@
 using Kapwa.Api.Auth;
+using Kapwa.Core;
 
 using Microsoft.AspNetCore.SignalR;
 
 namespace Kapwa.Api.Live;
 
-// The connection an open tab keeps to the API. It carries no messages yet: a tab learns from its reconnecting that
-// the API was restarted, as an upgrade does, and then looks for a newer build of the web app.
+// The connection an open tab keeps to the API. The tabs of editors and admins are told over it that the list of issues
+// changed, and every tab learns from its reconnecting that the API was restarted, as an upgrade does, and then looks for a
+// newer build of the web app.
 // Who may connect is checked when a connection opens and not again, so one outlasts a role taken away or public access
-// turned off. The hub has no methods for a client to call, so its requests need no antiforgery token.
+// turned off, and one whose role was taken away stays in the group of writers until the next connection. The hub has no
+// methods for a client to call, so its requests need no antiforgery token.
 public sealed class LiveHub : Hub
 {
     public const string Path = "/api/hubs/live";
+
+    // The group holding the connections of editors and admins.
+    public const string Writers = "writers";
+
+    // Sent with no arguments: a tab reads again what it shows, with its own access.
+    public const string IssuesChanged = "issuesChanged";
+
+    // A tab that reconnects has a new connection, which joins here again.
+    public override async Task OnConnectedAsync()
+    {
+        if (ActorClaims.AudienceOf(Context.User) == Audience.Full)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, Writers, Context.ConnectionAborted);
+        }
+
+        await base.OnConnectedAsync();
+    }
 }
 
 public static class LiveHubEndpoints

@@ -11,6 +11,7 @@ public static class IssueEndpoints
     public static IEndpointRouteBuilder MapIssues(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/issues", ListAsync).RequireTreeWriterRead();
+        app.MapGet("/api/issues/counts", CountAsync).RequireTreeWriterRead();
         app.MapPost("/api/issues/dismiss", DismissAsync).RequireTreeWrite();
         app.MapPost("/api/issues/restore", RestoreAsync).RequireTreeWrite();
         app.MapPost("/api/issues/make-private", MakePrivateAsync).RequireTreeWrite();
@@ -41,6 +42,9 @@ public static class IssueEndpoints
         int count = await issues.MakePrivateAsync(ActorClaims.ToWebActor(user), body.Keys, ct);
         return Results.Ok(new IssuesChanged(count));
     }
+
+    private static async Task<IResult> CountAsync(ClaimsPrincipal user, IssueService issues, CancellationToken ct) =>
+        Results.Ok(await issues.CountAsync(ActorClaims.ToReadActor(user), ct));
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, IssueService issues, HttpRequest request, CancellationToken ct) =>
         Results.Ok(await issues.ListAsync(ActorClaims.ToReadActor(user), IssueListQuery.Parse(ListParameters.Of(request)), ct));

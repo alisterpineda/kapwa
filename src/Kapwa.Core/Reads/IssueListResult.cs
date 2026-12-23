@@ -5,6 +5,9 @@ namespace Kapwa.Core.Reads;
 public sealed record IssueListResult(
     IReadOnlyList<IssueView> Results, int Total, int Page, int PageSize, DateTimeOffset? CheckedAt, bool MayBeOutOfDate);
 
+// How many issues are open, and how many of those are privacy issues.
+public sealed record IssueCounts(int Open, int OpenPrivacy);
+
 // Detail says which way the kind applies, such as names or backs; null where the kind has one form. Date and OtherDate are
 // the two dates that contradict each other, as written. Fingerprint stands for the values behind the issue: a dismissal sends
 // it back, so that only what was read is dismissed.

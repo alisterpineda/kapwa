@@ -6,7 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
 import { copiesPersist } from './access-summary';
-import { AudienceSettingsView } from '../core/models';
+import { IssueUpdates } from '../core/issue-updates';
+import { AudienceSettingsView, IssueCounts } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
@@ -353,6 +354,45 @@ describe('AccessPage', () => {
     await dialogDrawn(confirmDialog);
     expect(document.body.querySelector(confirmDialog)!.textContent).toContain(copiesPersist);
   });
+
+  it.each(['masked', 'visible'] as const)(
+    'says how many open privacy issues there are before public access is turned on, with visitors %s',
+    async (level) => {
+      const answerCounts = async (counts: IssueCounts): Promise<void> => {
+        (await pendingRequest(http, '/api/issues/counts')).flush(counts);
+        harness.detectChanges();
+      };
+      const confirmText = async (): Promise<string> => {
+        publicSwitch().click();
+        await dialogDrawn(confirmDialog);
+        const dialog = document.body.querySelector(confirmDialog)!;
+        const text = dialog.textContent ?? '';
+        findButton(dialog, 'Cancel')!.click();
+        TestBed.tick();
+        await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
+        return text;
+      };
+      const card = () => root.querySelector('[aria-labelledby="public-access-heading"]')!;
+
+      await open(false, { ...visitorsDefault, level });
+      await answerCounts({ open: 15, openPrivacy: 12 });
+      const notice = card().querySelector('[role="status"]')!;
+      expect(notice.textContent!.trim()).toBe('12 open privacy issues may show living people. Check them in Issues.');
+      expect(notice.querySelector('a')!.getAttribute('href')).toBe('/issues');
+      expect(await confirmText()).toContain(`12 open privacy issues may show living people. ${copiesPersist}`);
+
+      TestBed.inject(IssueUpdates).bump();
+      await answerCounts({ open: 4, openPrivacy: 1 });
+      expect(card().querySelector('[role="status"]')!.textContent!.trim()).toBe(
+        '1 open privacy issue may show living people. Check it in Issues.',
+      );
+
+      TestBed.inject(IssueUpdates).bump();
+      await answerCounts({ open: 3, openPrivacy: 0 });
+      expect(card().querySelector('[role="status"]')).toBeNull();
+      expect(await confirmText()).not.toContain('issue');
+    },
+  );
 
   it('asks before saving a looser visitor level while public access is on and saves nothing on Cancel', async () => {
     await open(true, visitorsDefault);

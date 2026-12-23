@@ -1372,6 +1372,130 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Equal(viewerBefore, await ReadAsync(viewerWeb));
     }
 
+    [Fact]
+    public async Task The_counts_leave_out_dismissed_issues_and_answer_only_editors_and_admins()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // Two people baptised before they were born, and a living person named on a citation. A new instance masks visitors.
+        async Task<Guid> BaptisedEarlyAsync(string name)
+        {
+            Guid person = await McpTestClient.CreatePersonAsync(mcp, name, ct);
+            await McpTestClient.AddFactAsync(mcp, "death", "subject", person, "1950", ct);
+            await McpTestClient.AddFactAsync(mcp, "birth", "child", person, "1892", ct);
+            return await McpTestClient.AddFactAsync(mcp, "baptism", "child", person, "1890", ct);
+        }
+
+        Guid baptism = await BaptisedEarlyAsync("Pedro Reyes");
+        await BaptisedEarlyAsync("Jose Santos");
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        await McpTestClient.CallOkAsync(
+            mcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct);
+
+        async Task<(int Open, int OpenPrivacy)> CountsAsync(HttpClient reader)
+        {
+            JsonElement counts = await WebTestClient.GetOkAsync(reader, "/api/issues/counts", ct);
+            return (counts.GetProperty("open").GetInt32(), counts.GetProperty("openPrivacy").GetInt32());
+        }
+
+        JsonElement[] issues = await IssuesAsync(factory, web, ct);
+        Assert.Equal((3, 1), await CountsAsync(web));
+        Assert.Equal((3, 1), await CountsAsync(adminWeb));
+
+        JsonElement data = issues.First(i => i.GetProperty("records")[1].GetProperty("id").GetGuid() == baptism);
+        ReadIssue read = new(data.GetProperty("key").GetString(), data.GetProperty("fingerprint").GetString());
+        Assert.Equal(
+            1,
+            await CountAsync(await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/dismiss", new { issues = new[] { read } }, ct), ct));
+        Assert.Equal((2, 1), await CountsAsync(web));
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(
+                web, HttpMethod.Put, $"/api/facts/{baptism}", new { value = (string?)null, date = "1889", placeId = (Guid?)null }, ct)).StatusCode);
+        await factory.CheckIssuesAsync(ct);
+        Assert.Equal((3, 1), await CountsAsync(web));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewerWeb.GetAsync("/api/issues/counts", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync("/api/issues/counts", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_list_is_narrowed_to_the_issues_that_show_on_a_record()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // A father born after his child, a citation loaded twice, a citation naming living Ana and a source whose title
+        // names her. A new instance masks visitors.
+        async Task<Guid> BornAsync(string name, string born)
+        {
+            Guid person = await McpTestClient.CreatePersonAsync(mcp, name, ct);
+            await McpTestClient.AddFactAsync(mcp, "death", "subject", person, "1960", ct);
+            await McpTestClient.AddFactAsync(mcp, "birth", "child", person, born, ct);
+            return person;
+        }
+
+        Guid child = await BornAsync("Rosa Reyes", "1885");
+        Guid parent = await BornAsync("Jose Reyes", "1890");
+        await McpTestClient.CallOkAsync(mcp, "create_relationship", $$$"""{"parentPersonId": "{{{parent}}}", "childPersonId": "{{{child}}}"}""", ct);
+
+        async Task<JsonElement> LoadAsync(string title, string names) =>
+            await McpTestClient.CallOkAsync(
+                mcp, "add_citation", $$$"""{"source": {"title": "{{{title}}}"}, "citation": {}, "names": [{{{names}}}]}""", ct);
+
+        async Task<Guid> CopiedAsync() =>
+            (await McpTestClient.CallOkAsync(
+                mcp,
+                "add_citation",
+                $$$"""
+                {"source": {"title": "Baptisms"}, "citation": {"locator": "no. 4", "repositories": [{"repositoryName": "Archive", "url": "https://example.org/page/4"}]},
+                 "names": [{"ref": "a", "personId": "{{{parent}}}", "nameAsWritten": "Jose"}]}
+                """,
+                ct)).GetProperty("citationId").GetGuid();
+
+        Guid first = await CopiedAsync();
+        Guid second = await CopiedAsync();
+        Guid ana = await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
+        Guid cited = (await LoadAsync("Register", $$$"""{"ref": "a", "personId": "{{{ana}}}"}""")).GetProperty("citationId").GetGuid();
+        Guid source = (await LoadAsync("Letters of Ana Cruz", "")).GetProperty("sourceId").GetGuid();
+        await factory.CheckIssuesAsync(ct);
+
+        async Task<string[]> KindsOnAsync(string type, Guid id) =>
+        [
+            .. (await WebTestClient.GetOkAsync(web, $"/api/issues?recordType={type}&recordId={id}", ct))
+                .GetProperty("results").EnumerateArray().Select(i => i.GetProperty("kind").GetString()!),
+        ];
+
+        Assert.Equal(["parent_not_older"], await KindsOnAsync("person", child));
+        Assert.Equal(["parent_not_older"], await KindsOnAsync("person", parent));
+        Assert.Equal(["duplicate_citation"], await KindsOnAsync("citation", first));
+        Assert.Equal(["duplicate_citation"], await KindsOnAsync("citation", second));
+        Assert.Equal(["citation_about_living"], await KindsOnAsync("citation", cited));
+        Assert.Empty(await KindsOnAsync("person", ana));
+        Assert.Equal(["living_name_in_text"], await KindsOnAsync("source", source));
+        Assert.Empty(await KindsOnAsync("place", Guid.CreateVersion7()));
+
+        foreach (string query in new[] { "recordType=person", $"recordId={child}", "recordType=person&recordId=rosa", $"recordType=fact&recordId={child}" })
+        {
+            HttpResponseMessage refused = await web.GetAsync($"/api/issues?{query}", ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+    }
+
     // How many issues an action says it acted on.
     private static async Task<int> CountAsync(HttpResponseMessage answer, CancellationToken ct)
     {

@@ -1,15 +1,17 @@
 import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { HttpEventType, provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
-import { CitationListItem, MediaView, SourcePageView } from '../core/models';
+import { CitationListItem, MediaView, SourcePageView, IssueView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
+import { SessionService } from '../core/session.service';
 import { answerLinkedResearch } from '../testing/research-note';
 import { Toasts } from '../core/toasts';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
@@ -66,7 +68,10 @@ describe('SourcePage', () => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
-  async function open(body: SourcePageView | null): Promise<HTMLElement> {
+  /** The page's read of the issues that show on the record, from the last `open`. */
+  let issuesRead: TestRequest;
+
+  async function open(body: SourcePageView | null, issues: IssueView[] = []): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create('/sources/s1');
     const request = await pendingRequest(http, url);
     if (body) {
@@ -81,8 +86,20 @@ describe('SourcePage', () => {
       await harness.fixture.whenStable();
       harness.detectChanges();
     }
+    if (body && TestBed.inject(SessionService).canEdit()) {
+      issuesRead = await answerRecordIssues(http, issues);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
     return harness.routeNativeElement as HTMLElement;
   }
+
+  it('shows the issues of the record', async () => {
+    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'source', id: 's1' }), kind: 'living_name_in_text', detail: 'title' });
+    const el = await open(source(), [issue]);
+
+    expectRecordIssues(issuesRead, { type: 'source', id: 's1' }, el.querySelector('header + app-issue-notice'), 'Title names a living person: Ana Cruz');
+  });
 
   it('shows a viewer the source with no Edit, Add files or file row menu', async () => {
     signInAs('viewer');

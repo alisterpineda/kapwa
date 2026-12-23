@@ -44,9 +44,10 @@ import { AddFactDialog } from './add-fact-dialog';
 import { CoupleFactDialog } from './couple-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
+import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [HlmAvatarImports, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedResearch],
+  imports: [HlmAvatarImports, IssueNotice, NgTemplateOutlet, LoadFailed, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedResearch],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideUserRound })],
   templateUrl: './person.page.html',
 })

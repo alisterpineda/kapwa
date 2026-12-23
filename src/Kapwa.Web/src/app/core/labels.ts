@@ -75,9 +75,17 @@ export function readsBothWays(role: string): boolean {
   return associationPhrase(role, 'held') === associationPhrase(role, 'about');
 }
 
-/** Items as a sentence lists them: "a", "a and b", "a, b and c". */
+/** What stands before the item at `at` where a sentence lists `count` of them: "a", "a and b", "a, b and c". */
+export function listSeparator(at: number, count: number): string {
+  if (at === 0) {
+    return '';
+  }
+  return at === count - 1 ? ' and ' : ', ';
+}
+
+/** Items as a sentence lists them. */
 export function joinedList(items: string[]): string {
-  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return items.map((item, at) => listSeparator(at, items.length) + item).join('');
 }
 
 /** A citation-name role for a line that lists several people with it: "Godparents", "Others named". */

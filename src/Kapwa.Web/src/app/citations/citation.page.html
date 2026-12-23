@@ -214,6 +214,9 @@
 </ng-template>
 
 <ng-template #formBody>
+  @if (citationId(); as id) {
+    <app-issue-notice type="citation" [recordId]="id" />
+  }
   @if (session.canEdit() && offered(); as draft) {
     <div hlmItem variant="outline" role="status" data-draft-notice>
       <div hlmItemContent>

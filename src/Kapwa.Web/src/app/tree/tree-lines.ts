@@ -172,14 +172,14 @@ export function cardFamily(person: PersonView): CardRow[] {
 /**
  * Where the tree offers to add a parent of the person in `slot`, at any depth: one action for both parents when
  * neither is drawn, else one in the empty parent's slot. A person with no parent drawn whose parents are recorded gets
- * none: the toggle shows them.
+ * none: the toggle shows them. A repeated person gets none either.
  */
 export function addActionsFor(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>): AddAction[] {
   const father = slot.number * 2;
   const mother = father + 1;
   const hasFather = slots.has(father);
   const hasMother = slots.has(mother);
-  if (!hasFather && !hasMother && slot.parentsBeyond) {
+  if (slot.repeated || (!hasFather && !hasMother && slot.parentsBeyond)) {
     return [];
   }
   const personName = relatedName(slot);

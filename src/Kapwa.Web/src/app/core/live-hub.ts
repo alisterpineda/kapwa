@@ -25,10 +25,18 @@ export class LiveHub {
   private connection: HubConnection | null = null;
   /** The wait before the next try at opening a connection that has never opened. */
   private retry: ReturnType<typeof setTimeout> | undefined;
+  private readonly connects = new Subject<void>();
   private readonly reconnects = new Subject<void>();
+  private readonly issueChanges = new Subject<void>();
+
+  /** A connection opened, whether for the first time or after a drop. */
+  readonly connected: Observable<void> = this.connects.asObservable();
 
   /** The connection came back after a drop, or opened after failing to. */
   readonly reconnected: Observable<void> = this.reconnects.asObservable();
+
+  /** A check changed the list of issues. Only the tabs of whoever may edit are told. */
+  readonly issuesChanged: Observable<void> = this.issueChanges.asObservable();
 
   /** Opens the connection. Does nothing while one is open or being tried. */
   start(): void {
@@ -42,7 +50,11 @@ export class LiveHub {
         nextRetryDelayInMilliseconds: ({ previousRetryCount }) => retryDelay(previousRetryCount),
       })
       .build();
-    connection.onreconnected(() => this.reconnects.next());
+    connection.onreconnected(() => {
+      this.connects.next();
+      this.reconnects.next();
+    });
+    connection.on('issuesChanged', () => this.issueChanges.next());
     this.connection = connection;
     void this.open(connection, 0);
   }
@@ -65,7 +77,11 @@ export class LiveHub {
       }
       return;
     }
-    if (earlierTries > 0 && this.connection === connection) {
+    if (this.connection !== connection) {
+      return;
+    }
+    this.connects.next();
+    if (earlierTries > 0) {
       this.reconnects.next();
     }
   }

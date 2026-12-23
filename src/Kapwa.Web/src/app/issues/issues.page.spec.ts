@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -5,10 +6,11 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { routes } from '../app.routes';
+import { IssueUpdates } from '../core/issue-updates';
 import { IssueListResult, IssueView } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { clearOverlays, findButton, openRowMenu, typeInto } from '../testing/dialog';
-import { issueView } from '../testing/issue';
+import { issueView, namingPeople } from '../testing/issue';
 import { pendingRequest } from '../testing/http';
 import { address, openListPage } from '../testing/list-page';
 
@@ -40,15 +42,13 @@ const examples = [
     kind: 'citation_about_living',
     category: 'privacy',
     detail: 'names',
-    record: { type: 'citation', id: 'c1' },
-    untrusted: { record: 'Baptisms', locator: 'p4', people: ['Ana Reyes'], records: [] },
+    ...namingPeople(['Ana Reyes'], { type: 'citation', id: 'c1' }, 'Baptisms', 'p4'),
   }),
   issueView('b', {
     kind: 'living_name_in_text',
     category: 'privacy',
     detail: 'title',
-    record: { type: 'source', id: 's1' },
-    untrusted: { record: 'Photo of Ana', locator: null, people: ['Ana Reyes'], records: [] },
+    ...namingPeople(['Ana Reyes'], { type: 'source', id: 's1' }, 'Photo of Ana'),
   }),
   issueView('c', {
     factType: 'baptism',
@@ -260,11 +260,62 @@ describe('IssuesPage', () => {
       { code: 'issue_changed', message: 'An issue changed.' },
       { status: 400, statusText: 'Bad Request' },
     );
-    await answer(page([{ ...examples[0], fingerprint: 'new', untrusted: { ...examples[0].untrusted, people: ['Ana Reyes', 'Ben Cruz'] } }]));
+    await answer(page([{ ...examples[0], fingerprint: 'new', ...namingPeople(['Ana Reyes', 'Ben Cruz'], examples[0].record, 'Baptisms', 'p4') }]));
 
     expect(refused).toHaveBeenCalledExactlyOnceWith('Could not dismiss', 'An issue changed.');
     expect(rows(root)).toEqual([['Names living people: Ana Reyes and Ben Cruz', 'Citation · Baptisms p4']]);
     expect(bar(root)).toBeNull();
+  });
+
+  it('reads the list again when it changed and keeps the ticks of issues still there', async () => {
+    const { root, answer, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    await answer(page([examples[0], examples[2]]));
+    checkboxes(root).forEach((box) => box.click());
+    harness.detectChanges();
+    expect(bar(root)!.textContent).toContain('2 selected');
+
+    TestBed.inject(IssueUpdates).bump();
+    await answer(page([examples[2], issueView('d', examples[1])]));
+
+    expect(checkboxes(root).map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    expect(bar(root)!.textContent).toContain('1 selected');
+  });
+
+  it('drops the tick of an issue whose values changed, so that only what was read is dismissed', async () => {
+    const { root, answer, harness } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    await answer(page([examples[0], examples[2]]));
+    checkboxes(root).forEach((box) => box.click());
+    harness.detectChanges();
+
+    TestBed.inject(IssueUpdates).bump();
+    await answer(page([{ ...examples[0], date: '1789', fingerprint: 'changed' }, examples[2]]));
+
+    expect(checkboxes(root).map((box) => box.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    expect(bar(root)!.textContent).toContain('1 selected');
+  });
+
+  it('says when the tree was last checked', async () => {
+    const { root, answer, http } = await openListPage<IssueListResult>('/issues', '/api/issues');
+    const checked = `Last checked ${new DatePipe('en-US').transform('2026-01-01T00:00:00Z', 'medium')}`;
+    await answer(page([]));
+    expect(root.querySelector('header p')?.textContent?.trim()).toBe(checked);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      TestBed.inject(IssueUpdates).bump();
+      await answer({ ...page([]), checkedAt: null });
+      expect(root.querySelector('header p')?.textContent?.trim()).toBe('Not checked yet.');
+      http.expectNone((r) => r.url === '/api/issues');
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await answer(page([]));
+      expect(root.querySelector('header p')?.textContent?.trim()).toBe(checked);
+
+      await vi.advanceTimersByTimeAsync(60000);
+      http.expectNone((r) => r.url === '/api/issues');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers Make private only where the record takes it, and Restore on a dismissed issue', async () => {

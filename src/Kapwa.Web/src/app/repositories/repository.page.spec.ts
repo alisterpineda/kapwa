@@ -1,13 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { RepositoryPageView } from '../core/models';
+import { RepositoryPageView, IssueView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
+import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { answerLinkedResearch } from '../testing/research-note';
 
 const url = '/api/repositories/r1';
@@ -40,7 +41,10 @@ describe('RepositoryPage', () => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
-  async function open(body: RepositoryPageView | null): Promise<HTMLElement> {
+  /** The page's read of the issues that show on the record, from the last `open`. */
+  let issuesRead: TestRequest;
+
+  async function open(body: RepositoryPageView | null, issues: IssueView[] = []): Promise<HTMLElement> {
     const created = RouterTestingHarness.create('/repositories/r1');
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     const harness = await created;
@@ -57,8 +61,20 @@ describe('RepositoryPage', () => {
       await harness.fixture.whenStable();
       harness.detectChanges();
     }
+    if (body) {
+      issuesRead = await answerRecordIssues(http, issues);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
     return harness.routeNativeElement as HTMLElement;
   }
+
+  it('shows the issues of the record', async () => {
+    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'repository', id: 'r1' }), kind: 'living_name_in_text', detail: 'notes' });
+    const el = await open(repository(), [issue]);
+
+    expectRecordIssues(issuesRead, { type: 'repository', id: 'r1' }, el.querySelector('header + app-issue-notice'), 'Notes name a living person: Ana Cruz');
+  });
 
   it('shows a repository with its notes and its sources in the order given', async () => {
     const el = await open(repository());

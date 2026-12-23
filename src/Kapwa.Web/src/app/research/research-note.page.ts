@@ -26,6 +26,7 @@ import { citationsByNumber, noteMeta } from './research-lines';
 import { ResearchLinkDialog } from './research-link-dialog';
 import { ResearchNoteDialog } from './research-note-dialog';
 import { ResearchText } from './research-text';
+import { IssueNotice } from '../issues/issue-notice';
 
 /** One thing a note links to: what it is called, the page it opens, if any, and what is said under it. */
 interface RailRow {
@@ -87,7 +88,7 @@ function railOf(note: ResearchNoteView): RailSection[] {
 
 /** One research note: its text, the citations the text cites by number, and everything else it links to. */
 @Component({
-  imports: [LoadFailed, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, ResearchText, RowMenu],
+  imports: [IssueNotice, LoadFailed, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, ResearchText, RowMenu],
   providers: [provideIcons({ lucideEllipsis, lucideLink, lucidePencil })],
   template: `
     @switch (state().status) {
@@ -143,6 +144,7 @@ function railOf(note: ResearchNoteView): RailSection[] {
               </div>
             }
           </header>
+          <app-issue-notice type="research_note" [recordId]="note.id" class="mb-6 block" />
 
           <div [class]="rail().length > 0 ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]' : 'max-w-3xl'">
             <div class="min-w-0 space-y-8">

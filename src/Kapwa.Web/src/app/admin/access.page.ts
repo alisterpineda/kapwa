@@ -1,6 +1,7 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideRotateCcw } from '@ng-icons/lucide';
+import { lucideCheck, lucideRotateCcw, lucideTriangleAlert } from '@ng-icons/lucide';
 import { map, of } from 'rxjs';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -13,15 +14,16 @@ import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { LoadFailed } from '../core/load-failed';
 import { AdminAccessView, AudienceSettingsView, LivingPeopleSettingsView } from '../core/models';
+import { OpenIssueCounts } from '../core/open-issue-counts';
 import { Loaded, loadOn } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { askToConfirm } from '../edit/open-dialog';
-import { showsVisitorsMore, visitorAccessSummary } from './access-summary';
+import { privacyIssuesWarning, showsVisitorsMore, visitorAccessSummary } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
 import { Confirmations } from '../edit/confirm-dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 
 const defaultVisitorsFallback: AudienceSettingsView = { level: 'masked', sourceFiles: false };
 const defaultViewersFallback: AudienceSettingsView = { level: 'visible', sourceFiles: true };
@@ -59,11 +61,14 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
 /**
  * Who may read the tree without signing in, which an admin turns on, after confirming, or off here, and how living
- * people show to visitors and to viewers, which one Save button sets.
+ * people show to visitors and to viewers, which one Save button sets. Says how many open privacy issues there are, since
+ * those may show living people whatever the settings.
  */
 @Component({
-  imports: [HlmAlert, 
+  imports: [
+    HlmAlertImports,
     NgIcon,
+    RouterLink,
     HlmBadge,
     HlmButton,
     HlmCardImports,
@@ -75,7 +80,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
     AudienceFields,
     AudiencePreview,
   ],
-  providers: [provideIcons({ lucideCheck, lucideRotateCcw })],
+  providers: [provideIcons({ lucideCheck, lucideRotateCcw, lucideTriangleAlert })],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -117,6 +122,17 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                 />
               </div>
             </div>
+
+            @if (openPrivacy(); as count) {
+              <div hlmCardContent>
+                <div hlmAlert role="status">
+                  <ng-icon name="lucideTriangleAlert" aria-hidden="true" />
+                  <div hlmAlertDescription>
+                    {{ privacyIssuesWarning(count) }} Check {{ count === 1 ? 'it' : 'them' }} in <a routerLink="/issues">Issues</a>.
+                  </div>
+                </div>
+              </div>
+            }
 
             @if (message(); as text) {
               <div hlmCardContent>
@@ -252,8 +268,12 @@ export class AccessPage implements HasUnsavedChanges {
   private readonly edit = inject(EditService);
   private readonly session = inject(SessionService);
   private readonly confirmations = inject(Confirmations);
+  private readonly issueCounts = inject(OpenIssueCounts);
 
   protected readonly levelLabel = levelLabel;
+  protected readonly privacyIssuesWarning = privacyIssuesWarning;
+  /** How many open privacy issues there are, or 0 while that is not known. */
+  protected readonly openPrivacy = computed(() => this.issueCounts.counts()?.openPrivacy ?? 0);
   protected readonly activeTab = signal<'visitors' | 'viewers'>('visitors');
 
   protected readonly state = loadOn<null, Loaded<AdminAccessView>>(
@@ -339,7 +359,7 @@ export class AccessPage implements HasUnsavedChanges {
       this.confirmations,
       {
         title: 'Turn on public access?',
-        text: visitorAccessSummary(this.savedVisitors()),
+        text: visitorAccessSummary(this.savedVisitors(), this.openPrivacy()),
         confirmLabel: 'Turn on',
       },
       () => this.set(true, sw),

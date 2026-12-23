@@ -67,6 +67,8 @@ export function canExpandUp(slot: PedigreeSlotView): boolean {
  * person is open, and so on up, so closing someone hides every ancestor above them and opening them again brings back
  * whoever is still open there. Where an open person ends what a chart read, their own chart is grafted under every slot
  * where they sit. A person whose parents are known and not drawn has `parentsBeyond` set, like one at the end of a read.
+ * A person also drawn between their slot and the root is marked `repeated` there and goes no further, so a line that
+ * loops ends.
  */
 export function graftAncestors(
   root: PedigreeView,
@@ -79,6 +81,10 @@ export function graftAncestors(
   const queue = rootSlot ? [rootSlot] : [];
   while (queue.length > 0) {
     const slot = queue.shift()!;
+    if (isRepeated(slot, drawn)) {
+      drawn.set(slot.number, { ...slot, parentsBeyond: false, repeated: true });
+      continue;
+    }
     const father = slot.number * 2;
     const chart = charts.get(slot.personId);
     if (open.has(slot.personId) && canExpandUp(slot) && chart && !known.has(father) && !known.has(father + 1)) {
@@ -100,6 +106,16 @@ export function graftAncestors(
     }
   }
   return drawn;
+}
+
+/** Whether the slot's person is also in a slot below it, on the way down to the root. */
+function isRepeated(slot: PedigreeSlotView, below: ReadonlyMap<number, PedigreeSlotView>): boolean {
+  for (let number = Math.floor(slot.number / 2); number >= 1; number = Math.floor(number / 2)) {
+    if (below.get(number)?.personId === slot.personId) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -134,29 +150,34 @@ function hasChildren(node: DescendantView): boolean {
  * The root's descendants as one tree, as far as the open people show them: a person's families are drawn only when the
  * person is open, from the read that went below them or else from their own chart, and so on down. Everyone with
  * children has `childrenBeyond` set, so a branch reads as open when it has families and as closed when it has none. A
- * person with no children keeps the families read for them, as they have no branch to close.
+ * person with no children keeps the families read for them, as they have no branch to close. A person also drawn
+ * between their box and the root has no families and no `childrenBeyond` there, so a line that loops ends.
  */
 export function graftDescendants(
   root: DescendantView,
   charts: ReadonlyMap<string, DescendantsView>,
   open: ReadonlySet<string>,
 ): DescendantView {
-  const graft = (node: DescendantView, depth: number): DescendantView => {
-    // A cycle in bad data could graft forever; no real family is this deep.
-    if (depth > 200 || !hasChildren(node)) {
+  const graft = (node: DescendantView, above: ReadonlySet<string>): DescendantView => {
+    // Someone who is their own ancestor is drawn once more and no further, or the line would never end.
+    if (above.has(node.person.personId)) {
+      return { ...node, families: [], childrenBeyond: false };
+    }
+    if (!hasChildren(node)) {
       return node;
     }
     const families = node.families.length > 0 ? node.families : charts.get(node.person.personId)?.root.families;
     if (!families || !open.has(node.person.personId)) {
       return { ...node, families: [], childrenBeyond: true };
     }
+    const line = new Set(above).add(node.person.personId);
     return {
       ...node,
       childrenBeyond: true,
-      families: families.map((f) => ({ ...f, children: f.children.map((c) => graft(c, depth + 1)) })),
+      families: families.map((f) => ({ ...f, children: f.children.map((c) => graft(c, line)) })),
     };
   };
-  return graft(root, 0);
+  return graft(root, new Set());
 }
 
 /** The open people whose own chart has to be read to draw their children, as `toRead` works them out. */

@@ -2,15 +2,17 @@ import { Component } from '@angular/core';
 import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, ResearchNoteTableItem } from '../core/models';
+import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, ResearchNoteTableItem, IssueView } from '../core/models';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
+import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
+import { SessionService } from '../core/session.service';
 import { answerLinkedResearch, researchNoteItem as note } from '../testing/research-note';
 import { Toasts } from '../core/toasts';
 
@@ -204,7 +206,15 @@ describe('PersonPage', () => {
   const researchNamed = (row: ParentNode) =>
     Array.from(row.querySelectorAll('app-research-line a')).map((a) => a.getAttribute('href'));
 
-  async function open(body: PersonView | null, address = '/persons/p1', notes: ResearchNoteTableItem[] = []): Promise<HTMLElement> {
+  /** The page's read of the issues that show on the record, from the last `open`. */
+  let issuesRead: TestRequest;
+
+  async function open(
+    body: PersonView | null,
+    address = '/persons/p1',
+    notes: ResearchNoteTableItem[] = [],
+    issues: IssueView[] = [],
+  ): Promise<HTMLElement> {
     harness = await RouterTestingHarness.create(address);
     const request = await pendingRequest(http, url);
     if (body) {
@@ -215,6 +225,9 @@ describe('PersonPage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     if (body) {
+      if (TestBed.inject(SessionService).canEdit()) {
+        issuesRead = await answerRecordIssues(http, issues);
+      }
       await answerResearch(notes);
     }
     return harness.routeNativeElement as HTMLElement;
@@ -274,6 +287,13 @@ describe('PersonPage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
   }
+
+  it('shows the issues of the record', async () => {
+    const issue = issueView('a', { ...namingPeople(['Ben Cruz']), kind: 'duplicate_relationship' });
+    const el = await open(person(), '/persons/p1', [], [issue]);
+
+    expectRecordIssues(issuesRead, { type: 'person', id: 'p1' }, el.querySelector('header + app-issue-notice'), 'Ben Cruz is recorded as a parent twice');
+  });
 
   it('shows a viewer the person with no control that changes it', async () => {
     signInAs('viewer');

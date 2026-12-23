@@ -672,4 +672,43 @@ describe('TreePage', () => {
     await settle(harness);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page. Try again.');
   });
+
+  it('draws a person in a loop with everyone in it open', async () => {
+    // The root's father is also the root's child.
+    const child = (personId: string, name: string) => ({
+      kind: 'unrecorded' as const,
+      coParents: [],
+      children: [descendant(personId, [], true, name)],
+    });
+    const harness = await RouterTestingHarness.create('/persons/p1/tree?up=p1,p2&down=p1,p2');
+    await answerRoot('p1', 'Root Name', {
+      pedigree: {
+        rootPersonId: 'p1',
+        slots: [slot(1, 'p1', 'Root Name'), slot(2, 'p2', 'Father Name'), slot(4, 'p1', 'Root Name', { parentsBeyond: true })],
+      },
+      descendants: { rootPersonId: 'p1', root: descendant('p1', [child('p2', 'Father Name')], true, 'Root Name') },
+    });
+    (await pendingRequest(http, '/api/persons/p2/descendants?generations=1')).flush({
+      rootPersonId: 'p2',
+      root: descendant('p2', [child('p1', 'Root Name')], true, 'Father Name'),
+    });
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+
+    const boxes = Array.from(el.querySelectorAll<HTMLElement>('.tree-node')).filter((n) => n.querySelector('app-tree-box'));
+    expect(boxes.map((n) => n.querySelector('app-tree-box button')!.getAttribute('aria-label')).sort()).toEqual([
+      'Child of Father Name: Root Name',
+      'Child of Root Name: Father Name',
+      'Father of Father Name: Root Name',
+      'Father of Root Name: Father Name',
+      'Root Name',
+    ]);
+    expect(Array.from(el.querySelectorAll('.tree-add')).map((b) => b.getAttribute('aria-label')).sort()).toEqual([
+      'Add mother of Father Name',
+      'Add mother of Root Name',
+    ]);
+    const repeated = boxes.filter((n) => /^(Father|Child) of Father Name/.test(n.querySelector('app-tree-box button')!.getAttribute('aria-label')!));
+    expect(repeated.length).toBe(2);
+    expect(repeated.map((n) => n.querySelector('.tree-toggle'))).toEqual([null, null]);
+  });
 });

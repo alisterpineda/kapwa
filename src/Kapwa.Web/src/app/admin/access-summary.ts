@@ -1,18 +1,28 @@
+import { countText } from '../core/counts';
 import { AudienceSettingsView } from '../core/models';
 
 /** Said at the end of what asks to turn public access on or to show visitors more. */
 export const copiesPersist =
   'Search engines and archives may copy what visitors can read, and their copies stay after you change these settings.';
 
-/** What visitors will see once public access is on, for the dialog that asks to turn it on. */
-export function visitorAccessSummary(visitors: AudienceSettingsView): string {
+/** Says how many open privacy issues there are, which may show living people to visitors. */
+export function privacyIssuesWarning(openPrivacy: number): string {
+  return `${countText(openPrivacy, 'open privacy issue')} may show living people.`;
+}
+
+/**
+ * What visitors will see once public access is on, for a dialog that asks before showing it to them. Warns of the open
+ * privacy issues when it is given any.
+ */
+export function visitorAccessSummary(visitors: AudienceSettingsView, openPrivacy = 0): string {
+  const ending = openPrivacy > 0 ? `${privacyIssuesWarning(openPrivacy)} ${copiesPersist}` : copiesPersist;
   if (visitors.level === 'visible') {
-    return `Anyone with this site's address will see every person in the tree, living people included: their names, dates, places and record images. No sign-in is needed. ${copiesPersist}`;
+    return `Anyone with this site's address will see every person in the tree, living people included: their names, dates, places and record images. No sign-in is needed. ${ending}`;
   }
   const living =
     "Living people will show as 'Living' and their surname, with their sex and family ties. Citations and research notes about them show unless they are private.";
   const files = visitors.sourceFiles ? 'Source files will show.' : 'No source files will show.';
-  return `Anyone with this site's address will be able to read the tree without signing in. ${living} ${files} ${copiesPersist}`;
+  return `Anyone with this site's address will be able to read the tree without signing in. ${living} ${files} ${ending}`;
 }
 
 /** What visitors can read that an admin's change can widen: their settings and the recent-deaths number. */

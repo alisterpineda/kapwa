@@ -9,6 +9,8 @@ interface FakeConnection {
   stops: number;
   retryPolicy: IRetryPolicy;
   reconnect(): void;
+  /** The handler of each message the hub listens for, by its name. */
+  handlers: Record<string, () => void>;
 }
 
 describe('LiveHub', () => {
@@ -37,6 +39,10 @@ describe('LiveHub', () => {
           starts: 0,
           stops: 0,
           reconnect: () => undefined as void,
+          handlers: {} as Record<string, () => void>,
+          on(name: string, handler: () => void) {
+            connection.handlers[name] = handler;
+          },
           async start() {
             connection.starts++;
             if (refusals > 0) {
@@ -109,6 +115,27 @@ describe('LiveHub', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(connection.starts).toBe(3);
     expect(connections).toHaveLength(1);
+  });
+
+  it('says each time it has connected, the first time included', async () => {
+    let connects = 0;
+    hub.connected.subscribe(() => connects++);
+    hub.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connects).toBe(1);
+
+    connections[0].reconnect();
+    expect(connects).toBe(2);
+  });
+
+  it('passes on that the issues changed', () => {
+    let changes = 0;
+    hub.issuesChanged.subscribe(() => changes++);
+    hub.start();
+
+    connections[0].handlers['issuesChanged']();
+
+    expect(changes).toBe(1);
   });
 
   it('stops trying once stopped, and opens a new connection when started again', async () => {

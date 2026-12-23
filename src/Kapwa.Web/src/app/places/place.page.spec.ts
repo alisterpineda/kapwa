@@ -2,13 +2,15 @@ import '../testing/layout';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
-import { CitationLinkView, FactView, PlacePageView } from '../core/models';
+import { CitationLinkView, FactView, PlacePageView, IssueView } from '../core/models';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
+import { SessionService } from '../core/session.service';
 import { pendingRequest } from '../testing/http';
 
 const url = '/api/places/pl2';
@@ -84,7 +86,10 @@ describe('PlacePage', () => {
     return Array.from(root.querySelectorAll<HTMLButtonElement>('.fact-filters button')).find((b) => filterText(b) === label)!;
   }
 
-  async function open(body: PlacePageView | null): Promise<HTMLElement> {
+  /** The page's read of the issues that show on the record, from the last `open`. */
+  let issuesRead: TestRequest;
+
+  async function open(body: PlacePageView | null, issues: IssueView[] = []): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create('/places/pl2');
     const request = await pendingRequest(http, url);
     if (body) {
@@ -94,8 +99,21 @@ describe('PlacePage', () => {
     }
     await harness.fixture.whenStable();
     harness.detectChanges();
+    // A place merged into another is left at once for that one's page, so its issues are never read.
+    if (body?.id === 'pl2' && TestBed.inject(SessionService).canEdit()) {
+      issuesRead = await answerRecordIssues(http, issues);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
     return harness.routeNativeElement as HTMLElement;
   }
+
+  it('shows the issues of the record', async () => {
+    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'place', id: 'pl2' }), kind: 'living_name_in_text', detail: 'notes' });
+    const el = await open(place(), [issue]);
+
+    expectRecordIssues(issuesRead, { type: 'place', id: 'pl2' }, el.querySelector('header + app-issue-notice'), 'Notes name a living person: Ana Cruz');
+  });
 
   it('shows a viewer the place with no Edit, Delete or Merge button', async () => {
     signInAs('viewer');

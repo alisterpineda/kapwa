@@ -17,6 +17,7 @@ import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
 import { LiveHub } from './core/live-hub';
+import { OpenIssueCounts } from './core/open-issue-counts';
 import { PageNames } from './core/page-names';
 import { issuesPage, recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
@@ -40,8 +41,9 @@ interface Crumb {
 
 /**
  * The frame around every page: for whoever may read the tree, a sidebar that collapses to its icons, with the site's
- * name, one item for each kind of record, which leads to the list of them, and, in its footer, the user's menu, which
- * chooses the theme and signs out, or for a visitor with no session a link to sign in; and beside it the page under a
+ * name, one item for each kind of record, which leads to the list of them, the number of open issues beside Issues, and,
+ * in its footer, the user's menu, which chooses the theme and signs out, or for a visitor with no session a link to
+ * sign in; and beside it the page under a
  * header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens too. The palette's actions
  * add a person or a citation; otherwise each list page has the button for its own kind. For someone who may not read
  * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the site's
@@ -80,6 +82,7 @@ export class App {
   /** The theme shown, which the toaster follows. */
   protected readonly theme = inject(AppTheme);
   private readonly router = inject(Router);
+  private readonly issueCounts = inject(OpenIssueCounts);
   private readonly pageNames = inject(PageNames);
   private readonly dialogs = inject(HlmDialogService);
   private readonly location = inject(BrowserLocation);
@@ -117,6 +120,11 @@ export class App {
     ...(['sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]),
   ]);
 
+  protected readonly issuesPath = issuesPage.path;
+
+  /** How many issues are open, which the sidebar says beside Issues. */
+  protected readonly openIssues = computed(() => this.issueCounts.counts()?.open ?? 0);
+
   /** The admin's pages, in the sidebar's Admin group, which only an admin sees. */
   protected readonly adminPages = [
     { path: '/admin/users', label: 'Users', icon: 'lucideUserCog' },
@@ -152,12 +160,14 @@ export class App {
 
   constructor() {
     this.readPage();
-    // The hub takes only whoever may read the tree, so its connection is open for as long as they may.
+    // The hub takes only whoever may read the tree, so its connection is open for as long as they may. It decides what to
+    // tell a connection when that opens, by whether the user may edit, so a change of either opens another.
     effect(() => {
-      if (this.session.canRead()) {
+      const canRead = this.session.canRead();
+      this.session.canEdit();
+      void this.hub.stop();
+      if (canRead) {
         this.hub.start();
-      } else {
-        void this.hub.stop();
       }
     });
     this.router.events.subscribe((event) => {

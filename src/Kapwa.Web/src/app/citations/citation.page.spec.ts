@@ -1,18 +1,19 @@
 import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { splitKey } from './citation.page';
 import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation } from './citation-form';
-import { CitationView } from '../core/models';
+import { CitationView, IssueView } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, confirmDialog, dialogDrawn, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 import { answerLinkedResearch } from '../testing/research-note';
+import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 
 let http: HttpTestingController;
 let root: HTMLElement;
@@ -1598,7 +1599,10 @@ describe('CitationPage on an existing citation', () => {
     };
   }
 
-  async function open(search = '', body: CitationView = stored(), role = 'editor', beforePage?: () => void): Promise<void> {
+  /** The page's read of the issues that show on the citation, from the last `open`. */
+  let issuesRead: TestRequest;
+
+  async function open(search = '', body: CitationView = stored(), role = 'editor', beforePage?: () => void, issues: IssueView[] = []): Promise<void> {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
     // What draws beside the page goes up first, since creating it later takes the page out of the document.
     beforePage?.();
@@ -1610,6 +1614,9 @@ describe('CitationPage on an existing citation', () => {
     await navigation;
     await settle();
     await answerLinkedResearch(http);
+    if (role === 'editor' || role === 'admin') {
+      issuesRead = await answerRecordIssues(http, issues);
+    }
     await settle();
     root = harness.routeNativeElement as HTMLElement;
   }
@@ -1649,6 +1656,13 @@ describe('CitationPage on an existing citation', () => {
   function editDetails(): void {
     press('Edit details');
   }
+
+  it('shows the issues of the record', async () => {
+    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'citation', id: 'c1' }), kind: 'citation_about_living' });
+    await open('', stored(), 'editor', undefined, [issue]);
+
+    expectRecordIssues(issuesRead, { type: 'citation', id: 'c1' }, root.querySelector('app-issue-notice'), 'Names a living person: Ana Cruz');
+  });
 
   it('opens the row that blocks a save', async () => {
     await open();

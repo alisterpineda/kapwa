@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ApplicationRef } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -7,6 +8,7 @@ import { dateFormsMessage } from '../core/dates';
 import { RelatedPersonView, ResearchNoteCitationView, ResearchNoteView } from '../core/models';
 import { clearOverlays, confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
+import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { openResearchNote, researchNote } from '../testing/research-note';
 
 const url = '/api/research-notes/n1';
@@ -40,6 +42,15 @@ describe('ResearchNotePage', () => {
   afterEach(() => clearOverlays());
 
   const open = (body: ResearchNoteView | null, role = 'editor') => openResearchNote(http, body, role);
+
+  it('shows the issues of the record', async () => {
+    const el = await open(researchNote());
+    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'research_note', id: 'n1' }), kind: 'note_about_living' });
+    const request = await answerRecordIssues(http, [issue]);
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expectRecordIssues(request, { type: 'research_note', id: 'n1' }, el.querySelector('header + app-issue-notice'), 'Links to a living person: Ana Cruz');
+  });
 
   it('links each marker to the citation with its number and leaves other brackets as text', async () => {
     const text = 'Baptised in 1891 [1], not 1890 [3]. See [2] and [torn].';

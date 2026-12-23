@@ -21,10 +21,11 @@ import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load'
 import { Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { RepositoryDialog } from './repository-dialog';
+import { IssueNotice } from '../issues/issue-notice';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedResearch],
+  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedResearch],
   providers: [provideIcons({ lucideEllipsis, lucidePencil })],
   template: `
     @switch (state().status) {
@@ -69,6 +70,7 @@ import { RepositoryDialog } from './repository-dialog';
               </div>
             }
           </header>
+          <app-issue-notice type="repository" [recordId]="repository.id" class="mb-6 block" />
 
           <div [class]="hasRail(repository) ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]' : 'max-w-3xl'">
             <div class="min-w-0 space-y-8">

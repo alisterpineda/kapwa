@@ -33,10 +33,12 @@ import {
   visibleFacts,
   whoOf,
 } from './place-lines';
+import { IssueNotice } from '../issues/issue-notice';
 
 /** One place: where it sits, the facts recorded there, and the places under it. */
 @Component({
   imports: [
+    IssueNotice,
     LoadFailed,
     RouterLink,
     NgIcon,
@@ -97,6 +99,7 @@ import {
               </div>
             }
           </header>
+          <app-issue-notice type="place" [recordId]="place.id" class="mb-6 block" />
 
           <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
             <section class="min-w-0 space-y-3" aria-labelledby="facts-here-heading">

@@ -1,5 +1,6 @@
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -15,6 +16,7 @@ import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
+import { IssueUpdates } from '../core/issue-updates';
 import { ListEmpty, ListPager, ListSearch } from '../core/list-chrome';
 import { createListController } from '../core/list-controller';
 import { LoadedList, createListLoader } from '../core/list-loader';
@@ -80,10 +82,12 @@ function counted(count: number, sent: number): string {
 
 /**
  * Lists the open or the dismissed issues as a searchable, filterable, paged table, and acts on one issue from its row's
- * menu or on several ticked ones at once.
+ * menu or on several ticked ones at once. It reads the list again when the issues change, and says when the tree was
+ * last checked.
  */
 @Component({
   imports: [
+    DatePipe,
     FacetFilter,
     HlmAlert,
     HlmButton,
@@ -103,6 +107,15 @@ function counted(count: number, sent: number): string {
     @let q = ctrl.query();
     <header class="mb-4">
       <h1 class="text-2xl font-semibold">Issues</h1>
+      @if (loaded()?.result; as list) {
+        <p class="text-sm text-muted-foreground">
+          @if (list.checkedAt) {
+            Last checked {{ list.checkedAt | date: 'medium' }}
+          } @else {
+            Not checked yet.
+          }
+        </p>
+      }
     </header>
 
     <div role="toolbar" aria-label="Search and filter issues" class="flex flex-wrap items-center gap-2">
@@ -238,6 +251,7 @@ export class IssuesPage {
   private readonly toasts = inject(Toasts);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly updates = inject(IssueUpdates);
 
   protected readonly kindOptions = kindOptions;
   protected readonly problemOf = issueProblem;
@@ -278,21 +292,57 @@ export class IssuesPage {
     return loaded?.failed === false && loaded.params['state'] === 'dismissed';
   });
 
-  /** The keys of the ticked rows, none each time the list loads. */
+  /**
+   * The keys of the ticked rows. A list read again with the same parameters keeps the ticks of the issues still on it
+   * with the same values, since nobody has looked at one whose values changed; one read with others starts with none, and
+   * an action that was taken clears them.
+   */
   protected readonly selection = linkedSignal<LoadedList<IssueListResult> | undefined, ReadonlySet<string>>({
     source: () => this.loaded(),
-    computation: () => new Set<string>(),
+    computation: (list, previous) => {
+      if (!previous || !list?.result || JSON.stringify(previous.source?.params) !== JSON.stringify(list.params)) {
+        return new Set<string>();
+      }
+      const read = new Map(previous.source?.result?.results.map((issue) => [issue.key, issue.fingerprint]));
+      return new Set(
+        list.result.results
+          .filter((issue) => previous.value.has(issue.key) && read.get(issue.key) === issue.fingerprint)
+          .map((issue) => issue.key),
+      );
+    },
   });
+
+  /** Whether an action has been sent and not yet answered. */
+  private sending = false;
 
   /** Whether an action is on its way, until it is refused or the list it changed has loaded. */
   protected readonly busy = linkedSignal<LoadedList<IssueListResult> | undefined, boolean>({
     source: () => this.loaded(),
-    computation: () => false,
+    computation: () => this.sending,
   });
 
   protected readonly ticked = computed(() => this.issues().filter((issue) => this.selection().has(issue.key)));
   protected readonly allTicked = computed(() => this.issues().length > 0 && this.ticked().length === this.issues().length);
   protected readonly allCanBePrivate = computed(() => this.ticked().every((issue) => issue.canMakePrivate));
+
+  constructor() {
+    let seen = this.updates.version();
+    effect(() => {
+      const version = this.updates.version();
+      if (version !== seen) {
+        seen = version;
+        this.list.reload();
+      }
+    });
+    // Until a first check has ended there is no message to wait for, since a check that changes nothing sends none.
+    effect((onCleanup) => {
+      const list = this.loaded()?.result;
+      if (list && list.checkedAt === null) {
+        const again = setTimeout(() => this.list.reload(), 5000);
+        onCleanup(() => clearTimeout(again));
+      }
+    });
+  }
 
   protected tick(key: string, on: boolean): void {
     const next = new Set(this.selection());
@@ -309,26 +359,31 @@ export class IssuesPage {
   }
 
   /**
-   * Acts on the issues and reads the list again. The toast counts the issues acted on, and says so when there were none
+   * Acts on the issues and has the issues read again. The toast counts the issues acted on, and says so when there were none
    * left. A refusal is said in a toast and leaves the ticks as they are, unless an issue changed since it was read: the
    * list is then read again, to show what it says now.
    */
   protected act(action: IssueAction, issues: IssueView[]): void {
     const { send, done, failed } = issueActions[action];
     this.busy.set(true);
+    this.sending = true;
     send(this.edit, issues).subscribe({
       next: ({ count }) => {
+        this.sending = false;
+        this.selection.set(new Set());
         if (count === 0) {
           this.toasts.error(failed, issues.length === 1 ? 'It is no longer an issue.' : 'They are no longer issues.');
         } else {
           this.toasts.success(done(count, issues.length));
         }
-        this.list.reload();
+        this.updates.bump();
       },
       error: (error: unknown) => {
+        this.sending = false;
         this.toasts.error(failed, writeMessage(error));
         if (error instanceof HttpErrorResponse && error.error?.code === 'issue_changed') {
-          this.list.reload();
+          this.selection.set(new Set());
+          this.updates.bump();
         } else {
           this.busy.set(false);
         }

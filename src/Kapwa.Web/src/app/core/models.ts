@@ -532,6 +532,8 @@ export interface PedigreeSlotView {
   birthPlace?: { name: string } | null;
   /** Set on a slot of the last generation read when the person has a parent the chart would draw. */
   parentsBeyond?: boolean;
+  /** Set by the tree on a slot whose person is also drawn between it and the root; nothing is drawn or offered beyond it. */
+  repeated?: boolean;
   /** The person's photo, read with `photoUrl`; null when they have none or it is withheld. */
   photoKey?: string | null;
   /** How many other people the tree draws the same parents for, which the siblings read lists. */
@@ -1215,6 +1217,12 @@ export interface IssueRecordView {
 export interface UntrustedIssueRecord {
   title: string | null;
   locator: string | null;
+}
+
+/** How many issues are open, and how many of those are privacy issues. */
+export interface IssueCounts {
+  open: number;
+  openPrivacy: number;
 }
 
 export interface IssueListResult {

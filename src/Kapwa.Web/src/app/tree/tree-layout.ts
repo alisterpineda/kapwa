@@ -6,7 +6,7 @@ import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, si
 
 /** The sizes of the boxes the layout places, in CSS pixels before zoom. */
 export interface TreeSizes {
-  /** The width of a column and of what stands in it, but for the boxes of partners tied to the person, which end short of it. */
+  /** The width of a column and of what stands in it. */
   boxWidth: number;
   /** A person's box, and the dashed one of an other parent not recorded. */
   boxHeight: number;
@@ -19,10 +19,10 @@ export const wideSizes: TreeSizes = { boxWidth: 256, boxHeight: 72, rowHeight: 3
  * are people on both sides. It has no photo, and its rows are taller, for fingers.
  */
 export const narrowSizes: TreeSizes = { boxWidth: 144, boxHeight: 68, rowHeight: 36 };
-/** The space between a person's box, the siblings toggle and their siblings' rows. */
+/** The space between the siblings toggle and the siblings' rows. */
 const stackGap = 8;
 /** The space between siblings and between partners, doubled between cousins, on both sides of the root. */
-const rowGap = 16;
+const rowGap = 20;
 const columnGap = 48;
 /**
  * A toggle for parents or children stands in the middle of the gap to the next generation, on the upright of the line
@@ -31,19 +31,19 @@ const columnGap = 48;
 const toggleReach = columnGap / 2;
 const toggleSize = 28;
 /**
- * Where the children's line does not show whose partners someone's are, a line down the right of the column ties them
- * to the person. The partners' boxes end `tieIndent` short of the column's right edge to make room for it, and it runs
- * `tieInset` in from that edge, clear of the box's rounded corner.
+ * How far a couple's band reaches past their boxes on every side. Two bands one under the other keep `rowGap` less
+ * twice this between them, and a band stays clear of the toggles beside its boxes.
  */
-const tieIndent = 20;
-const tieInset = 10;
+const bandReach = 6;
+/** The space between a person's box and their siblings toggle, which stands outside the band. */
+const siblingsGap = bandReach + stackGap;
 /**
  * A person's sibling rows join an upright line of their own, this far right of the column, which ends at the person's
- * line to their parents. It stands clear of the toggles, and apart from the upright where that line forks: every
- * person of a generation forks at the same place across the gap, and a fork reaches up and down to the parents in the
- * next column, so rows joined there could run into the fork of the person above or below.
+ * line to their parents. It stands between the couple's band and the toggles, and apart from the upright where that
+ * line forks: every person of a generation forks at the same place across the gap, and a fork reaches up and down to
+ * the parents in the next column, so rows joined there could run into the fork of the person above or below.
  */
-const siblingReach = 4;
+const siblingReach = 8;
 const padding = 32;
 
 /** The key of the root's or an ancestor's box, by their slot. */
@@ -120,16 +120,24 @@ export interface UnrecordedNode extends Drawn {
 
 export type TreeNode = PersonNode | AddNode | UnrecordedNode;
 
+/**
+ * The background shared by the boxes of a person and all their partners, or of a father and mother, which shows who is
+ * a couple. Lines join only parents and children, so partners who stand far apart need nothing else between them.
+ */
+export type TreeBand = Placed;
+
 export interface TreeLayout {
   /**
    * Every node in reading order: the root, the ancestors by slot, each followed by their siblings in birth order, then
    * the root's partners and the descendants depth first, each person followed by their partners.
    */
   nodes: TreeNode[];
+  /** One behind each couple, or person with several partners. No other box stands in one. */
+  bands: TreeBand[];
   /**
    * The connectors, as SVG path data: one from each person to their parents, one joining a person's sibling rows to
-   * that line, one per family to its children, one tying a person to their partners, a dashed one, `missing`, to each
-   * missing parent's place, and a short one out to each closed toggle.
+   * that line, one per family to its children, a dashed one, `missing`, to each missing parent's place, and a short
+   * one out to each closed toggle.
    */
   links: TreeLink[];
   width: number;
@@ -146,9 +154,9 @@ export interface TreeLink {
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
 
-/** The height `count` rows, the siblings toggle's and the siblings' own, take above or below a box, each with the gap that parts it from the next. */
-function rowsHeight(count: number, { rowHeight }: TreeSizes): number {
-  return count * (rowHeight + stackGap);
+/** The height the siblings toggle and `count` siblings' rows take above or below a box, with the gap that parts them from it. */
+function siblingsHeight(count: number, { rowHeight }: TreeSizes): number {
+  return siblingsGap + rowHeight + count * (stackGap + rowHeight);
 }
 
 /**
@@ -176,6 +184,17 @@ function fork(spineX: number, ends: readonly Point[]): string {
   const bottom = sorted[sorted.length - 1];
   const runs = sorted.slice(1, -1).map((p) => `M${p.x},${p.y}H${spineX}`);
   return `M${top.x},${top.y}H${spineX}V${bottom.y}H${bottom.x}${runs.join('')}`;
+}
+
+/** The band behind boxes that stand in one column, from the first down to the last. */
+function bandBehind(key: string, first: Placed, last: Placed): TreeBand {
+  return {
+    key,
+    x: first.x - bandReach,
+    y: first.y - bandReach,
+    width: first.width + 2 * bandReach,
+    height: last.y + last.height - first.y + 2 * bandReach,
+  };
 }
 
 /** The middle of a node's left or right edge, where a line meets it. */
@@ -333,6 +352,7 @@ function layBranch(node: DescendantView, sizes: TreeSizes): Branch {
  * one generation per column on both sides. Under the root and each descendant stand their partners, one box per
  * family's other parent (a dashed one where it is not recorded). A person's one family hangs from the couple, as a
  * child's line forks to both parents; each of several hangs from its other parent, who stands level with the children.
+ * A band behind each couple, on both sides, shows who belongs together.
  * Both sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
  * With `canAdd`, each end of line on the ancestors' side has a button to add a parent there.
  *
@@ -383,8 +403,8 @@ export function layoutTree(
       return rowHeight / 2;
     }
     const { slot } = datum;
-    const rows = offersSiblings(slot, slots) && siblingsBelow(slot) === below ? 1 + rowsOf(slot).length : 0;
-    return boxHeight / 2 + rowsHeight(rows, sizes);
+    const rows = offersSiblings(slot, slots) && siblingsBelow(slot) === below ? siblingsHeight(rowsOf(slot).length, sizes) : 0;
+    return boxHeight / 2 + rows;
   };
   // Separation is in pixels, as on the descendants' side, so an add button takes no more room than it needs and
   // sibling rows push only the neighbour on their side away. d3 passes neighbours in either order; depth-first order
@@ -402,6 +422,7 @@ export function layoutTree(
   const descent = layBranch(descendants, sizes);
 
   const nodes: TreeNode[] = [];
+  const bands: TreeBand[] = [];
   const links: TreeLink[] = [];
   const centreY = (node: { x: number }) => node.x;
 
@@ -426,7 +447,7 @@ export function layoutTree(
   const rowsAt = new Map<number, PersonNode[]>();
   const placeRows = (box: PersonNode, slot: PedigreeSlotView): PersonNode[] => {
     const people = rowsOf(slot);
-    const top = siblingsBelow(slot) ? box.y + boxHeight + stackGap + rowsHeight(1, sizes) : box.y - rowsHeight(1 + people.length, sizes);
+    const top = siblingsBelow(slot) ? box.y + boxHeight + siblingsHeight(0, sizes) + stackGap : box.y - siblingsHeight(people.length, sizes);
     const rows = people.map((person, i): PersonNode => ({
       kind: 'person',
       side: 'sibling',
@@ -436,7 +457,7 @@ export function layoutTree(
       moreParents: 0,
       toggles: [],
       x: box.x,
-      y: top + rowsHeight(i, sizes),
+      y: top + i * (rowHeight + stackGap),
       width: boxWidth,
       height: rowHeight,
     }));
@@ -494,7 +515,11 @@ export function layoutTree(
     }
     const from = edgeMiddle(placedUp.get(node)!, 'right');
     const spineX = from.x + columnGap / 2;
-    const parents = node.children.filter((c) => c.data.kind === 'person').map((c) => edgeMiddle(placedUp.get(c)!, 'left'));
+    const parentBoxes = node.children.filter((c) => c.data.kind === 'person').map((c) => placedUp.get(c)!);
+    const parents = parentBoxes.map((box) => edgeMiddle(box, 'left'));
+    if (parentBoxes.length > 1) {
+      bands.push(bandBehind(`band:up:${node.data.slot.number}`, parentBoxes[0], parentBoxes[1]));
+    }
     if (parents.length > 0) {
       links.push({ key: `up:${node.data.slot.number}`, path: fork(spineX, [from, ...parents]) });
       const rows = (rowsAt.get(node.data.slot.number) ?? []).map((row) => edgeMiddle(row, 'right'));
@@ -546,10 +571,7 @@ export function layoutTree(
       };
       nodes.push(self);
     }
-    // The root's children's line alone shows who the root's one partner is. Anyone else has siblings or cousins in
-    // their column, and several partners may stand far apart.
-    const tied = families.length > 0 && (parent !== null || families.length > 1 || families[0].children.length === 0);
-    const partners: Placed[] = [];
+    let last: Placed = self;
     families.forEach((placed, f) => {
       const { family } = placed;
       partnerSlot(family).forEach((partner, i) => {
@@ -558,7 +580,7 @@ export function layoutTree(
           toggles: i === 0 && families.length > 1 ? familyToggles(node, placed, sizes) : [],
           x: left,
           y: middle + placed.partners[i] - boxHeight / 2,
-          width: tied ? boxWidth - tieIndent : boxWidth,
+          width: boxWidth,
           height: boxHeight,
         };
         const box: PersonNode | UnrecordedNode = partner
@@ -573,15 +595,11 @@ export function layoutTree(
             }
           : { kind: 'unrecorded', key: `unrecorded:${path}.${f}`, ...place };
         nodes.push(box);
-        partners.push(box);
+        last = box;
       });
     });
-    if (tied) {
-      const x = left + boxWidth - tieInset;
-      const ends = partners.map((box) => edgeMiddle(box, 'right'));
-      const last = ends.pop()!;
-      const runs = ends.map((p) => `M${p.x},${p.y}H${x}`).join('');
-      links.push({ key: `tie:${path}`, path: `M${x},${self.y + boxHeight}V${last.y}H${last.x}${runs}` });
+    if (last !== self) {
+      bands.push(bandBehind(`band:${path}`, self, last));
     }
     // A closed toggle has no line through it on this side either.
     if (self.toggles.some((t) => t.direction === 'down' && !t.open)) {
@@ -605,12 +623,13 @@ export function layoutTree(
   const bounds = boundsOf([...nodes, ...nodes.flatMap(toggleAreas)])!;
   const minX = bounds.x - padding;
   const minY = bounds.y - padding;
-  for (const node of nodes) {
-    node.x -= minX;
-    node.y -= minY;
+  for (const placed of [...nodes, ...bands]) {
+    placed.x -= minX;
+    placed.y -= minY;
   }
   return {
     nodes,
+    bands,
     links: links.map((l) => ({ ...l, path: shift(l.path, -minX, -minY) })),
     width: bounds.width + 2 * padding,
     height: bounds.height + 2 * padding,
@@ -642,7 +661,7 @@ function upToggles(
       open: siblings.has(slot.personId),
       count: slot.siblings!,
       x: 0,
-      y: siblingsBelow(slot) ? boxHeight + stackGap : -stackGap - rowHeight,
+      y: siblingsBelow(slot) ? boxHeight + siblingsGap : -siblingsGap - rowHeight,
       width: boxWidth,
       height: rowHeight,
     });

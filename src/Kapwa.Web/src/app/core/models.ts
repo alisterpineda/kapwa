@@ -1137,7 +1137,6 @@ export interface CitationTableItem {
   id: string;
   sourceId: string;
   date: DateView | null;
-  nameCount: number;
   unlinkedCount: number;
   imageCount: number;
   addedAt: string;
@@ -1145,7 +1144,6 @@ export interface CitationTableItem {
   untrusted: {
     sourceTitle: string;
     locator: string | null;
-    names: string[];
   };
 }
 

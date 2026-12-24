@@ -38,7 +38,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 SourceId = r.SourceId,
                 SourceTitle = r.SourceTitle,
                 Locator = r.Locator,
-                NameCount = r.NameCount,
                 UnlinkedCount = r.UnlinkedCount,
                 ImageCount = r.ImageCount,
                 CreatedAt = r.CreatedAt,
@@ -54,9 +53,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             .ToListAsync(ct))
             .ToDictionary(x => x.Citation.Id, x => ReadQueries.RecordDate(x.Citation, x.Source));
 
-        IQueryable<CitationName> pageNames = db.CitationNames.AsNoTracking().Where(n => pageIds.Contains(n.CitationId));
-        ILookup<Guid, string> namesByCitation = await ReadQueries.NamesByCitationAsync(pageNames, ct);
-
         List<CitationTableItem> items = [.. pageIds.Select(id =>
         {
             PageRow row = shown[id];
@@ -64,14 +60,10 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 row.Id,
                 row.SourceId,
                 dates.GetValueOrDefault(row.Id),
-                row.NameCount,
                 row.UnlinkedCount,
                 row.ImageCount,
                 row.CreatedAt,
-                new UntrustedCitationTableText(
-                    row.SourceTitle,
-                    row.Locator,
-                    namesByCitation[row.Id].Take(ReadQueries.NamesPerCitation).ToList()),
+                new UntrustedCitationTableText(row.SourceTitle, row.Locator),
                 row.IsPrivate);
         })];
 
@@ -204,7 +196,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             .Select(g => new
             {
                 CitationId = g.Key,
-                Total = g.Count(),
                 Unlinked = g.Count(n => n.PersonId == null),
             });
 
@@ -229,7 +220,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
                 Locator = c.Locator,
                 RecordSortDate = recordSortDate,
                 RecordYear = recordSortDate != null ? recordSortDate.Value.Year : null,
-                NameCount = (int?)nc.Total ?? 0,
                 UnlinkedCount = (int?)nc.Unlinked ?? 0,
                 ImageCount = (int?)ic.Count ?? 0,
                 CreatedAt = c.CreatedAt,
@@ -263,7 +253,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             CitationListQuery.BySource => By(r => r.SourceTitle),
             CitationListQuery.ByLocator => By(r => r.Locator, r => r.Locator == null || r.Locator == ""),
             CitationListQuery.ByDate => By(r => r.RecordSortDate, r => r.RecordSortDate == null),
-            CitationListQuery.ByNames => By(r => r.NameCount),
             CitationListQuery.ByUnlinked => By(r => r.UnlinkedCount),
             _ => By(r => r.ImageCount),
         };
@@ -294,8 +283,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
 
         public int? RecordYear { get; init; }
 
-        public int NameCount { get; init; }
-
         public int UnlinkedCount { get; init; }
 
         public int ImageCount { get; init; }
@@ -314,8 +301,6 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
         public string SourceTitle { get; init; } = "";
 
         public string? Locator { get; init; }
-
-        public int NameCount { get; init; }
 
         public int UnlinkedCount { get; init; }
 

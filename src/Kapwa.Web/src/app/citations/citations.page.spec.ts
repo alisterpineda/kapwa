@@ -8,12 +8,11 @@ const citation = (id: string, sourceTitle: string, more: Partial<CitationTableIt
   id,
   sourceId: 's1',
   date: { normalized: '1880-05-01', sortDate: '1880-05-01', sortDateEnd: null, qualifier: 'exact', calendar: 'gregorian' },
-  nameCount: 2,
   isPrivate: false,
   unlinkedCount: 1,
   imageCount: 1,
   addedAt: '2026-12-01T10:00:00Z',
-  untrusted: { sourceTitle, locator: 'f. 12v', names: ['Al Reyes', 'Padre Jose'] },
+  untrusted: { sourceTitle, locator: 'f. 12v' },
   ...more,
 });
 
@@ -38,7 +37,7 @@ describe('CitationsPage', () => {
     const params = await answer(page([citation('c1', 'Baptism register')]));
     expect(params).toEqual({ pageSize: '50' });
     expect(titles(root)).toEqual(['Baptism register']);
-    expect(headers(root)).toEqual(['Source', 'Where', 'Date', 'Names', 'Unlinked']);
+    expect(headers(root)).toEqual(['Source', 'Where', 'Date', 'Unlinked']);
     expect(root.querySelector('.citations tbody a')?.getAttribute('href')).toBe('/citations/c1');
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–1 of 1 citation');
     const add = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'New citation');
@@ -75,7 +74,7 @@ describe('CitationsPage', () => {
     openMenuFrom(findButton(root, 'Columns')!);
     findButton(document.body, 'Images')!.click();
     harness.detectChanges();
-    expect(headers(root)).toEqual(['Source', 'Where', 'Date', 'Names', 'Unlinked', 'Images']);
+    expect(headers(root)).toEqual(['Source', 'Where', 'Date', 'Unlinked', 'Images']);
     expect(JSON.parse(localStorage.getItem(citationsColumnsKey)!)).toContain('images');
   });
 

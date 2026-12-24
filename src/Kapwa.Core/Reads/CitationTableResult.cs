@@ -8,11 +8,10 @@ public sealed record CitationTableItem(
     Guid Id,
     Guid SourceId,
     DateView? Date,
-    int NameCount,
     int UnlinkedCount,
     int ImageCount,
     DateTimeOffset AddedAt,
     UntrustedCitationTableText Untrusted,
     bool IsPrivate);
 
-public sealed record UntrustedCitationTableText(string SourceTitle, string? Locator, IReadOnlyList<string> Names);
+public sealed record UntrustedCitationTableText(string SourceTitle, string? Locator);

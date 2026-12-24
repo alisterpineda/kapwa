@@ -24,7 +24,7 @@ public class CitationListTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         Seed seed = await SeedAsync(factory, editor, ct);
 
-        // Newest first by default, with source date fallback, name/unlinked/image counts and names preview.
+        // Newest first by default, with source date fallback, and unlinked and image counts.
         JsonElement all = await WebTestClient.GetOkAsync(web, "/api/citations/list", ct);
         Assert.Equal(3, all.GetProperty("total").GetInt32());
         Assert.Equal([seed.Third, seed.Second, seed.First], Ids(all));
@@ -33,21 +33,18 @@ public class CitationListTests(PostgresFixture postgres)
         Assert.Equal("Baptism register", first.GetProperty("untrusted").GetProperty("sourceTitle").GetString());
         Assert.Equal("f. 12v", first.GetProperty("untrusted").GetProperty("locator").GetString());
         Assert.Equal("1880-05-01", first.GetProperty("date").GetProperty("normalized").GetString());
-        Assert.Equal(2, first.GetProperty("nameCount").GetInt32());
         Assert.Equal(1, first.GetProperty("unlinkedCount").GetInt32());
         Assert.Equal(1, first.GetProperty("imageCount").GetInt32());
-        Assert.Equal(["Al Reyes", "Padre Jose"], Names(first));
 
         // Second inherits its source's date (1905); Third has no date of its own or on its source.
         JsonElement second = Row(all, seed.Second);
         Assert.Equal("1905", second.GetProperty("date").GetProperty("normalized").GetString());
-        Assert.Equal(1, second.GetProperty("nameCount").GetInt32());
         Assert.Equal(0, second.GetProperty("unlinkedCount").GetInt32());
         Assert.Equal(0, second.GetProperty("imageCount").GetInt32());
 
         JsonElement third = Row(all, seed.Third);
         Assert.Equal(JsonValueKind.Null, third.GetProperty("date").ValueKind);
-        Assert.Equal(0, third.GetProperty("nameCount").GetInt32());
+        Assert.Equal(0, third.GetProperty("unlinkedCount").GetInt32());
 
         // Sorting in both directions; missing values go last either way.
         Assert.Equal([seed.First, seed.Second, seed.Third], await IdsAsync(web, "sort=date", ct));
@@ -55,8 +52,6 @@ public class CitationListTests(PostgresFixture postgres)
         Assert.Equal([seed.First, seed.Second, seed.Third], await IdsAsync(web, "sort=source", ct));
         Assert.Equal([seed.Third, seed.Second, seed.First], await IdsAsync(web, "sort=source&dir=desc", ct));
         Assert.Equal([seed.Second, seed.First, seed.Third], await IdsAsync(web, "sort=locator", ct));
-        Assert.Equal([seed.Third, seed.Second, seed.First], await IdsAsync(web, "sort=names", ct));
-        Assert.Equal([seed.First, seed.Second, seed.Third], await IdsAsync(web, "sort=names&dir=desc", ct));
         Assert.Equal([seed.First, seed.Third, seed.Second], await IdsAsync(web, "sort=unlinked&dir=desc", ct));
         Assert.Equal([seed.First, seed.Third, seed.Second], await IdsAsync(web, "sort=images&dir=desc", ct));
         Assert.Equal([seed.First, seed.Second, seed.Third], await IdsAsync(web, "sort=added&dir=asc", ct));
@@ -161,7 +156,4 @@ public class CitationListTests(PostgresFixture postgres)
 
     private static JsonElement Row(JsonElement list, Guid id) =>
         list.GetProperty("results").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == id);
-
-    private static List<string> Names(JsonElement row) =>
-        [.. row.GetProperty("untrusted").GetProperty("names").EnumerateArray().Select(n => n.GetString()!)];
 }

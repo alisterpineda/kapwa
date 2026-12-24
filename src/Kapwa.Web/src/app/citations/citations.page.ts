@@ -15,7 +15,6 @@ import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { createListLoader } from '../core/list-loader';
-import { CitationTableItem } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { CitationFilterKind, CitationSortKey, citationQuerySpec } from './citations-query';
 
@@ -25,18 +24,17 @@ export const citationsPageSize = 50;
 /** Where the columns a reader chose are kept between visits, in this browser. */
 export const citationsColumnsKey = 'kapwa.citations.columns';
 
-type ColumnKey = 'locator' | 'date' | 'names' | 'unlinked' | 'images' | 'added';
+type ColumnKey = 'locator' | 'date' | 'unlinked' | 'images' | 'added';
 
 const columns: ListControllerColumn<ColumnKey, CitationSortKey>[] = [
   { key: 'locator', label: 'Where', sort: 'locator' },
   { key: 'date', label: 'Date', sort: 'date' },
-  { key: 'names', label: 'Names', sort: 'names' },
   { key: 'unlinked', label: 'Unlinked', sort: 'unlinked', numeric: true },
   { key: 'images', label: 'Images', sort: 'images', numeric: true },
   { key: 'added', label: 'Added', sort: 'added' },
 ];
 
-const defaultColumns: readonly ColumnKey[] = ['locator', 'date', 'names', 'unlinked'];
+const defaultColumns: readonly ColumnKey[] = ['locator', 'date', 'unlinked'];
 const filterKinds: CitationFilterKind[] = ['source', 'repository', 'date', 'unlinked', 'images'];
 
 const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
@@ -78,7 +76,7 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
 };
 
 /**
- * The citations in the tree as a table: searched by source title, locator or visible names, filtered by source,
+ * The citations in the tree as a table: searched by source title, locator or name, filtered by source,
  * repository, record date, unlinked names and images, sorted by any column, and paged.
  */
 @Component({
@@ -191,20 +189,13 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
                     }
                   </td>
                   @for (column of ctrl.shownColumns(); track column.key) {
-                    <td hlmTd [class.text-end]="column.numeric" [class.tabular-nums]="column.numeric" [class.whitespace-normal]="column.key === 'locator' || column.key === 'names'">
+                    <td hlmTd [class.text-end]="column.numeric" [class.tabular-nums]="column.numeric" [class.whitespace-normal]="column.key === 'locator'">
                       @switch (column.key) {
                         @case ('locator') {
                           <span [class.text-muted-foreground]="!citation.untrusted.locator?.trim()">{{ citation.untrusted.locator?.trim() || '—' }}</span>
                         }
                         @case ('date') {
                           <span class="whitespace-nowrap" [class.text-muted-foreground]="!citation.date">{{ citation.date ? formatDate(citation.date.normalized) : '—' }}</span>
-                        }
-                        @case ('names') {
-                          @if (citation.untrusted.names.length > 0) {
-                            <span>{{ namesText(citation) }}</span>
-                          } @else {
-                            <span class="text-muted-foreground">—</span>
-                          }
                         }
                         @case ('unlinked') {
                           <span [class]="citation.unlinkedCount > 0 ? 'text-warning-foreground' : 'text-muted-foreground'">{{ citation.unlinkedCount }}</span>
@@ -270,11 +261,5 @@ export class CitationsPage {
         untracked(() => this.ctrl.rememberLabels(rows.map((r) => [r.sourceId, r.untrusted.sourceTitle] as [string, string])));
       }
     });
-  }
-
-  protected namesText(citation: CitationTableItem): string {
-    const shown = citation.untrusted.names;
-    const more = citation.nameCount - shown.length;
-    return more > 0 ? `${shown.join(', ')} +${more}` : shown.join(', ');
   }
 }

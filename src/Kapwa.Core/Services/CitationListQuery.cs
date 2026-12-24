@@ -18,12 +18,11 @@ public sealed record CitationListQuery(
     public const string BySource = "source";
     public const string ByLocator = "locator";
     public const string ByDate = "date";
-    public const string ByNames = "names";
     public const string ByUnlinked = "unlinked";
     public const string ByImages = "images";
     public const string ByAdded = ListQuery.ByAdded;
 
-    public static readonly IReadOnlyList<string> Sorts = [BySource, ByLocator, ByDate, ByNames, ByUnlinked, ByImages, ByAdded];
+    public static readonly IReadOnlyList<string> Sorts = [BySource, ByLocator, ByDate, ByUnlinked, ByImages, ByAdded];
 
     // Reads the query from an address's parameters:
     //   q                source title, locator, citation names, or words in the transcription or translations

@@ -17,6 +17,9 @@ public sealed class WriteRun
     // Whether the run saved a record other than a dismissal of an issue, so there is something to check for issues again.
     public bool ChangedTree { get; set; }
 
+    // Whether the run saved a record that people's lives are worked out from, so its end works them out again.
+    public bool ChangedLives { get; set; }
+
     // The persons a name of whom the run removed, checked at its end for a name left.
     public HashSet<Guid> PersonsWhoLostAName { get; } = [];
 
@@ -36,6 +39,7 @@ public sealed class WriteRun
         NextSequence = 0;
         Wrote = false;
         ChangedTree = false;
+        ChangedLives = false;
         PersonsWhoLostAName.Clear();
     }
 }

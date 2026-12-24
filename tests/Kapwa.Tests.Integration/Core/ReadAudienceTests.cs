@@ -161,4 +161,85 @@ public class ReadAudienceTests(PostgresFixture postgres)
         AudienceRules editorRules = await editorScope.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(editor, ct);
         Assert.False(editorRules.Masks);
     }
+
+    [Fact]
+    public async Task Inferred_deaths_are_shown_in_full_only_with_the_setting_and_follow_each_write()
+    {
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestClock clock = new() { UtcNow = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero) };
+        await using ServiceProvider provider = TestServices.Build(database.ConnectionString, s => s.AddSingleton<TimeProvider>(clock));
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        IServiceProvider services = scope.ServiceProvider;
+        Actor editor = await TestActors.CreateAsync(services, "infer-editor", ct);
+        Guid mother = await TestTrees.AddPersonAsync(services, editor, "Mother Person", "female", ct);
+        Guid child = await TestTrees.AddPersonAsync(services, editor, "Child Person", "male", ct);
+        Guid undatedDeath = await TestTrees.AddPersonAsync(services, editor, "Undated Death", "male", ct);
+        Guid nothing = await TestTrees.AddPersonAsync(services, editor, "Nothing Known", "male", ct);
+        Guid birth = Guid.Empty;
+        Guid relationship = Guid.Empty;
+        await TestWrites.RunAsync(
+            services,
+            editor,
+            async (writes, token) =>
+            {
+                async Task<Guid> Add(Guid person, string type, string? date, string role)
+                {
+                    Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                    await writes.CreateFactParticipantAsync(fact, person, role, null, token);
+                    return fact;
+                }
+
+                birth = await Add(child, "birth", "1925", "child");
+                await Add(undatedDeath, "death", null, "subject");
+                await Add(undatedDeath, "residence", "1890", "subject");
+                relationship = await writes.CreateRelationshipAsync(mother, child, "birth", null, 0, null, token);
+            },
+            ct);
+
+        async Task<Guid[]> MaskedAsync(bool infers, int? recentDeathYears = null)
+        {
+            await using AsyncServiceScope fresh = provider.CreateAsyncScope();
+            InstanceSettings settings = fresh.ServiceProvider.GetRequiredService<InstanceSettings>();
+            AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
+            access.InfersDeaths = infers;
+            access.RecentDeathYears = recentDeathYears;
+            await settings.SetAsync(editor, access, ct);
+            ReadAudience audience = fresh.ServiceProvider.GetRequiredService<ReadAudience>();
+            AudienceRules rules = await audience.ForAsync(Actor.Visitor, ct);
+            Guid[] all = [mother, child, undatedDeath, nothing];
+            return [.. all.Where(rules.IsMasked)];
+        }
+
+        async Task<LifeStatusView?> StatusAsync(Guid person)
+        {
+            await using AsyncServiceScope fresh = provider.CreateAsyncScope();
+            return (await fresh.ServiceProvider.GetRequiredService<PersonService>().GetAsync(editor, person, ct))!.LifeStatus;
+        }
+
+        // Editors read the status either way.
+        Assert.Equal([mother, child, nothing], await MaskedAsync(infers: false));
+        Assert.Equal(new LifeStatusView("deceased", "child", 1925), await StatusAsync(mother));
+        Assert.Equal([child, nothing], await MaskedAsync(infers: true));
+
+        // An undated death counts as recent, unless the birth was long ago by what the setting lets count.
+        Assert.Equal([mother, child, undatedDeath, nothing], await MaskedAsync(infers: false, recentDeathYears: 25));
+        Assert.Equal([child, nothing], await MaskedAsync(infers: true, recentDeathYears: 25));
+
+        await using (AsyncServiceScope fresh = provider.CreateAsyncScope())
+        {
+            ReadAudience audience = fresh.ServiceProvider.GetRequiredService<ReadAudience>();
+            Assert.Equal(1, await audience.CountInferredDeathsAsync(new AccessSettings(), ct));
+            Assert.Equal(2, await audience.CountInferredDeathsAsync(new AccessSettings { RecentDeathYears = 25, InfersDeaths = true }, ct));
+        }
+
+        // A later birth for the child, or a doubt about the relationship, reaches the mother with the write that makes it.
+        await TestWrites.RunAsync(services, editor, (writes, token) => writes.UpdateFactAsync(birth, null, "1960", null, null, token), ct);
+        Assert.Equal(new LifeStatusView("unknown", "no_dates", null), await StatusAsync(mother));
+        Assert.Equal([mother, child, nothing], await MaskedAsync(infers: true));
+        await TestWrites.RunAsync(services, editor, (writes, token) => writes.UpdateFactAsync(birth, null, "1925", null, null, token), ct);
+        Assert.Equal([child, nothing], await MaskedAsync(infers: true));
+        await services.GetRequiredService<RelationshipService>().DeleteAsync(editor, relationship, ct);
+        Assert.Equal([mother, child, nothing], await MaskedAsync(infers: true));
+    }
 }

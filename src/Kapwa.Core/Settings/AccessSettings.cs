@@ -19,6 +19,11 @@ public sealed class AccessSettings : ISettingsArea
     // People who died within this many years count as living. Unset by default, and by a row stored before it existed.
     public int? RecentDeathYears { get; set; }
 
+    // Whether visitors and viewers are also shown in full those whose death nothing records but whose own facts and close family
+    // put their birth more than 110 years ago. Off by default, and by a row stored before it existed: only a recorded death,
+    // birth or baptism then counts.
+    public bool InfersDeaths { get; set; }
+
     // The settings of one audience; null for the one that reads everything.
     public AudienceSettings? For(Audience audience) => audience switch
     {

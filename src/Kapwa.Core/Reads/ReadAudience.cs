@@ -34,11 +34,20 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
     }
 
     // The people shown as living, as of today, to an audience that does not see them in full.
-    public IQueryable<Guid> ShownAsLivingIds(AccessSettings access)
+    public IQueryable<Guid> ShownAsLivingIds(AccessSettings access) => ShownAsLivingIds(access, access.InfersDeaths);
+
+    // How many people are shown as living only while the settings do not infer deaths.
+    public async Task<int> CountInferredDeathsAsync(AccessSettings access, CancellationToken ct)
+    {
+        IQueryable<Guid> inferring = ShownAsLivingIds(access, infersDeaths: true);
+        return await ShownAsLivingIds(access, infersDeaths: false).CountAsync(id => !inferring.Contains(id), ct);
+    }
+
+    private IQueryable<Guid> ShownAsLivingIds(AccessSettings access, bool infersDeaths)
     {
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         DateOnly? recentDeathCutoff = access.RecentDeathYears is { } years ? today.AddYears(-years) : null;
-        return ReadQueries.ShownAsLivingIds(db, LifeStatus.Cutoff(today), recentDeathCutoff);
+        return ReadQueries.ShownAsLivingIds(db, LifeStatus.Cutoff(today), recentDeathCutoff, infersDeaths);
     }
 
     private async Task<AudienceRules> LoadAsync(Actor actor, CancellationToken ct)

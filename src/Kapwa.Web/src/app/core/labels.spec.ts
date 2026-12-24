@@ -1,4 +1,5 @@
 import { kinWord, label, lifeStatusLabel, relationshipTypeLabel, sexLabel, valueText } from './labels';
+import type { LifeStatusView } from './models';
 import { citationNameRoles } from './vocabulary';
 
 describe('labels', () => {
@@ -27,7 +28,7 @@ describe('labels', () => {
     expect(label(null)).toBe('');
     expect(sexLabel('male')).toBe('Male');
     expect(sexLabel(null)).toBe('Sex unknown');
-    const life = (status: 'living' | 'deceased' | 'unknown', reason: 'death' | 'burial' | 'birth' | 'baptism' | 'no_dates', year: number | null = null) =>
+    const life = (status: 'living' | 'deceased' | 'unknown', reason: LifeStatusView['reason'], year: number | null = null) =>
       lifeStatusLabel({ status, reason, year });
     expect(life('living', 'birth', 1952)).toBe('Living · born 1952');
     expect(life('living', 'baptism', 1952)).toBe('Living · baptised 1952');
@@ -36,6 +37,11 @@ describe('labels', () => {
     expect(life('deceased', 'burial')).toBe('Deceased · burial recorded');
     expect(life('deceased', 'birth', 1880)).toBe('Deceased · born 1880');
     expect(life('deceased', 'baptism', 1880)).toBe('Deceased · baptised 1880');
+    expect(life('deceased', 'own_fact', 1890)).toBe('Deceased · recorded in 1890');
+    expect(life('deceased', 'child', 1925)).toBe('Deceased · child born by 1925');
+    expect(life('deceased', 'parent_death', 1901)).toBe('Deceased · parent died by 1901');
+    expect(life('deceased', 'parent', 1838)).toBe('Deceased · parent born by 1838');
+    expect(life('unknown', 'conflict')).toBe('Life status unknown · dates too far apart');
     expect(kinWord('parent', 'male')).toBe('Father');
     expect(kinWord('parent', 'other')).toBe('Parent');
     expect(kinWord('child', 'female')).toBe('Daughter');

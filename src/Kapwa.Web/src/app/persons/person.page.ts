@@ -15,7 +15,7 @@ import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, MemoTableItem } from '../core/models';
-import { label } from '../core/labels';
+import { isDeadByOwnFacts, label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { loadMergeableByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
@@ -120,7 +120,7 @@ export class PersonPage {
   }
 
   protected editPhoto(person: PersonView): void {
-    const deceased = person.lifeStatus?.status === 'deceased';
+    const deceased = isDeadByOwnFacts(person.lifeStatus);
     this.open(PhotoDialog, { personId: person.id, personName: personName(person), deceased, photo: person.photo }, 'sm:max-w-2xl');
   }
 

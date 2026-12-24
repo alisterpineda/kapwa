@@ -4,8 +4,12 @@ import type { Role } from './session.service';
 
 export interface LifeStatusView {
   status: 'living' | 'deceased' | 'unknown';
-  reason: 'death' | 'burial' | 'birth' | 'baptism' | 'no_dates';
-  /** The counted year for a birth or baptism reason, else null. */
+  /**
+   * What the status rests on: a death, burial, birth or baptism of their own; what a birth more than 110 years ago was
+   * inferred from; or, when unknown, that nothing dates them or that what does is contradicted.
+   */
+  reason: 'death' | 'burial' | 'birth' | 'baptism' | 'own_fact' | 'child' | 'parent_death' | 'parent' | 'no_dates' | 'conflict';
+  /** The year behind any reason but a death, a burial and those of an unknown status, else null. */
   year: number | null;
 }
 
@@ -1080,18 +1084,21 @@ export interface AudienceSettingsView {
   memos: boolean;
 }
 
-/** Default living-people settings for each audience, as defined by the server. */
+/** Default living-people settings, as defined by the server. */
 export interface LivingPeopleDefaultsView {
   visitors: AudienceSettingsView;
   viewers: AudienceSettingsView;
+  infersDeaths: boolean;
 }
 
-/** What the Living people card saves: how living people show to each audience, and the recent-deaths number. */
+/** What the Living people card saves: how living people show to each audience, and who counts as living. */
 export interface LivingPeopleSettingsView {
   visitors: AudienceSettingsView;
   viewers: AudienceSettingsView;
   /** How many years after a death a person still shows as living does, or null while unset. */
   recentDeathYears: number | null;
+  /** Whether people whose death is only inferred show in full, not as the living do. */
+  infersDeaths: boolean;
 }
 
 /** Public access and how living people show to visitors and to viewers, for an admin. */
@@ -1101,6 +1108,10 @@ export interface AdminAccessView {
   viewers: AudienceSettingsView;
   /** How many years after a death a person still shows as living does, or null while unset. */
   recentDeathYears: number | null;
+  /** Whether people whose death is only inferred show in full, not as the living do. */
+  infersDeaths: boolean;
+  /** How many people `infersDeaths` shows in full who otherwise show as the living do, whether it is on or off. */
+  inferredDeaths: number;
   defaults?: LivingPeopleDefaultsView;
 }
 

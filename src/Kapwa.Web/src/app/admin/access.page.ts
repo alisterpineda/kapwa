@@ -10,6 +10,7 @@ import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 import { HlmSwitch, HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { ApiService } from '../core/api.service';
+import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
 import { ListFailed } from '../core/list-failed';
 import { AdminAccessView, AudienceSettingsView, LivingPeopleSettingsView } from '../core/models';
@@ -32,7 +33,9 @@ const fallback: AdminAccessView = {
   visitors: defaultVisitorsFallback,
   viewers: defaultViewersFallback,
   recentDeathYears: null,
-  defaults: { visitors: defaultVisitorsFallback, viewers: defaultViewersFallback },
+  infersDeaths: false,
+  inferredDeaths: 0,
+  defaults: { visitors: defaultVisitorsFallback, viewers: defaultViewersFallback, infersDeaths: false },
 };
 
 function sameAudience(a: AudienceSettingsView, b: AudienceSettingsView): boolean {
@@ -163,8 +166,18 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                 </div>
               </div>
 
-              <div class="border-b p-4">
+              <div class="space-y-5 border-b p-4">
                 <hlm-field orientation="horizontal">
+                  <hlm-field-content>
+                    <label hlmFieldLabel class="cursor-pointer" for="infers-deaths">Infer deaths</label>
+                    <hlm-field-description>
+                      Show people with no recorded death in full when their facts or close family put their birth more than 110 years
+                      ago. Off, only their own birth or baptism counts.{{ inferredText() }}
+                    </hlm-field-description>
+                  </hlm-field-content>
+                  <hlm-switch inputId="infers-deaths" [checked]="infersDeaths()" (checkedChange)="infersDeaths.set($event)" />
+                </hlm-field>
+                <hlm-field orientation="horizontal" class="border-border border-t pt-5">
                   <hlm-field-content>
                     <label hlmFieldLabel for="recent-death-years">Treat recent deaths as living</label>
                     <hlm-field-description>
@@ -294,11 +307,25 @@ export class AccessPage implements HasUnsavedChanges {
   protected readonly savedRecentDeathYears = linkedSignal<number | null>(() => this.loaded().recentDeathYears ?? null);
   /** The recent-deaths field's text, as typed. */
   protected readonly recentDeathText = linkedSignal(() => String(this.loaded().recentDeathYears ?? ''));
+  /** Whether deaths are inferred, as the server last saved or sent it. */
+  protected readonly savedInfersDeaths = linkedSignal(() => this.loaded().infersDeaths);
+  /** Whether deaths are inferred, as edited here, which Save sends. */
+  protected readonly infersDeaths = linkedSignal(() => this.loaded().infersDeaths);
+  /** How many people inferring deaths shows in full, or null when they were counted with another recent-deaths number than this. */
+  private inferredDeaths(years: number | null): number | null {
+    const { recentDeathYears, inferredDeaths } = this.loaded();
+    return years === (recentDeathYears ?? null) ? inferredDeaths : null;
+  }
+  protected readonly inferredText = computed(() => {
+    const count = this.inferredDeaths(this.recentDeaths().value);
+    return count === null ? '' : ` This applies to ${countText(count, 'person', 'people')} now.`;
+  });
   /** What the field's text means. */
   protected readonly recentDeaths = computed(() => parseRecentDeathYears(this.recentDeathText()));
-  /** Server-defined defaults for both audiences. */
+  /** Server-defined defaults. */
   protected readonly defaultVisitors = computed(() => this.loaded().defaults?.visitors ?? defaultVisitorsFallback);
   protected readonly defaultViewers = computed(() => this.loaded().defaults?.viewers ?? defaultViewersFallback);
+  protected readonly defaultInfersDeaths = computed(() => this.loaded().defaults?.infersDeaths ?? false);
   /** Whether Issues lists memos about living people under the saved settings. */
   protected readonly memosListed = computed(() => issuesListMemos(this.savedVisitors(), this.savedViewers()));
   /** Whether either audience has edits not yet saved. */
@@ -306,14 +333,16 @@ export class AccessPage implements HasUnsavedChanges {
     () =>
       !sameAudience(this.visitors(), this.savedVisitors()) ||
       !sameAudience(this.viewers(), this.savedViewers()) ||
+      this.infersDeaths() !== this.savedInfersDeaths() ||
       !this.recentDeaths().valid ||
       this.recentDeaths().value !== this.savedRecentDeathYears(),
   );
-  /** Whether both audiences currently match the server defaults and the recent-deaths field is empty. */
+  /** Whether both audiences currently match the server defaults, inferring deaths does too and the recent-deaths field is empty. */
   protected readonly atDefaults = computed(
     () =>
       sameAudience(this.visitors(), this.defaultVisitors()) &&
       sameAudience(this.viewers(), this.defaultViewers()) &&
+      this.infersDeaths() === this.defaultInfersDeaths() &&
       this.recentDeathText().trim() === '',
   );
   /** Why the last public access change was refused, or null. */
@@ -356,7 +385,12 @@ export class AccessPage implements HasUnsavedChanges {
       this.confirmations,
       {
         title: 'Turn on public access?',
-        text: visitorAccessSummary(this.savedVisitors(), this.openPrivacy()),
+        text: visitorAccessSummary(
+          this.savedVisitors(),
+          this.openPrivacy(),
+          false,
+          this.savedInfersDeaths() ? { count: this.inferredDeaths(this.savedRecentDeathYears()) } : null,
+        ),
         confirmLabel: 'Turn on',
       },
       () => this.set(true, sw),
@@ -373,6 +407,7 @@ export class AccessPage implements HasUnsavedChanges {
     this.justSaved.set(false);
     this.visitors.set(this.savedVisitors());
     this.viewers.set(this.savedViewers());
+    this.infersDeaths.set(this.savedInfersDeaths());
     this.recentDeathText.set(String(this.savedRecentDeathYears() ?? ''));
   }
 
@@ -382,6 +417,7 @@ export class AccessPage implements HasUnsavedChanges {
     this.justSaved.set(false);
     this.visitors.set(this.defaultVisitors());
     this.viewers.set(this.defaultViewers());
+    this.infersDeaths.set(this.defaultInfersDeaths());
     this.recentDeathText.set('');
   }
 
@@ -392,14 +428,28 @@ export class AccessPage implements HasUnsavedChanges {
     if (!years.valid) {
       return;
     }
-    const settings: LivingPeopleSettingsView = { visitors: this.visitors(), viewers: this.viewers(), recentDeathYears: years.value };
-    const saved = { visitors: this.savedVisitors(), recentDeathYears: this.savedRecentDeathYears() };
+    const settings: LivingPeopleSettingsView = {
+      visitors: this.visitors(),
+      viewers: this.viewers(),
+      recentDeathYears: years.value,
+      infersDeaths: this.infersDeaths(),
+    };
+    const saved = {
+      visitors: this.savedVisitors(),
+      recentDeathYears: this.savedRecentDeathYears(),
+      infersDeaths: this.savedInfersDeaths(),
+    };
     if (this.publicAccess() && showsVisitorsMore(saved, settings)) {
       askToConfirm(
         this.confirmations,
         {
           title: 'Show visitors more?',
-          text: visitorAccessSummary(settings.visitors, 0, issuesListMemos(settings.visitors) && !this.memosListed()),
+          text: visitorAccessSummary(
+            settings.visitors,
+            0,
+            issuesListMemos(settings.visitors) && !this.memosListed(),
+            settings.infersDeaths ? { count: this.inferredDeaths(settings.recentDeathYears) } : null,
+          ),
           confirmLabel: 'Save',
         },
         () => this.putLiving(settings),
@@ -415,6 +465,7 @@ export class AccessPage implements HasUnsavedChanges {
         this.savedVisitors.set(settings.visitors);
         this.savedViewers.set(settings.viewers);
         this.savedRecentDeathYears.set(settings.recentDeathYears);
+        this.savedInfersDeaths.set(settings.infersDeaths);
         this.justSaved.set(true);
       },
       error: (error: unknown) => this.livingMessage.set(writeMessage(error)),

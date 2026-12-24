@@ -37,7 +37,11 @@ describe('copiesPersist', () => {
 });
 
 describe('showsVisitorsMore', () => {
-  const at = (visitors: AudienceSettingsView, recentDeathYears: number | null = null) => ({ visitors, recentDeathYears });
+  const at = (visitors: AudienceSettingsView, recentDeathYears: number | null = null, infersDeaths = false) => ({
+    visitors,
+    recentDeathYears,
+    infersDeaths,
+  });
 
   it('tells a change that shows visitors more from one that shows the same or less', () => {
     expect(showsVisitorsMore(at(masked), at(visible))).toBe(true);
@@ -47,6 +51,8 @@ describe('showsVisitorsMore', () => {
     expect(showsVisitorsMore(at(visible), at({ ...visible, memos: true }))).toBe(true);
     expect(showsVisitorsMore(at(masked, 25), at(masked, 10))).toBe(true);
     expect(showsVisitorsMore(at(masked, 25), at(masked, null))).toBe(true);
+    expect(showsVisitorsMore(at(masked), at(masked, null, true))).toBe(true);
+    expect(showsVisitorsMore(at(masked), at(masked, 25, true))).toBe(true);
 
     expect(showsVisitorsMore(at(masked), at(masked))).toBe(false);
     expect(showsVisitorsMore(at(visible), at(masked))).toBe(false);
@@ -55,6 +61,9 @@ describe('showsVisitorsMore', () => {
     expect(showsVisitorsMore(at(masked), at(masked, 25))).toBe(false);
     expect(showsVisitorsMore(at(masked, 10), at(masked, 25))).toBe(false);
     expect(showsVisitorsMore(at(visible, 25), at(visible, null))).toBe(false);
+    expect(showsVisitorsMore(at(masked, null, true), at(masked, null, true))).toBe(false);
+    expect(showsVisitorsMore(at(masked, null, true), at(masked))).toBe(false);
+    expect(showsVisitorsMore(at(visible), at(visible, null, true))).toBe(false);
     expect(showsVisitorsMore(at(visible, 25), at(masked, null))).toBe(false);
   });
 });

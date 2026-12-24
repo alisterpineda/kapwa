@@ -6,6 +6,7 @@ using Kapwa.Api.Mcp;
 using Kapwa.Api.Rest;
 using Kapwa.Api.Security;
 using Kapwa.Core;
+using Kapwa.Core.Lives;
 using Kapwa.Core.Media;
 using Kapwa.Core.Model;
 
@@ -201,6 +202,8 @@ await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
         app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Kapwa.Migrations")
             .LogInformation("Corrected {Count} search texts after migrating.", corrected);
     }
+
+    await PersonLifeRefresh.RunAsync(db, CancellationToken.None);
 }
 
 // Everything after this, the HSTS check, the cookie's Secure flag and the rate limits, sees the client's own

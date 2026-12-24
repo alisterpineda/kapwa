@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Kapwa.Core.Dates;
+using Kapwa.Core.Lives;
 using Kapwa.Core.Reads;
 using Kapwa.Core.Writes;
 
@@ -74,8 +75,8 @@ internal static class DataIssues
                 issues.Add(ParentIssue(IssueKinds.ParentNotOlder, relationship.Id, relationship.FromPersonId, relationship.ToPersonId, born, latest));
             }
 
-            if (parent.LatestDeath is { } died
-                && earliest.Span.Earliest > LastBirthDay(died.Span.Latest, sexes[relationship.FromPersonId]))
+            if (parent.LatestDeath is { Span.Latest: { } deathDay } died
+                && earliest.Span.Earliest > PersonLives.LastBirthDay(deathDay, sexes[relationship.FromPersonId]))
             {
                 issues.Add(ParentIssue(IssueKinds.BornAfterParentDeath, relationship.Id, relationship.FromPersonId, relationship.ToPersonId, earliest, died));
             }
@@ -324,11 +325,6 @@ internal static class DataIssues
                 Date: fact.Text,
                 OtherDate: issue.Other.Text);
     }
-
-    // The last day a child can be born to a parent who died by the day given: that day for a mother, a year later otherwise.
-    private static DateOnly? LastBirthDay(DateOnly? death, string parentSex) =>
-        death is not { } day || parentSex == Vocabulary.Female ? death
-        : DateParser.AddYears(day, 1);
 
     // Date and other are the facts the two dates come from, which are one fact when the parent and child share it.
     private static Issue ParentIssue(string kind, Guid relationshipId, Guid parentId, Guid childId, Dated date, Dated other) =>

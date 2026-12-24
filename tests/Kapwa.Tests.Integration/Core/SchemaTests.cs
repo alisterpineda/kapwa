@@ -715,6 +715,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "MemoLinks",
                 "Memos",
                 "NameParts",
+                "PersonLives",
                 "PersonNames",
                 "Persons",
                 "PlaceNames",

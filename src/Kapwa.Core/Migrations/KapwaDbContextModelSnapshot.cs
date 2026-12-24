@@ -1051,6 +1051,33 @@ namespace Kapwa.Core.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.PersonLife", b =>
+                {
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("BornBy")
+                        .HasColumnType("date");
+
+                    b.Property<string>("BornByReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int?>("BornByYear")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DeathReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateOnly?>("DiedBy")
+                        .HasColumnType("date");
+
+                    b.HasKey("PersonId");
+
+                    b.ToTable("PersonLives");
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1833,6 +1860,15 @@ namespace Kapwa.Core.Migrations
                         .WithMany()
                         .HasForeignKey("PhotoFromMediaId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.PersonLife", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.Person", null)
+                        .WithOne()
+                        .HasForeignKey("Kapwa.Core.Model.PersonLife", "PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PersonName", b =>

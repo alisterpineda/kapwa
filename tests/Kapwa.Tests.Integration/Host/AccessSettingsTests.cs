@@ -177,6 +177,33 @@ public class AccessSettingsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Inferring_deaths_is_off_until_saved_and_off_again_when_left_out()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        object visitors = LivingSettings.Audience("masked");
+        object viewers = LivingSettings.Audience("visible");
+
+        async Task AssertInfersAsync(bool infers)
+        {
+            JsonElement access = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
+            Assert.Equal(infers, access.GetProperty("infersDeaths").GetBoolean());
+            Assert.False(access.GetProperty("defaults").GetProperty("infersDeaths").GetBoolean());
+            Assert.Equal(0, access.GetProperty("inferredDeaths").GetInt32());
+        }
+
+        await AssertInfersAsync(false);
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, infersDeaths: true)).StatusCode);
+        await AssertInfersAsync(true);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        await AssertInfersAsync(true);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors, viewers }, ct)).StatusCode);
+        await AssertInfersAsync(false);
+    }
+
+    [Fact]
     public async Task An_audience_stored_as_hidden_reads_living_people_masked()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

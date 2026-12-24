@@ -181,9 +181,27 @@ function lifeBasisLabel(status: LifeStatusView): string {
       return `Born ${status.year}`;
     case 'baptism':
       return `Baptised ${status.year}`;
+    case 'own_fact':
+      return `Recorded in ${status.year}`;
+    case 'child':
+      return `Child born by ${status.year}`;
+    case 'parent_death':
+      return `Parent died by ${status.year}`;
+    case 'parent':
+      return `Parent born by ${status.year}`;
+    case 'conflict':
+      return 'Dates too far apart';
     default:
       return 'No death or birth recorded';
   }
+}
+
+/**
+ * Whether the person's own facts say they have died. An inferred death is left out, since visitors and viewers may still be
+ * shown the person as living.
+ */
+export function isDeadByOwnFacts(status: LifeStatusView | null): boolean {
+  return status?.status === 'deceased' && ['death', 'burial', 'birth', 'baptism'].includes(status.reason);
 }
 
 // The word for the other person on a line, where role is the role that person has.

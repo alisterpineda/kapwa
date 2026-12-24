@@ -54,6 +54,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<DismissedIssue> DismissedIssues => Set<DismissedIssue>();
 
+    public DbSet<PersonLife> PersonLives => Set<PersonLife>();
+
     public DbSet<StoredIssue> StoredIssues => Set<StoredIssue>();
 
     public DbSet<Place> Places => Set<Place>();
@@ -285,6 +287,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             dismissed.HasIndex(d => d.Key)
                 .IsUnique()
                 .HasFilter("\"DeletedAt\" IS NULL");
+        });
+
+        // Derived from the tree by each write that changes it, so it is no tree record.
+        modelBuilder.Entity<PersonLife>(life =>
+        {
+            life.HasKey(l => l.PersonId);
+            life.Property(l => l.PersonId).ValueGeneratedNever();
+            life.Property(l => l.DeathReason).HasMaxLength(TextLimits.Short);
+            life.Property(l => l.BornByReason).HasMaxLength(TextLimits.Short);
+            life.HasOne<Person>().WithOne().HasForeignKey<PersonLife>(l => l.PersonId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // What a check derives from the tree, so it is no tree record and points at none.

@@ -140,9 +140,9 @@ public class IssueWorkerTests(PostgresFixture postgres)
         await ListedAsync(web, ["fact_before_birth"], "The first contradiction was not listed.", ct);
         await factory.IssuesCoveredAsync(ct);
 
-        // With one of the tables the check reads out of the way, every check fails.
+        // With a table out of the way that the check reads, and the writes and the list below do not, every check fails.
         TestDb db = new(connectionString);
-        await db.ExecuteAsync("""ALTER TABLE "Relationships" RENAME TO "RelationshipsAway" """, ct);
+        await db.ExecuteAsync("""ALTER TABLE "CitationHoldings" RENAME TO "CitationHoldingsAway" """, ct);
         await ContradictionAsync(web, "Juan Cruz", ct);
         await Eventually.TrueAsync(
             () => Task.FromResult(logs.Entries.Any(e => e.Level == LogLevel.Error && e.Category.EndsWith(".IssueWorker", StringComparison.Ordinal))),
@@ -150,7 +150,7 @@ public class IssueWorkerTests(PostgresFixture postgres)
             ct);
         Assert.Equal(["fact_before_birth"], await KindsAsync(web, ct));
 
-        await db.ExecuteAsync("""ALTER TABLE "RelationshipsAway" RENAME TO "Relationships" """, ct);
+        await db.ExecuteAsync("""ALTER TABLE "CitationHoldingsAway" RENAME TO "CitationHoldings" """, ct);
         await ListedAsync(web, ["fact_before_birth", "fact_before_birth"], "The check was not tried again.", ct);
     }
 

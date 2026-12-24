@@ -80,7 +80,16 @@ internal sealed class AuditInterceptor(WriteRun run, TimeProvider clock) : SaveC
 
         run.Wrote = true;
         run.ChangedTree |= changed.Any(e => e.Entity is not DismissedIssue);
+        run.ChangedLives |= changed.Any(ChangesLives);
     }
+
+    // Whether people's lives are worked out from what changed. Of a person that is only their sex and whether they are there.
+    private static bool ChangesLives(EntityEntry<TreeRecord> change) =>
+        change.Entity is Fact or FactParticipant or Relationship
+        || (change.Entity is Person
+            && (change.State == EntityState.Added
+                || change.Property(e => e.DeletedAt).IsModified
+                || change.Property(nameof(Person.Sex)).IsModified));
 
     private static AuditOperationType OperationType(EntityEntry<TreeRecord> change)
     {

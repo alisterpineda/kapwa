@@ -3521,6 +3521,7 @@ describe('PersonPage', () => {
     it.each([
       { status: 'living', reason: 'birth', year: 1952 },
       { status: 'unknown', reason: 'no_dates', year: null },
+      { status: 'deceased', reason: 'child', year: 1925 },
     ] as const)(
       "leaves the new source's title blank for a photo of someone not known to be dead: $status",
       async (lifeStatus) => {

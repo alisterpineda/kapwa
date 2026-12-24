@@ -1,5 +1,6 @@
 
 using Kapwa.Core.Issues;
+using Kapwa.Core.Lives;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -28,6 +29,13 @@ public sealed class TreeWriter(KapwaDbContext db, WriteRun run, IssueCheckLoop i
             await work(ct);
             await db.SaveChangesAsync(ct);
             await CheckNamesKeptAsync(ct);
+
+            // In the same transaction, so no read sees a death or a birth without what it says of who is living.
+            if (run.ChangedLives)
+            {
+                await PersonLifeRefresh.SaveAsync(db, ct);
+            }
+
             await transaction.CommitAsync(ct);
 
             // Told only now, so the check this asks for reads what the run wrote.

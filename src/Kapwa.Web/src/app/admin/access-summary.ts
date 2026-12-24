@@ -21,9 +21,15 @@ export function issuesListMemos(...audiences: AudienceSettingsView[]): boolean {
 
 /**
  * What visitors will see once public access is on, for a dialog that asks before showing it to them. Warns of the open
- * privacy issues when it is given any, and that Issues does not list memos yet when `memosUnlisted` says so.
+ * privacy issues when it is given any, and that Issues does not list memos yet when `memosUnlisted` says so. Says that
+ * people whose death is inferred show in full when it is given `inferred`, and how many when that is known.
  */
-export function visitorAccessSummary(visitors: AudienceSettingsView, openPrivacy = 0, memosUnlisted = false): string {
+export function visitorAccessSummary(
+  visitors: AudienceSettingsView,
+  openPrivacy = 0,
+  memosUnlisted = false,
+  inferred: { count: number | null } | null = null,
+): string {
   const ending = openPrivacy > 0 ? `${privacyIssuesWarning(openPrivacy)} ${copiesPersist}` : copiesPersist;
   const shown = visitors.memos ? 'Memos will show unless they are private.' : 'No memos will show.';
   const memos = memosUnlisted ? `${shown} ${memosNotListed}` : shown;
@@ -32,14 +38,19 @@ export function visitorAccessSummary(visitors: AudienceSettingsView, openPrivacy
   }
   const living =
     "Living people will show as 'Living' and their surname, with their sex and family ties. Citations about them show unless they are private.";
+  const count = inferred && inferred.count !== null ? `: ${countText(inferred.count, 'person', 'people')} now` : '';
+  const inferredShown = inferred
+    ? ` People with no recorded death show in full when their facts or family put their birth more than 110 years ago${count}.`
+    : '';
   const files = visitors.sourceFiles ? 'Source files will show.' : 'No source files will show.';
-  return `Anyone with this site's address will be able to read the tree without signing in. ${living} ${files} ${memos} ${ending}`;
+  return `Anyone with this site's address will be able to read the tree without signing in. ${living}${inferredShown} ${files} ${memos} ${ending}`;
 }
 
-/** What visitors can read that an admin's change can widen: their settings and the recent-deaths number. */
+/** What visitors can read that an admin's change can widen: their settings and who counts as living. */
 export interface VisitorExposure {
   visitors: AudienceSettingsView;
   recentDeathYears: number | null;
+  infersDeaths: boolean;
 }
 
 /** Whether the change shows visitors more than the saved settings do, which is what asks for confirmation. */
@@ -55,8 +66,11 @@ export function showsVisitorsMore(saved: VisitorExposure, next: VisitorExposure)
   if (after.memos && !before.memos) {
     return true;
   }
-  if (before.level !== 'visible' && after.level !== 'visible' && saved.recentDeathYears !== null) {
-    return next.recentDeathYears === null || next.recentDeathYears < saved.recentDeathYears;
+  if (before.level === 'visible' || after.level === 'visible') {
+    return false;
   }
-  return false;
+  if (next.infersDeaths && !saved.infersDeaths) {
+    return true;
+  }
+  return saved.recentDeathYears !== null && (next.recentDeathYears === null || next.recentDeathYears < saved.recentDeathYears);
 }

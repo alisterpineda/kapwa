@@ -26,6 +26,7 @@ describe('AccessPage', () => {
     viewers: AudienceSettingsView = viewersDefault,
     url = '/admin/access',
     recentDeathYears: number | null = null,
+    infersDeaths = false,
   ): Promise<void> {
     const navigation = harness.navigateByUrl(url);
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
@@ -34,7 +35,9 @@ describe('AccessPage', () => {
       visitors,
       viewers,
       recentDeathYears,
-      defaults: { visitors: visitorsDefault, viewers: viewersDefault },
+      infersDeaths,
+      inferredDeaths: 7,
+      defaults: { visitors: visitorsDefault, viewers: viewersDefault, infersDeaths: false },
     });
     await navigation;
     harness.detectChanges();
@@ -174,6 +177,7 @@ describe('AccessPage', () => {
       visitors: { level: 'masked', sourceFiles: true, memos: true },
       viewers: { level: 'masked', sourceFiles: true, memos: false },
       recentDeathYears: null,
+      infersDeaths: false,
     });
     put.flush({ code: 'invalid_value', message: 'Unknown level.' }, { status: 400, statusText: 'Bad Request' });
     harness.detectChanges();
@@ -237,6 +241,7 @@ describe('AccessPage', () => {
       visitors: visitorsDefault,
       viewers: viewersDefault,
       recentDeathYears: null,
+      infersDeaths: false,
     });
     put.flush(null, noContent);
     harness.detectChanges();
@@ -288,7 +293,7 @@ describe('AccessPage', () => {
 
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null });
+    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: false });
     put.flush(null, noContent);
   });
 
@@ -324,7 +329,7 @@ describe('AccessPage', () => {
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: 25 });
+    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: 25, infersDeaths: false });
     put.flush(null, noContent);
     harness.detectChanges();
     expect(findButton(root, 'Save')!.disabled).toBe(true);
@@ -332,7 +337,7 @@ describe('AccessPage', () => {
     typeRecentDeaths('');
     findButton(root, 'Save')!.click();
     const cleared = await pendingRequest(http, '/api/admin/access/living');
-    expect(cleared.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null });
+    expect(cleared.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: false });
     cleared.flush(null, noContent);
   });
 
@@ -343,6 +348,66 @@ describe('AccessPage', () => {
     findButton(root, 'Discard')!.click();
     harness.detectChanges();
     expect(recentDeathField().value).toBe('40');
+  });
+
+  it('asks before inferring deaths for visitors, saying how many people it shows, and not before stopping', async () => {
+    await open(true, visitorsDefault);
+    expect(root.textContent).toContain('This applies to 7 people now.');
+    const infers = () => root.querySelector<HTMLButtonElement>('#infers-deaths')!;
+    expect(infers().getAttribute('aria-checked')).toBe('false');
+
+    click('#infers-deaths');
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
+    expect(dialog.textContent).toContain('put their birth more than 110 years ago: 7 people now.');
+    http.expectNone('/api/admin/access/living');
+    findButton(dialog, 'Save')!.click();
+    const on = await pendingRequest(http, '/api/admin/access/living');
+    expect(on.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: true });
+    on.flush(null, noContent);
+    TestBed.tick();
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
+    harness.detectChanges();
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+
+    click('#infers-deaths');
+    findButton(root, 'Discard')!.click();
+    harness.detectChanges();
+    expect(infers().getAttribute('aria-checked')).toBe('true');
+
+    findButton(root, 'Reset to defaults')!.click();
+    harness.detectChanges();
+    expect(infers().getAttribute('aria-checked')).toBe('false');
+    findButton(root, 'Save')!.click();
+    const off = await pendingRequest(http, '/api/admin/access/living');
+    expect(off.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: false });
+    off.flush(null, noContent);
+  });
+
+  it('says that inferred deaths show, without how many, once the recent-deaths number is not the one they were counted with', async () => {
+    await open(true, visitorsDefault);
+    click('#infers-deaths');
+    typeRecentDeaths('25');
+    expect(root.textContent).not.toContain('This applies to');
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    const asked = document.body.querySelector(confirmDialog)!;
+    expect(asked.textContent).toContain('put their birth more than 110 years ago.');
+    findButton(asked, 'Save')!.click();
+    (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
+    TestBed.tick();
+    await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
+    harness.detectChanges();
+
+    publicSwitch().click();
+    (await pendingRequest(http, '/api/admin/access')).flush(null, noContent);
+    harness.detectChanges();
+    publicSwitch().click();
+    await dialogDrawn(confirmDialog);
+    const turningOn = document.body.querySelector(confirmDialog)!;
+    expect(turningOn.textContent).toContain('put their birth more than 110 years ago.');
+    expect(turningOn.textContent).not.toContain('7 people now');
   });
 
   it('refuses a recent-deaths number outside 1 to 110 before saving', async () => {
@@ -504,7 +569,9 @@ describe('AccessPage', () => {
       visitors: visitorsDefault,
       viewers: viewersDefault,
       recentDeathYears: 20,
-      defaults: { visitors: visitorsDefault, viewers: viewersDefault },
+      infersDeaths: false,
+      inferredDeaths: 0,
+      defaults: { visitors: visitorsDefault, viewers: viewersDefault, infersDeaths: false },
     });
     harness.detectChanges();
     expect(publicSwitch().getAttribute('aria-checked')).toBe('true');

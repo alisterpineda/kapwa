@@ -12,7 +12,7 @@ public static class McpInstructions
         "This text says what Kapwa's records are and how the server behaves. It prescribes no research method: how to match people, weigh evidence, choose what to record and word notes is the user's to decide. Follow the conventions the user gives.\n" +
         "\n" +
         "What the tree holds:\n" +
-        "- A person has names, external IDs and notes. Whether they are living is worked out from their facts.\n" +
+        "- A person has names, external IDs and notes. Whether they are living is worked out from their facts and close family.\n" +
         "- A fact is an event (" + Vocabulary.EventFactTypeTerms + ") or a state, something that held for a while (" + Vocabulary.StateFactTypeTerms + "). It is about one person, or about a couple: a fact of type " + Vocabulary.SpouseFactTypeTerms + " takes two spouses, and one of type " + Vocabulary.PartnerFactTypeTerms + " takes two partners. A state with no date reads as of the dates of the citations it cites, or of their sources when they have none. Facts of one type can stand side by side, such as two accounts of a birth; the first by order is the preferred one.\n" +
         "- A marriage is whatever the record or the community calls a marriage, and its kind is one of " + Vocabulary.MarriageKindTerms + "; a civil union is a marriage of kind " + Vocabulary.CivilUnion + ". A couple may have several. A partnership is a couple together without a marriage, and a " + Vocabulary.MarriageIntention + " is a step before one, such as banns or a licence.\n" +
         "- A relationship joins a parent and a child. Couples come from their facts, never from a relationship.\n" +

@@ -58,6 +58,12 @@ If you want visitors to see less than this, turn public access off on Admin › 
 
 Visitors no longer read memos until an admin turns Memos on for them on Admin › Access. An install that already has public access on hides its memos from visitors when it takes this version. Viewers read memos as before.
 
+## Inferred deaths
+
+Kapwa can now infer that people with no recorded death, birth or baptism date have died, from their other facts and their close family. An upgrade shows nobody new to visitors or viewers: "Infer deaths" on Admin › Access is off until an admin turns it on. Editors and admins read the inferred status on each person at once, so check it first. README.md, "Access", has the rule.
+
+A birth or baptism date now counts as the last day it can mean, so a few people who showed in full can show as living: "about 1915" counts as 1925.
+
 ## Upgrade
 
 Make a backup first: the database and the media folder, taken together, as the README's "Self-hosting with

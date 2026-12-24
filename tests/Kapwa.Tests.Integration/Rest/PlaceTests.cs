@@ -502,6 +502,11 @@ public class PlaceTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(plain, loon)).StatusCode);
         Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(loon));
 
+        // Notes that are equal are kept once.
+        Guid same = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Lo-on", notes = "Civil records from 1885.\n\nAn old spelling." }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await MergeAsync(same, loon)).StatusCode);
+        Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(loon));
+
         // Notes that would be too long together refuse the merge, which changes nothing.
         Guid full = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Jandig", notes = new string('x', 65_530) }, ct);
         await AssertInvalidTextAsync(await MergeAsync(loon, full));

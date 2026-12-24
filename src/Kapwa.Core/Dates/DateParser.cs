@@ -54,6 +54,14 @@ public static class DateParser
         }
     }
 
+    // The first and last day a date writes, whatever its qualifier makes of them: "bef Dec 1890" writes the days of December 1890.
+    public static bool TryParseWrittenDays(string text, out DateSpan days)
+    {
+        bool isDate = TryParse(text, out ParsedDate parsed, out DateOnly lastDay);
+        days = isDate ? new DateSpan(parsed.SortDate, lastDay) : default;
+        return isDate;
+    }
+
     // The days a written date covers: "about" reaches ten years either side, and "before" and "after" have one open end.
     public static bool TryParseSpan(string text, out DateSpan span)
     {

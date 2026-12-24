@@ -389,6 +389,10 @@ public class PersonMergeTests(PostgresFixture postgres)
         Guid there = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Manila" }, ct);
         await FactAsync(web, a, new { type = "birth", date = "1890" }, ct);
         await FactAsync(web, b, new { type = "birth", date = "abt 1890" }, ct);
+        await FactAsync(web, a, new { type = "baptism", date = "bef 1890" }, ct);
+        await FactAsync(web, b, new { type = "baptism", date = "bef Dec 1890" }, ct);
+        await FactAsync(web, a, new { type = "death", date = "aft 1950" }, ct);
+        await FactAsync(web, b, new { type = "death", date = "aft Jan 1950" }, ct);
         await FactAsync(web, a, new { type = "occupation", value = "Baker" }, ct);
         await FactAsync(web, b, new { type = "occupation", value = "Miller" }, ct);
         await FactAsync(web, a, new { type = "residence", placeId = here }, ct);
@@ -409,7 +413,7 @@ public class PersonMergeTests(PostgresFixture postgres)
 
         JsonElement kept = await ReadAsync(web, b, ct);
         Assert.Equal(
-            [("birth", 2), ("burial", 2), ("occupation", 2), ("residence", 4)],
+            [("baptism", 2), ("birth", 2), ("burial", 2), ("death", 2), ("occupation", 2), ("residence", 4)],
             kept.GetProperty("facts").EnumerateArray()
                 .GroupBy(f => f.GetProperty("type").GetString()!)
                 .Select(g => (g.Key, g.Count()))

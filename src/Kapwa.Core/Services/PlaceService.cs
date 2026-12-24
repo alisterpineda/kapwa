@@ -194,15 +194,15 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                     await writes.CreatePlaceNameAsync(intoPlaceId, place.Name, next, ct);
                 }
 
-                if (place.Notes is { } notes)
+                string? notes = MergedNotes.Join(into.Notes, place.Notes);
+                if (notes != into.Notes)
                 {
-                    string joined = into.Notes is null ? notes : into.Notes + "\n\n" + notes;
-                    if (joined.Length > TextLimits.Notes)
+                    if (notes?.Length > TextLimits.Notes)
                     {
                         throw new WriteRejectedException("invalid_text", $"The two places' notes together are over {TextLimits.Notes} characters; shorten one first.");
                     }
 
-                    await writes.UpdatePlaceAsync(intoPlaceId, into.Name, into.ParentPlaceId, joined, ct);
+                    await writes.UpdatePlaceAsync(intoPlaceId, into.Name, into.ParentPlaceId, notes, ct);
                 }
 
                 await writes.MergePlaceAsync(placeId, intoPlaceId, ct);

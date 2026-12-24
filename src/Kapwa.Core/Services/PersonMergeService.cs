@@ -93,7 +93,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
     {
         foreach ((Fact fact, Fact kept) in plan.Facts.Repeats)
         {
-            if (JoinNotes(kept.Notes, fact.Notes) is var notes && notes != kept.Notes)
+            if (MergedNotes.Join(kept.Notes, fact.Notes) is var notes && notes != kept.Notes)
             {
                 await writes.UpdateFactAsync(kept.Id, kept.Value, kept.Date, kept.PlaceId, notes, ct);
             }
@@ -103,7 +103,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
 
         foreach ((Relationship relationship, Relationship kept) in plan.Relationships.Repeats)
         {
-            if (JoinNotes(kept.Notes, relationship.Notes) is var notes && notes != kept.Notes)
+            if (MergedNotes.Join(kept.Notes, relationship.Notes) is var notes && notes != kept.Notes)
             {
                 await writes.UpdateRelationshipAsync(kept.Id, kept.RelationshipType, kept.Status, notes, ct);
             }
@@ -113,7 +113,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
 
         foreach ((Association association, Association kept) in plan.Associations.Repeats)
         {
-            if (JoinNotes(kept.Notes, association.Notes) is var notes && notes != kept.Notes)
+            if (MergedNotes.Join(kept.Notes, association.Notes) is var notes && notes != kept.Notes)
             {
                 await writes.UpdateAssociationAsync(kept.Id, kept.Role, notes, ct);
             }
@@ -238,7 +238,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         {
             ChoosePerson => person.Notes,
             ChooseInto => into.Notes,
-            _ => JoinNotes(into.Notes, person.Notes),
+            _ => MergedNotes.Join(into.Notes, person.Notes),
         };
         if (notes?.Length > TextLimits.Notes)
         {
@@ -512,7 +512,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         foreach (T kept in into)
         {
             string key = keyOf(kept);
-            int found = unpaired.FindIndex(r => r.Key == key && !(JoinNotes(notes(kept), notes(r.Row))?.Length > TextLimits.Notes));
+            int found = unpaired.FindIndex(r => r.Key == key && !(MergedNotes.Join(notes(kept), notes(r.Row))?.Length > TextLimits.Notes));
             if (found >= 0)
             {
                 repeats.Add((unpaired[found].Row, kept));
@@ -531,18 +531,13 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             into,
             [.. person.SelectMany(row => into.Where(kept => same(row, kept)).Take(1), (row, kept) => (row, kept))]);
 
-    // The notes of two records that become one: the kept record's, a blank line and the other's; equal notes are kept once.
-    private static string? JoinNotes(string? into, string? person) =>
-        Blank(person) is null || person == into ? into
-        : Blank(into) is null ? person
-        : $"{into}\n\n{person}";
-
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
-    // The days a fact's date can mean and how it is qualified, however it is written; null when the fact has no date.
+    // The days a fact's date writes and how it is qualified, in whichever format; null when the fact has no date. Not the days it
+    // can mean: those have an open end for "before" and "after", which would make "bef 1890" and "bef Dec 1890" one date.
     private static string? DateKey(Fact fact) =>
         Blank(fact.Date) is not { } date ? null
-        : DateParser.TryParseSpan(date, out DateSpan span) ? $"{fact.DateQualifier}:{span.Earliest:O}:{span.Latest:O}"
+        : DateParser.TryParseWrittenDays(date, out DateSpan days) ? $"{fact.DateQualifier}:{days.Earliest:O}:{days.Latest:O}"
         : date;
 
     // One kind of row on the two people, the ties left out: the merged person's, the kept person's, and the pairs of one of each

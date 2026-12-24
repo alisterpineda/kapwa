@@ -177,6 +177,17 @@ describe('RelationshipPage', () => {
     expect(root().querySelector('app-person-picker')).not.toBeNull();
   });
 
+  it('asks whom to compare again when the one chosen turns out to be the person themselves', async () => {
+    await open('/persons/p1/relationship?to=p2');
+    (await kinshipRequest()).flush({ code: 'invalid_value', message: 'Give two different people.' }, { status: 400, statusText: 'Bad Request' });
+    await vi.waitFor(() => expect(url()).toBe('/persons/p1/relationship'));
+    await draw();
+
+    expect(heading()).toBe('How is someone related to Nora Ellis?');
+    expect(root().querySelector('app-person-picker')).not.toBeNull();
+    expect(root().querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('says that the relationship could not be loaded after any other failure', async () => {
     await open('/persons/p1/relationship?to=p2');
     (await kinshipRequest()).flush(null, { status: 500, statusText: 'Server Error' });

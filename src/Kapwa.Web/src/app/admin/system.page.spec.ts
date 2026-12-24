@@ -107,6 +107,51 @@ describe('SystemPage', () => {
     expect(TestBed.inject(Site).name()).toBe('Kapwa');
   });
 
+  it('keeps what was typed while a save was being sent', async () => {
+    await open(null);
+    type('Reyes');
+    findButton(root, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/system');
+    type('Reyes and Cruz');
+    put.flush(null, noContent);
+    harness.detectChanges();
+
+    expect(field().value).toBe('Reyes and Cruz');
+    expect(root.textContent).toContain('Unsaved changes');
+    expect(TestBed.inject(Site).name()).toBe('Reyes');
+    findButton(root, 'Discard')!.click();
+    harness.detectChanges();
+    expect(field().value).toBe('Reyes');
+  });
+
+  it('leaves a space typed while a save was being sent, for the words to follow', async () => {
+    await open(null);
+    type('Reyes');
+    findButton(root, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/system');
+    type('Reyes ');
+    put.flush(null, noContent);
+    harness.detectChanges();
+
+    expect(field().value).toBe('Reyes ');
+    expect(root.textContent).toContain('Saved');
+  });
+
+  it('shows the name saved after Discard was pressed while the save was being sent', async () => {
+    await open('Cruz');
+    type('Reyes');
+    findButton(root, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/system');
+    findButton(root, 'Discard')!.click();
+    harness.detectChanges();
+    put.flush(null, noContent);
+    harness.detectChanges();
+
+    expect(field().value).toBe('Reyes');
+    expect(root.textContent).toContain('Saved');
+    expect(root.textContent).not.toContain('Unsaved changes');
+  });
+
   it('warns before navigating away with unsaved changes', async () => {
     await open(null);
     type('Reyes');

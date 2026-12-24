@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -24,6 +23,7 @@ import {
   SearchHit,
 } from '../core/models';
 import { Loaded, Pair, failedLoad, loadMergeableByRoute, loadOn, namePageWhenLoaded, pairInAddress, readyValue } from '../core/route-load';
+import { serverCode } from '../core/server-message';
 import { SessionService } from '../core/session.service';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
@@ -102,8 +102,7 @@ type Comparison = { status: 'none' } | Loaded<PersonMergePreview>;
 
 /** A preview that found nobody to merge into: the person chosen is not in the tree, or was merged into another. */
 function failedComparison(error: unknown): Comparison {
-  const merged = error instanceof HttpErrorResponse && error.error?.code === 'person_merged';
-  return merged ? { status: 'missing' } : failedLoad(error);
+  return serverCode(error) === 'person_merged' ? { status: 'missing' } : failedLoad(error);
 }
 
 /**
@@ -392,7 +391,7 @@ export class MergePersonPage {
       tap({
         next: () => this.followSelf(preview),
         error: (error: unknown) => {
-          if (error instanceof HttpErrorResponse && changedCodes.includes(error.error?.code)) {
+          if (changedCodes.includes(serverCode(error) ?? '')) {
             this.again.next();
           }
         },

@@ -108,11 +108,15 @@ export class SystemPage implements HasUnsavedChanges {
     }
     this.message.set(null);
     this.justSaved.set(false);
+    const typed = this.siteName();
     const siteName = this.entered();
     this.edit.setSiteName(siteName || null).subscribe({
       next: () => {
+        // What was typed while the save was sent stays. Discard then brought back the name saved before, which is no edit.
+        if (this.siteName() === typed || !this.dirty()) {
+          this.siteName.set(siteName);
+        }
         this.savedSiteName.set(siteName);
-        this.siteName.set(siteName);
         this.site.name.set(siteName || (this.loaded()?.defaultSiteName ?? defaultSiteName));
         this.justSaved.set(true);
       },

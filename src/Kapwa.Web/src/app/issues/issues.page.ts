@@ -1,5 +1,4 @@
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -24,6 +23,7 @@ import { LoadedList, createListLoader } from '../core/list-loader';
 import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
 import { segmentedItem, segmentedTrack } from '../core/segmented';
+import { serverCode } from '../core/server-message';
 import { Toasts } from '../core/toasts';
 import { RowMenu } from '../edit/row-menu';
 import { issueCategoryLabels, issueKindLabels, issueProblem, issueRecord } from './issue-words';
@@ -396,7 +396,7 @@ export class IssuesPage {
       error: (error: unknown) => {
         this.sending = false;
         this.toasts.error(failed, writeMessage(error));
-        if (error instanceof HttpErrorResponse && error.error?.code === 'issue_changed') {
+        if (serverCode(error) === 'issue_changed') {
           this.selection.set(new Set());
           this.updates.bump();
         } else {

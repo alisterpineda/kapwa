@@ -7,13 +7,14 @@ import { lucideArrowLeftRight } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
-import { Subject, map, of, tap } from 'rxjs';
+import { Subject, catchError, map, of, tap, throwError } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { joinedList } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { KinshipView, SearchHit } from '../core/models';
 import { Loaded, Pair, failedLoad, loadMergeableByRoute, loadOn, namePageWhenLoaded, pairInAddress, readyValue } from '../core/route-load';
+import { serverCode } from '../core/server-message';
 import { PersonPicker } from '../edit/person-picker';
 import { throughNames } from './kinship-lines';
 import { KinshipPath } from './kinship-path';
@@ -21,6 +22,11 @@ import { personName, relatedName } from './person-lines';
 
 /** How the two are related, `none` while nobody is chosen. */
 type Comparison = { status: 'none' } | Loaded<KinshipView>;
+
+/** Whether the server found the two compared to be one person, as after a merge. */
+function isSamePerson(error: unknown): boolean {
+  return serverCode(error) === 'invalid_value';
+}
 
 /**
  * Says how the person in the address is related to another: the one chosen is named by `to` in the query, and the
@@ -188,7 +194,10 @@ export class RelationshipPage {
     void this.router.navigate(['/persons', view.otherPersonId, 'relationship'], { queryParams: { to: view.personId } });
   }
 
-  /** How the two are related. A merged person chosen answers as the person kept, whose ID then takes theirs in the address. */
+  /**
+   * How the two are related. A merged person chosen answers as the person kept, whose ID then takes theirs in the
+   * address. When both are one person, nobody is left to compare with: the address drops the one chosen.
+   */
   private kinship({ id, chosenId }: Pair) {
     return this.api.kinship(id, chosenId).pipe(
       tap((view) => {
@@ -197,6 +206,13 @@ export class RelationshipPage {
         }
       }),
       map((value): Comparison => ({ status: 'ready', value })),
+      catchError((error: unknown) => {
+        if (!isSamePerson(error)) {
+          return throwError(() => error);
+        }
+        void this.router.navigate([], { relativeTo: this.route, queryParams: { to: null }, replaceUrl: true });
+        return of<Comparison>({ status: 'none' });
+      }),
     );
   }
 }

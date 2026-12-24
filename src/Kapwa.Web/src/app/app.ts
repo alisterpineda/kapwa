@@ -1,11 +1,12 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { Component, computed, effect, inject, isDevMode, signal } from '@angular/core';
+import { Component, computed, effect, inject, isDevMode, linkedSignal, signal, untracked } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUserCog, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmKbdImports } from '@spartan-ng/helm/kbd';
@@ -19,6 +20,7 @@ import { Keyboard } from './core/keyboard';
 import { LiveHub } from './core/live-hub';
 import { OpenIssueCounts } from './core/open-issue-counts';
 import { PageNames } from './core/page-names';
+import { readPreference, writePreference } from './core/preferences';
 import { issuesPage, recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
 import { SessionService } from './core/session.service';
@@ -39,11 +41,14 @@ interface Crumb {
   link?: string;
 }
 
+/** Where the browser keeps whether the sidebar's Admin item is open. */
+const adminOpenKey = 'kapwa.sidebar.admin';
+
 /**
  * The frame around every page: for whoever may read the tree, a sidebar that collapses to its icons, with the site's
- * name, one item for each kind of record, which leads to the list of them, the number of open issues beside Issues, and,
- * in its footer, the user's menu, which chooses the theme and signs out, or for a visitor with no session a link to
- * sign in; and beside it the page under a
+ * name, one item for each kind of record, in groups, which leads to the list of them, the number of open issues beside
+ * Issues, for an admin an item that opens to the admin's pages, and, in its footer, the user's menu, which
+ * chooses the theme and signs out, or for a visitor with no session a link to sign in; and beside it the page under a
  * header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens too. The palette's actions
  * add a person or a citation; otherwise each list page has the button for its own kind. For someone who may not read
  * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the site's
@@ -58,6 +63,7 @@ interface Crumb {
     NgIcon,
     HlmAvatarImports,
     HlmBreadcrumbImports,
+    HlmCollapsibleImports,
     HlmDropdownMenuImports,
     HlmKbdImports,
     HlmSeparator,
@@ -69,7 +75,7 @@ interface Crumb {
     ConfirmHost,
     Logo,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideGlobe, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUserCog, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers })],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -110,14 +116,14 @@ export class App {
   protected readonly wide = computed(() => this.page().wide);
 
   /**
-   * The sidebar's items: each kind of record, with the page that lists it. The tree comes first, then the evidence, from
-   * the citation down to where it is kept, with the research notes on it after the citations. Whoever may edit has the
-   * issues to work through after the research notes.
+   * The sidebar's items, in groups: each kind of record, with the page that lists it. The people and places of the tree
+   * come first, under no label, then the evidence, from the citation down to where it is kept, then the research on it,
+   * with the issues to work through for whoever may edit.
    */
-  protected readonly items = computed<{ path: string; label: string; icon: string }[]>(() => [
-    ...(['persons', 'places', 'citations', 'researchNotes'] as const).map((kind) => recordKinds[kind]),
-    ...(this.session.canEdit() ? [issuesPage] : []),
-    ...(['sources', 'repositories', 'files'] as const).map((kind) => recordKinds[kind]),
+  protected readonly groups = computed<{ label: string | null; items: { path: string; label: string; icon: string }[] }[]>(() => [
+    { label: null, items: [recordKinds.persons, recordKinds.places] },
+    { label: 'Evidence', items: [recordKinds.citations, recordKinds.sources, recordKinds.repositories, recordKinds.files] },
+    { label: 'Research', items: [recordKinds.researchNotes, ...(this.session.canEdit() ? [issuesPage] : [])] },
   ]);
 
   protected readonly issuesPath = issuesPage.path;
@@ -125,12 +131,26 @@ export class App {
   /** How many issues are open, which the sidebar says beside Issues. */
   protected readonly openIssues = computed(() => this.issueCounts.counts()?.open ?? 0);
 
-  /** The admin's pages, in the sidebar's Admin group, which only an admin sees. */
+  /** The admin's pages, under the sidebar's Admin item, which only an admin sees. */
   protected readonly adminPages = [
-    { path: '/admin/users', label: 'Users', icon: 'lucideUserCog' },
-    { path: '/admin/access', label: 'Access', icon: 'lucideGlobe' },
-    { path: '/admin/system', label: 'System', icon: 'lucideSettings' },
+    { path: '/admin/users', label: 'Users' },
+    { path: '/admin/access', label: 'Access' },
+    { path: '/admin/system', label: 'System' },
   ];
+
+  /** Whether the admin last left the Admin item open, which it is not until they open it. */
+  private readonly adminLeftOpen = signal(readPreference(adminOpenKey) === 'open');
+
+  private readonly onAdminPage = computed(() => this.page().section === 'admin');
+
+  /**
+   * Whether the Admin item is open: as the admin left it, except that coming to one of its pages opens it, so that the
+   * sidebar shows where the page is.
+   */
+  protected readonly adminOpen = linkedSignal({
+    source: this.onAdminPage,
+    computation: (onAdminPage) => onAdminPage || untracked(this.adminLeftOpen),
+  });
 
   /**
    * The header's trail: the sidebar item the page is under, then the record the page shows, or the page's own name, then
@@ -142,7 +162,9 @@ export class App {
     if (section === 'admin') {
       return [{ label: 'Admin' }, ...(trail && 'page' in trail ? [{ label: trail.page }] : [])];
     }
-    const kind = this.items().find((k) => k.path === `/${section}`);
+    const kind = this.groups()
+      .flatMap((group) => group.items)
+      .find((k) => k.path === `/${section}`);
     if (!kind) {
       return [];
     }
@@ -202,6 +224,13 @@ export class App {
   protected skipToContent(event: Event): void {
     event.preventDefault();
     document.getElementById('content')?.focus();
+  }
+
+  /** Opens or closes the Admin item, and keeps it so for the next visit. */
+  protected setAdminOpen(open: boolean): void {
+    this.adminOpen.set(open);
+    this.adminLeftOpen.set(open);
+    writePreference(adminOpenKey, open ? 'open' : 'closed');
   }
 
   /** The address that signs a visitor in and brings them back to the page that is open. */

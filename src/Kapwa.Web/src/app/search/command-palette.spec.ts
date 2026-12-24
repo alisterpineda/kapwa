@@ -42,7 +42,7 @@ const actionLabels = [
   'New research note',
   'Go to People',
   'Go to Citations',
-  'Go to Research',
+  'Go to Research notes',
   'Go to Issues',
   'Go to Places',
   'Go to Sources',

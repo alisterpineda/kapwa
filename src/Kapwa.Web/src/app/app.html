@@ -23,54 +23,68 @@
         </ul>
       </div>
       <div hlmSidebarContent>
-        <div hlmSidebarGroup>
-          <div hlmSidebarGroupContent>
-            <ul hlmSidebarMenu>
-              @for (kind of items(); track kind.path) {
-                <li hlmSidebarMenuItem>
-                  <a
-                    hlmSidebarMenuButton
-                    [routerLink]="kind.path"
-                    routerLinkActive
-                    #link="routerLinkActive"
-                    [isActive]="link.isActive"
-                    ariaCurrentWhenActive="page"
-                    [tooltip]="kind.label"
-                    closeMobileSidebarOnClick
-                  >
-                    <ng-icon [name]="kind.icon" />
-                    <span>{{ kind.label }}</span>
-                  </a>
-                  @if (kind.path === issuesPath && openIssues() > 0) {
-                    <div hlmSidebarMenuBadge>{{ openIssues() }}<span class="sr-only"> open issues</span></div>
-                  }
-                </li>
-              }
-            </ul>
-          </div>
-        </div>
-        @if (session.isAdmin()) {
+        @for (group of groups(); track group.label) {
           <div hlmSidebarGroup>
-            <div hlmSidebarGroupLabel>Admin</div>
+            @if (group.label) {
+              <div hlmSidebarGroupLabel>{{ group.label }}</div>
+            }
             <div hlmSidebarGroupContent>
               <ul hlmSidebarMenu>
-                @for (page of adminPages; track page.path) {
+                @for (item of group.items; track item.path) {
                   <li hlmSidebarMenuItem>
                     <a
                       hlmSidebarMenuButton
-                      [routerLink]="page.path"
+                      [routerLink]="item.path"
                       routerLinkActive
                       #link="routerLinkActive"
                       [isActive]="link.isActive"
                       ariaCurrentWhenActive="page"
-                      [tooltip]="page.label"
+                      [tooltip]="item.label"
                       closeMobileSidebarOnClick
                     >
-                      <ng-icon [name]="page.icon" />
-                      <span>{{ page.label }}</span>
+                      <ng-icon [name]="item.icon" />
+                      <span>{{ item.label }}</span>
                     </a>
+                    @if (item.path === issuesPath && openIssues() > 0) {
+                      <div hlmSidebarMenuBadge>{{ openIssues() }}<span class="sr-only"> open issues</span></div>
+                    }
                   </li>
                 }
+              </ul>
+            </div>
+          </div>
+        }
+        @if (session.isAdmin()) {
+          <div hlmSidebarGroup>
+            <div hlmSidebarGroupContent>
+              <ul hlmSidebarMenu>
+                <li hlmSidebarMenuItem>
+                  <hlm-collapsible class="block" [expanded]="adminOpen()" (expandedChange)="setAdminOpen($event)">
+                    <button hlmCollapsibleTrigger hlmSidebarMenuButton type="button" tooltip="Admin">
+                      <ng-icon name="lucideSettings" />
+                      <span>Admin</span>
+                      <ng-icon name="lucideChevronRight" class="ms-auto transition-transform" [class.rotate-90]="adminOpen()" aria-hidden="true" />
+                    </button>
+                    <hlm-collapsible-content class="block">
+                      <ul hlmSidebarMenuSub>
+                        @for (page of adminPages; track page.path) {
+                          <li hlmSidebarMenuSubItem>
+                            <a
+                              hlmSidebarMenuSubButton
+                              [routerLink]="page.path"
+                              routerLinkActive
+                              #link="routerLinkActive"
+                              [isActive]="link.isActive"
+                              ariaCurrentWhenActive="page"
+                              closeMobileSidebarOnClick
+                              >{{ page.label }}</a
+                            >
+                          </li>
+                        }
+                      </ul>
+                    </hlm-collapsible-content>
+                  </hlm-collapsible>
+                </li>
               </ul>
             </div>
           </div>

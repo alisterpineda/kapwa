@@ -53,7 +53,7 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
   template: `
     @let q = ctrl.query();
     <header class="mb-4 flex items-center justify-between gap-2">
-      <h1 class="text-2xl font-semibold">Research</h1>
+      <h1 class="text-2xl font-semibold">Research notes</h1>
       @if (session.canEdit()) {
         <button hlmBtn type="button" (click)="newRecords.create('researchNotes')"><ng-icon name="lucidePlus" />New research note</button>
       }

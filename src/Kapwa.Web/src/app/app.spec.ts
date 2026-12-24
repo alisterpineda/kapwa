@@ -192,11 +192,22 @@ describe('App', () => {
       ['People', '/persons'],
       ['Places', '/places'],
       ['Citations', '/citations'],
-      ['Research', '/research'],
-      ['Issues', '/issues'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
       ['Files', '/files'],
+      ['Research notes', '/research'],
+      ['Issues', '/issues'],
+    ]);
+    const groups = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]'));
+    expect(
+      groups.map((group) => [
+        group.querySelector('[hlmSidebarGroupLabel]')?.textContent?.trim(),
+        ...Array.from(group.querySelectorAll('a')).map((a) => a.textContent?.trim()),
+      ]),
+    ).toEqual([
+      [undefined, 'People', 'Places'],
+      ['Evidence', 'Citations', 'Sources', 'Repositories', 'Files'],
+      ['Research', 'Research notes', 'Issues'],
     ]);
 
     TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'vi', role: 'viewer' });
@@ -234,7 +245,7 @@ describe('App', () => {
     http.expectNone('/api/issues/counts');
   });
 
-  it('shows the Admin group only to an admin', async () => {
+  it('shows the Admin item only to an admin', async () => {
     const adminLinks = (root: HTMLElement) =>
       Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]'))
         .filter((group) => group.textContent?.includes('Admin'))
@@ -273,6 +284,72 @@ describe('App', () => {
     http.expectNone((r) => r.url === '/api/admin/users');
   });
 
+  describe('the Admin item', () => {
+    beforeEach(() => localStorage.removeItem('kapwa.sidebar.admin'));
+    afterEach(() => localStorage.removeItem('kapwa.sidebar.admin'));
+
+    /** Opens `url` as an admin, and returns what goes to another page and what reads and presses the Admin item. */
+    async function openAsAdmin(url: string) {
+      const fixture = TestBed.createComponent(App);
+      const harness = await RouterTestingHarness.create();
+      async function goTo(target: string): Promise<void> {
+        const navigation = harness.navigateByUrl(target);
+        (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+        await navigation;
+        await settle();
+      }
+      async function settle(): Promise<void> {
+        await fixture.whenStable();
+        fixture.detectChanges();
+      }
+      await goTo(url);
+      const root = fixture.nativeElement as HTMLElement;
+      const label = () => root.querySelector<HTMLButtonElement>('hlm-sidebar button[hlmCollapsibleTrigger]')!;
+      return {
+        goTo,
+        settle,
+        isOpen: () => {
+          const content = root.querySelector('hlm-sidebar hlm-collapsible-content')!;
+          expect(content.hasAttribute('inert')).toBe(label().getAttribute('aria-expanded') === 'false');
+          return !content.hasAttribute('inert');
+        },
+        press: async () => {
+          label().click();
+          await settle();
+        },
+      };
+    }
+
+    it('is closed until it is opened, which the browser keeps', async () => {
+      const admin = await openAsAdmin('/sources');
+      expect(admin.isOpen()).toBe(false);
+      await admin.press();
+      expect(admin.isOpen()).toBe(true);
+      expect(localStorage.getItem('kapwa.sidebar.admin')).toBe('open');
+    });
+
+    it('is open on a visit after it was left open, and closing it is kept too', async () => {
+      localStorage.setItem('kapwa.sidebar.admin', 'open');
+      const admin = await openAsAdmin('/sources');
+      expect(admin.isOpen()).toBe(true);
+      await admin.press();
+      expect(admin.isOpen()).toBe(false);
+      expect(localStorage.getItem('kapwa.sidebar.admin')).toBe('closed');
+    });
+
+    it('opens on an admin page, can be closed there, and is as it was left on the other pages', async () => {
+      const admin = await openAsAdmin('/sources');
+      await admin.goTo('/admin/users');
+      expect(admin.isOpen()).toBe(true);
+      await admin.goTo('/sources');
+      expect(admin.isOpen()).toBe(false);
+
+      await admin.goTo('/admin/users');
+      await admin.press();
+      expect(admin.isOpen()).toBe(false);
+    });
+  });
+
   it('marks the sidebar item of the kind of record the page shows', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/sources', fixture);
@@ -285,8 +362,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/repositories', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[6].textContent?.trim()).toBe('Repositories');
-    expect(items[6].getAttribute('aria-current')).toBe('page');
+    expect(items[4].textContent?.trim()).toBe('Repositories');
+    expect(items[4].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -294,8 +371,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/files', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[7].textContent?.trim()).toBe('Files');
-    expect(items[7].getAttribute('aria-current')).toBe('page');
+    expect(items[5].textContent?.trim()).toBe('Files');
+    expect(items[5].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -405,7 +482,7 @@ describe('App', () => {
     await visitorFixture.whenStable();
     visitorFixture.detectChanges();
     const visitor = visitorFixture.nativeElement as HTMLElement;
-    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Research', 'Sources', 'Repositories', 'Files']);
+    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories', 'Files', 'Research notes']);
     const signIn = Array.from(visitor.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
     expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();

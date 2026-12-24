@@ -24,7 +24,7 @@ describe('ResearchPage', () => {
     const notes = [note('n1', 'Who were the parents?'), note('n2', 'Diary', { state: null, date: null })];
     expect(await answer(page(notes))).toEqual({ pageSize: '50' });
 
-    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Research');
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Research notes');
     expect(root.querySelector('input[aria-label="Search research notes by title and text"]')).not.toBeNull();
     expect(Array.from(root.querySelectorAll('.research-notes tbody a')).map((a) => a.getAttribute('href'))).toEqual(['/research/n1', '/research/n2']);
     expect(cells(root)).toEqual([

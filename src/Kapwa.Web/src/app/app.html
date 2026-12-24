@@ -23,7 +23,7 @@
         </ul>
       </div>
       <div hlmSidebarContent>
-        @for (group of groups(); track group.label) {
+        @for (group of groups(); track $index) {
           <div hlmSidebarGroup>
             @if (group.label) {
               <div hlmSidebarGroupLabel>{{ group.label }}</div>
@@ -50,41 +50,35 @@
                     }
                   </li>
                 }
-              </ul>
-            </div>
-          </div>
-        }
-        @if (session.isAdmin()) {
-          <div hlmSidebarGroup>
-            <div hlmSidebarGroupContent>
-              <ul hlmSidebarMenu>
-                <li hlmSidebarMenuItem>
-                  <hlm-collapsible class="block" [expanded]="adminOpen()" (expandedChange)="setAdminOpen($event)">
-                    <button hlmCollapsibleTrigger hlmSidebarMenuButton type="button" tooltip="Admin">
-                      <ng-icon name="lucideSettings" />
-                      <span>Admin</span>
-                      <ng-icon name="lucideChevronRight" class="ms-auto transition-transform" [class.rotate-90]="adminOpen()" aria-hidden="true" />
-                    </button>
-                    <hlm-collapsible-content class="block">
-                      <ul hlmSidebarMenuSub>
-                        @for (page of adminPages; track page.path) {
-                          <li hlmSidebarMenuSubItem>
-                            <a
-                              hlmSidebarMenuSubButton
-                              [routerLink]="page.path"
-                              routerLinkActive
-                              #link="routerLinkActive"
-                              [isActive]="link.isActive"
-                              ariaCurrentWhenActive="page"
-                              closeMobileSidebarOnClick
-                              >{{ page.label }}</a
-                            >
-                          </li>
-                        }
-                      </ul>
-                    </hlm-collapsible-content>
-                  </hlm-collapsible>
-                </li>
+                @if ($last && session.isAdmin()) {
+                  <li hlmSidebarMenuItem>
+                    <hlm-collapsible class="block" [expanded]="adminOpen()" (expandedChange)="setAdminOpen($event)">
+                      <button hlmCollapsibleTrigger hlmSidebarMenuButton type="button" tooltip="Admin">
+                        <ng-icon name="lucideSettings" />
+                        <span>Admin</span>
+                        <ng-icon name="lucideChevronRight" class="ms-auto transition-transform" [class.rotate-90]="adminOpen()" aria-hidden="true" />
+                      </button>
+                      <hlm-collapsible-content class="block">
+                        <ul hlmSidebarMenuSub>
+                          @for (page of adminPages; track page.path) {
+                            <li hlmSidebarMenuSubItem>
+                              <a
+                                hlmSidebarMenuSubButton
+                                [routerLink]="page.path"
+                                routerLinkActive
+                                #link="routerLinkActive"
+                                [isActive]="link.isActive"
+                                ariaCurrentWhenActive="page"
+                                closeMobileSidebarOnClick
+                                >{{ page.label }}</a
+                              >
+                            </li>
+                          }
+                        </ul>
+                      </hlm-collapsible-content>
+                    </hlm-collapsible>
+                  </li>
+                }
               </ul>
             </div>
           </div>

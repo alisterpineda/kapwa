@@ -117,13 +117,13 @@ export class App {
 
   /**
    * The sidebar's items, in groups: each kind of record, with the page that lists it. The people and places of the tree
-   * come first, under no label, then the evidence, from the citation down to where it is kept, then the research on it,
-   * with the issues to work through for whoever may edit.
+   * and the research on them come first, under no label, then the evidence, from the citation down to where it is kept.
+   * Last, for whoever may edit, is the upkeep of the tree: its issues, which the template follows with the Admin item.
    */
   protected readonly groups = computed<{ label: string | null; items: { path: string; label: string; icon: string }[] }[]>(() => [
-    { label: null, items: [recordKinds.persons, recordKinds.places] },
+    { label: null, items: [recordKinds.persons, recordKinds.places, recordKinds.researchNotes] },
     { label: 'Evidence', items: [recordKinds.citations, recordKinds.sources, recordKinds.repositories, recordKinds.files] },
-    { label: 'Research', items: [recordKinds.researchNotes, ...(this.session.canEdit() ? [issuesPage] : [])] },
+    ...(this.session.canEdit() ? [{ label: null, items: [issuesPage] }] : []),
   ]);
 
   protected readonly issuesPath = issuesPage.path;

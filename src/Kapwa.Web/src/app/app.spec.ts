@@ -191,11 +191,11 @@ describe('App', () => {
     expect(sidebarItems(root)).toEqual([
       ['People', '/persons'],
       ['Places', '/places'],
+      ['Research notes', '/research'],
       ['Citations', '/citations'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
       ['Files', '/files'],
-      ['Research notes', '/research'],
       ['Issues', '/issues'],
     ]);
     const groups = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]'));
@@ -205,14 +205,15 @@ describe('App', () => {
         ...Array.from(group.querySelectorAll('a')).map((a) => a.textContent?.trim()),
       ]),
     ).toEqual([
-      [undefined, 'People', 'Places'],
+      [undefined, 'People', 'Places', 'Research notes'],
       ['Evidence', 'Citations', 'Sources', 'Repositories', 'Files'],
-      ['Research', 'Research notes', 'Issues'],
+      [undefined, 'Issues'],
     ]);
 
     TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'vi', role: 'viewer' });
     fixture.detectChanges();
     expect(sidebarItems(root).map(([label]) => label)).not.toContain('Issues');
+    expect(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]').length).toBe(2);
   });
 
   it('shows the number of open issues beside Issues to whoever may edit', async () => {
@@ -245,11 +246,10 @@ describe('App', () => {
     http.expectNone('/api/issues/counts');
   });
 
-  it('shows the Admin item only to an admin', async () => {
-    const adminLinks = (root: HTMLElement) =>
-      Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]'))
-        .filter((group) => group.textContent?.includes('Admin'))
-        .flatMap((group) => Array.from(group.querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')]));
+  it('shows the Admin item, after Issues, only to an admin', async () => {
+    const lastGroup = (root: HTMLElement) => Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]')).at(-1)!;
+    const lastGroupLinks = (root: HTMLElement) =>
+      Array.from(lastGroup(root).querySelectorAll('a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
 
     const adminFixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
@@ -260,7 +260,9 @@ describe('App', () => {
     await adminFixture.whenStable();
     adminFixture.detectChanges();
     const adminRoot = adminFixture.nativeElement as HTMLElement;
-    expect(adminLinks(adminRoot)).toEqual([
+    expect(lastGroup(adminRoot).querySelector('button')?.textContent?.trim()).toBe('Admin');
+    expect(lastGroupLinks(adminRoot)).toEqual([
+      ['Issues', '/issues'],
       ['Users', '/admin/users'],
       ['Access', '/admin/access'],
       ['System', '/admin/system'],
@@ -271,7 +273,8 @@ describe('App', () => {
 
     TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'ed', role: 'editor' });
     adminFixture.detectChanges();
-    expect(adminLinks(adminRoot)).toEqual([]);
+    expect(lastGroup(adminRoot).querySelector('button')).toBeNull();
+    expect(lastGroupLinks(adminRoot)).toEqual([['Issues', '/issues']]);
 
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/signed-out');
@@ -362,8 +365,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/repositories', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[4].textContent?.trim()).toBe('Repositories');
-    expect(items[4].getAttribute('aria-current')).toBe('page');
+    expect(items[5].textContent?.trim()).toBe('Repositories');
+    expect(items[5].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -371,8 +374,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/files', fixture);
     const items = Array.from(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a'));
-    expect(items[5].textContent?.trim()).toBe('Files');
-    expect(items[5].getAttribute('aria-current')).toBe('page');
+    expect(items[6].textContent?.trim()).toBe('Files');
+    expect(items[6].getAttribute('aria-current')).toBe('page');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarContent] a[aria-current="page"]').length).toBe(1);
   });
 
@@ -482,7 +485,7 @@ describe('App', () => {
     await visitorFixture.whenStable();
     visitorFixture.detectChanges();
     const visitor = visitorFixture.nativeElement as HTMLElement;
-    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories', 'Files', 'Research notes']);
+    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Research notes', 'Citations', 'Sources', 'Repositories', 'Files']);
     const signIn = Array.from(visitor.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
     expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();

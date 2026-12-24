@@ -6,6 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { BrowserLocation } from './browser-location';
 import { editGuard, readGuard, returnTarget } from './session.guard';
+import { SessionService } from './session.service';
 import { WaitingPage } from './waiting.page';
 import { pendingRequest } from '../testing/http';
 
@@ -54,11 +55,12 @@ describe('readGuard and editGuard', () => {
   });
 
   /**
-   * Opens `url`, answering the session check with `me` (null for no session) and, when asked, the public switch. A
-   * redirect checks the session again on the page it leads to, which `redirectedMe` answers.
+   * Opens `url` with nothing remembered of the session, answering the session check with `me` (null for no session) and,
+   * when asked, the public switch.
    */
-  async function open(url: string, me: object | null, publicAccess?: boolean, redirectedMe?: object): Promise<RouterTestingHarness> {
+  async function open(url: string, me: object | null, publicAccess?: boolean): Promise<RouterTestingHarness> {
     harness ??= await RouterTestingHarness.create();
+    TestBed.inject(SessionService).forget();
     const navigation = harness.navigateByUrl(url);
     const session = await pendingRequest(http, '/api/auth/me');
     if (me) {
@@ -69,9 +71,6 @@ describe('readGuard and editGuard', () => {
     if (publicAccess !== undefined) {
       (await pendingRequest(http, '/api/access')).flush({ publicAccess });
     }
-    if (redirectedMe) {
-      (await pendingRequest(http, '/api/auth/me')).flush(redirectedMe);
-    }
     await navigation;
     await harness.fixture.whenStable();
     return harness;
@@ -80,6 +79,7 @@ describe('readGuard and editGuard', () => {
   /** Opens `url` with no session, for a page the visitor may not open, which leaves for sign-in and never ends the navigation. */
   async function sentToSignIn(url: string, publicAccess: boolean): Promise<RouterTestingHarness> {
     harness ??= await RouterTestingHarness.create();
+    TestBed.inject(SessionService).forget();
     void harness.navigateByUrl(url);
     (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
     (await pendingRequest(http, '/api/access')).flush({ publicAccess });
@@ -103,8 +103,7 @@ describe('readGuard and editGuard', () => {
     expect(noRole.routeNativeElement?.textContent).toContain('waiting for an admin');
     expect(location.assign).not.toHaveBeenCalled();
 
-    const viewer = { userId: 'u2', userName: 'viewer', role: 'viewer' };
-    const viewerCreating = await open('/citations/new', viewer, undefined, viewer);
+    const viewerCreating = await open('/citations/new', { userId: 'u2', userName: 'viewer', role: 'viewer' });
     expect(TestBed.inject(Router).url).toBe('/');
     expect(viewerCreating.routeNativeElement?.textContent).toContain('start page');
 
@@ -122,6 +121,25 @@ describe('readGuard and editGuard', () => {
   it('lets an editor open a page that creates a record', async () => {
     const harness = await open('/citations/new', { userId: 'u1', userName: 'owner', role: 'editor' });
     expect(location.assign).not.toHaveBeenCalled();
+    expect(harness.routeNativeElement?.textContent).toContain('new citation page');
+  });
+
+  it('asks who the user is once, and lets later pages open at once on the answer', async () => {
+    const harness = await open('/places', { userId: 'u1', userName: 'owner', role: 'editor' });
+
+    await harness.navigateByUrl('/citations/new');
+    expect(harness.routeNativeElement?.textContent).toContain('new citation page');
+    await harness.navigateByUrl('/');
+    expect(harness.routeNativeElement?.textContent).toContain('start page');
+    http.expectNone('/api/auth/me');
+  });
+
+  it('asks again before it turns someone away, whose role may have been raised', async () => {
+    const harness = await open('/places', { userId: 'u2', userName: 'viewer', role: 'viewer' });
+
+    const creating = harness.navigateByUrl('/citations/new');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'viewer', role: 'editor' });
+    await creating;
     expect(harness.routeNativeElement?.textContent).toContain('new citation page');
   });
 

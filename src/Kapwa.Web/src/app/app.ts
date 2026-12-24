@@ -19,6 +19,7 @@ import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
 import { LiveHub } from './core/live-hub';
 import { OpenIssueCounts } from './core/open-issue-counts';
+import { openRoute } from './core/open-route';
 import { PageNames } from './core/page-names';
 import { readPreference, writePreference } from './core/preferences';
 import { issuesPage, recordKinds } from './core/record-kinds';
@@ -80,6 +81,8 @@ const adminOpenKey = 'kapwa.sidebar.admin';
   selector: 'app-root',
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
+    '(window:focus)': 'session.forget()',
+    '(document:visibilitychange)': 'session.forget()',
   },
   templateUrl: './app.html',
 })
@@ -211,10 +214,7 @@ export class App {
   }
 
   private readPage(): void {
-    let route = this.router.routerState.snapshot.root;
-    while (route.firstChild) {
-      route = route.firstChild;
-    }
+    const route = openRoute(this.router.routerState.snapshot);
     this.page.set({
       params: route.params,
       section: route.pathFromRoot.flatMap((r) => r.url)[0]?.path,

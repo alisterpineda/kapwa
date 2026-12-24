@@ -150,8 +150,6 @@ describe('LinkedMemos', () => {
       expect(post.request.method).toBe('POST');
       expect(post.request.body).toEqual({ title: 'Who was the godmother?', text: null, date: null, state: null, links: [page.record] });
       post.flush({ id: 'n9' });
-      // A write makes the session be read again before the next page is opened.
-      await answerSession();
       await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/memos/n9'));
     });
 
@@ -192,7 +190,6 @@ describe('LinkedMemos', () => {
     await open(pages[0]);
     const late = await listRequest();
     const navigation = harness.navigateByUrl('/persons/p2');
-    await answerSession();
     (await pendingRequest(http, '/api/persons/p2')).flush(person('p2'));
     await navigation;
     await settle();

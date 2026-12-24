@@ -222,8 +222,6 @@ describe('MergePersonPage', () => {
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/persons/p1/merge');
     await answerSignIn('viewer');
-    // The start page asks again who is signed in.
-    await answerSignIn('viewer');
     await navigation;
 
     expect(url()).toBe('/');
@@ -235,9 +233,8 @@ describe('MergePersonPage', () => {
     const navigation = harness.navigateByUrl('/persons/p1/merge');
     await answerSignIn('editor');
     await navigation;
-    // Nothing waits for the page to settle here: it goes on at once to p7, whose guard holds it until answered.
+    // Nothing waits for the page to settle here: it goes on at once to p7.
     (await pendingRequest(http, '/api/persons/p1')).flush(personView('p7', 'Anna Weber'));
-    await answerSignIn('editor');
 
     await vi.waitFor(() => expect(url()).toBe('/persons/p7'));
     http.expectNone((r) => r.url === previewUrl);
@@ -282,7 +279,6 @@ describe('MergePersonPage', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ intoPersonId: 'p2', fingerprint: 'abc', choices: { name: 'into', notes: 'both', personFactTypes: ['birth'] } });
     request.flush(null, noContent);
-    await answerSignIn('editor');
     await vi.waitFor(() => expect(url()).toBe('/persons/p2'));
   });
 

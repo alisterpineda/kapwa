@@ -258,7 +258,6 @@ describe('AccessPage', () => {
     await dialogDrawn(confirmDialog);
     findButton(document.body.querySelector(confirmDialog)!, 'Leave')!.click();
     TestBed.tick();
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
     (await openRequest(http, (r) => r.url === '/api/admin/users')).flush({ results: [], total: 0, page: 1, pageSize: 50, rolesFromGroups: false, facets: { role: { admin: 0, editor: 0, viewer: 0, none: 0 } } });
     expect(await leaving).toBe(true);
     expect(router.url).toBe('/admin/users');

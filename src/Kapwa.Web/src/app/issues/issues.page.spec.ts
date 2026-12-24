@@ -367,8 +367,6 @@ describe('IssuesPage', () => {
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/issues');
     const viewer = { userId: 'u2', userName: 'vi', role: 'viewer' };
-    // The start page checks the session again.
-    (await pendingRequest(http, '/api/auth/me')).flush(viewer);
     (await pendingRequest(http, '/api/auth/me')).flush(viewer);
     await navigation;
 

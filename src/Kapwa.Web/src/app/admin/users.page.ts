@@ -211,6 +211,7 @@ export class UsersPage {
         this.users.update((all) => all.map((u) => (u.id === user.id ? { ...u, role } : u)));
         // An admin who gave up their own admin role may no longer be here; the start page's guard loads the new role.
         if (user.id === this.session.user()?.userId && role !== 'admin') {
+          this.session.forget();
           void this.router.navigateByUrl('/');
         } else {
           // The page, its order and the role counts follow the role.

@@ -45,7 +45,24 @@ export class SessionService {
 
   readonly isAdmin = computed(() => this.user()?.role === 'admin');
 
-  /** The signed-in user, or null when there is no session. */
+  /** Whether `user` is what the server last answered, with no reason since to doubt it. */
+  private known = false;
+
+  /** Whether the server has said who the user is, so that a page can be let open without asking again. */
+  get remembered(): boolean {
+    return this.known;
+  }
+
+  /**
+   * Has the next page opened ask the server who the user is, for when the answer may have changed: a request was
+   * refused, or the user comes back to the tab, having perhaps signed out in another. While public access is on, a
+   * request made after that is not refused, only answered as for a visitor.
+   */
+  forget(): void {
+    this.known = false;
+  }
+
+  /** Asks the server who is signed in and remembers the answer: the user, or null when there is no session. */
   async load(): Promise<SessionUser | null> {
     let user: SessionUser | null;
     try {
@@ -61,6 +78,7 @@ export class SessionService {
       this.publicAccess.set(access.publicAccess);
     }
     this.user.set(user);
+    this.known = true;
     return user;
   }
 
@@ -73,6 +91,7 @@ export class SessionService {
       return;
     }
     this.user.set(null);
+    this.forget();
     await this.router.navigateByUrl('/signed-out');
   }
 }

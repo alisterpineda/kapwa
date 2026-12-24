@@ -108,7 +108,7 @@ Every user holds one role:
 - `viewer` reads the tree and cannot write.
 - `none` has no access. A signed-in user with this role sees a waiting page, or the public view while public access is on.
 
-The role is read from the database on each request, so a change applies without signing in again. Where it comes from depends on the group settings under Web sign-in:
+The role is read from the database on each request, so a change applies without signing in again. A browser tab that is already open may show the old role until it is reloaded, or until the next page is opened in it after the server has refused it something or the user has come back to it from another tab or window. Where it comes from depends on the group settings under Web sign-in:
 
 - With none of the group settings set, an admin sets each user's role on Admin › Users. A new user starts with `none`, except that a sign-in while the instance has no admin makes that user the admin. An admin cannot be left out: a change that would take the role admin from the only admin is refused, and so is any change from the Users page while roles come from groups.
 - With a group setting set, the first-admin rule does not apply: the groups decide, so no one is admin until a user is in the admin group.

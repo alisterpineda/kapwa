@@ -234,7 +234,6 @@ describe('CitationPage', () => {
   }
 
   async function opened(id: string, search = ''): Promise<void> {
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(`/citations/${id}${search}`));
   }
 
@@ -3535,7 +3534,6 @@ describe('CitationPage on an existing citation', () => {
 
     const dialog = () => document.body.querySelector<HTMLElement>('app-delete-citation-dialog')!;
     const listOpened = async () => {
-      await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
       await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations'));
     };
     const deleteRequest = (factsAndRelationships: string) =>
@@ -3722,7 +3720,6 @@ describe('CitationPage draft', () => {
 
   async function go(url: string, body?: CitationView): Promise<void> {
     const navigation = harness.navigateByUrl(url);
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     if (body) {
       (await pendingRequest(http, `/api/citations/${body.id}`)).flush(body);
     }
@@ -3919,7 +3916,6 @@ describe('CitationPage draft', () => {
     type('#citation-locator', 'f. 1');
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/citations/c9'));
     http.match(() => true);
     await afterDebounce();

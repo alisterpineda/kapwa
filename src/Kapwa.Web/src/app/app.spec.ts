@@ -46,9 +46,11 @@ describe('App', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  /** Answers the session check a navigation makes, then lets the page settle. */
+  /** Answers the session check, which only the first navigation makes, then lets the page settle. */
   async function signedIn(navigation: Promise<unknown>, fixture: ComponentFixture<App>): Promise<void> {
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
+    if (!TestBed.inject(SessionService).remembered) {
+      (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
+    }
     await navigation;
     await fixture.whenStable();
     fixture.detectChanges();
@@ -289,7 +291,6 @@ describe('App', () => {
     await router.navigateByUrl('/signed-out');
     const opened = router.navigateByUrl('/admin/users');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'ed', role: 'editor' });
-    await vi.waitFor(async () => (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'ed', role: 'editor' }));
     await opened;
     await adminFixture.whenStable();
     expect(router.url).toBe('/');
@@ -306,7 +307,9 @@ describe('App', () => {
       const harness = await RouterTestingHarness.create();
       async function goTo(target: string): Promise<void> {
         const navigation = harness.navigateByUrl(target);
-        (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+        if (!TestBed.inject(SessionService).remembered) {
+          (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+        }
         await navigation;
         await settle();
       }
@@ -494,7 +497,6 @@ describe('App', () => {
 
       TestBed.inject(Location).back();
       await answerDiscardQuestion('Discard');
-      (await pendingRequest(http, '/api/auth/me')).flush(owner);
       await vi.waitFor(() => expect(router().url).toBe('/'));
       await fixture.whenStable();
       // The history gives the start page's path as nothing.
@@ -507,7 +509,6 @@ describe('App', () => {
       await openNewPerson();
 
       TestBed.inject(Location).back();
-      (await pendingRequest(http, '/api/auth/me')).flush(owner);
       await vi.waitFor(() => expect(router().url).toBe('/'));
       await vi.waitFor(() => expect(dialog()).toBeNull());
       expect(document.body.querySelector(confirmDialog)).toBeNull();
@@ -529,7 +530,6 @@ describe('App', () => {
 
       // The new record's page opens although the dialog that saved it has only just closed.
       post.flush({ id: 'p9' });
-      (await pendingRequest(http, '/api/auth/me')).flush(owner);
       await vi.waitFor(() => expect(router().url).toBe('/persons/p9'));
       await vi.waitFor(() => expect(dialog()).toBeNull());
       expect(document.body.querySelector(confirmDialog)).toBeNull();
@@ -547,6 +547,7 @@ describe('App', () => {
 
     it('leaves the history alone when Back finds the session ended', async () => {
       await openAt('/persons/p1');
+      TestBed.inject(SessionService).forget();
 
       TestBed.inject(Location).back();
       await sessionEnded();
@@ -558,6 +559,7 @@ describe('App', () => {
       await openAt('/persons/p1');
       await openNewPerson();
       typeInto('#person-name', 'Ana Reyes');
+      TestBed.inject(SessionService).forget();
 
       TestBed.inject(Location).back();
       await answerDiscardQuestion('Discard');
@@ -586,7 +588,6 @@ describe('App', () => {
       TestBed.inject(Location).back();
       await answerDiscardQuestion('Discard');
       expect(warns()).toBe(false);
-      (await pendingRequest(http, '/api/auth/me')).flush(owner);
       await vi.waitFor(() => expect(router().url).toBe('/'));
     });
 
@@ -635,7 +636,6 @@ describe('App', () => {
       await openFileSheet();
 
       TestBed.inject(Location).back();
-      (await pendingRequest(http, '/api/auth/me')).flush(owner);
       await vi.waitFor(() => expect(router().url).toBe('/persons/p1'));
       await settle();
       expect(path()).toBe('/persons/p1');
@@ -702,6 +702,7 @@ describe('App', () => {
     expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();
     expect(assign).not.toHaveBeenCalled();
 
+    TestBed.inject(SessionService).forget();
     const wait = visitorHarness.navigateByUrl('/places');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u3', userName: 'newcomer', role: 'none' });
     (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
@@ -832,6 +833,31 @@ describe('App', () => {
     footerButton(root, 'Reload to update')!.click();
 
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, () => EventTarget, string]>([
+    ['window', () => window, 'focus'],
+    ['tab', () => document, 'visibilitychange'],
+  ])('asks who is signed in on the first page opened after the user comes back to the %s', async (_, target, event) => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    TestBed.inject(SessionService).publicAccess.set(true);
+    target().dispatchEvent(new Event(event));
+    http.expectNone('/api/auth/me');
+
+    // Signed out in another tab. The page opens all the same, since anyone may read, and now offers to sign in.
+    const router = TestBed.inject(Router);
+    const opened = router.navigateByUrl('/persons/p1');
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true });
+    await opened;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('button[aria-label="Account menu"]')).toBeNull();
+    expect(Array.from(root.querySelectorAll('hlm-sidebar a')).some((a) => a.textContent?.trim() === 'Sign in')).toBe(true);
+
+    await router.navigateByUrl('/persons/p2');
+    http.expectNone('/api/auth/me');
   });
 
   it('keeps the live hub connected for as long as the tree may be read', async () => {

@@ -1,6 +1,7 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { OpenPage } from './session-refusals';
 
 /**
  * What stands in place of a list, or of a part of a page like one, that could not be loaded, with the way to ask for it
@@ -24,4 +25,8 @@ export class ListFailed {
   readonly what = input.required<string>();
   /** Fires when the user asks for it to be loaded again. */
   readonly again = output<void>();
+
+  constructor() {
+    void inject(OpenPage).checkAfterFailure();
+  }
 }

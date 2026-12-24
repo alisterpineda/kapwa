@@ -74,8 +74,6 @@ describe('MemosPage', () => {
     expect(post.request.method).toBe('POST');
     expect(post.request.body).toEqual({ title: 'Where was Ana married?', text: 'Not in Loay.', date: '1891', state: 'open', links: [] });
     post.flush({ id: 'n9' });
-    // A write makes the session be read again before the next page is opened.
-    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/memos/n9'));
   });
 

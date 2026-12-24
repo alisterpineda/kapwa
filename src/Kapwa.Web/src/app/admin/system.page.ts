@@ -1,6 +1,4 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck } from '@ng-icons/lucide';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -10,13 +8,13 @@ import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { ListFailed } from '../core/list-failed';
 import { loadOnOpen, readyValue } from '../core/route-load';
+import { SaveFooter } from '../core/save-footer';
 import { Site, defaultSiteName } from '../core/site';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 
 /** The settings of the instance itself, which an admin sets: for now the site's name alone. */
 @Component({
-  imports: [NgIcon, HlmAlert, HlmButton, HlmCardImports, HlmFieldImports, HlmInput, ListFailed],
-  providers: [provideIcons({ lucideCheck })],
+  imports: [HlmAlert, HlmButton, HlmCardImports, HlmFieldImports, HlmInput, ListFailed, SaveFooter],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -56,22 +54,10 @@ import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
               }
             </div>
 
-            <div hlmCardFooter class="justify-between gap-3">
-              <div class="flex items-center gap-2 text-xs">
-                @if (dirty()) {
-                  <span class="bg-primary inline-block size-1.5 rounded-full" aria-hidden="true"></span>
-                  <span class="font-medium">Unsaved changes</span>
-                } @else if (justSaved()) {
-                  <ng-icon name="lucideCheck" class="text-sm" aria-hidden="true" />
-                  <span class="font-medium">Saved</span>
-                }
-              </div>
-              <div class="flex items-center gap-2">
-                @if (dirty()) {
-                  <button hlmBtn type="button" variant="outline" size="sm" (click)="discard()">Discard</button>
-                }
+            <div hlmCardFooter>
+              <app-save-footer [dirty]="dirty()" [justSaved]="justSaved()" (discarded)="discard()">
                 <button hlmBtn type="submit" size="sm" [disabled]="!dirty()">Save</button>
-              </div>
+              </app-save-footer>
             </div>
           </form>
         }

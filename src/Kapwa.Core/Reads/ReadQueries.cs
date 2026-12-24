@@ -496,6 +496,10 @@ internal static class ReadQueries
     public static Task<Guid?> MergedPersonAsync(KapwaDbContext db, Guid personId, CancellationToken ct) =>
         MergedRecordAsync<Person>(db, personId, p => p.MergedIntoPersonId, ct);
 
+    // The person an ID stands for: itself while live, or the person kept when it was merged; null when it leads to nobody.
+    public static async Task<Guid?> LivePersonAsync(KapwaDbContext db, Guid personId, CancellationToken ct) =>
+        await db.Persons.AnyAsync(p => p.Id == personId, ct) ? personId : await MergedPersonAsync(db, personId, ct);
+
     // Follows the pointer each merged record holds to the record kept, up to the first that is not deleted.
     private static async Task<Guid?> MergedRecordAsync<T>(KapwaDbContext db, Guid recordId, Func<T, Guid?> mergedInto, CancellationToken ct)
         where T : TreeRecord

@@ -44,11 +44,11 @@ public class KapwaTools
 
     // who_am_i takes no role attribute, so any signed-in client may call it.
     [McpServerTool(Name = "who_am_i", ReadOnly = true, UseStructuredContent = true)]
-    [Description("Returns the user and client making this call, and the user's role: admin, editor, viewer or none.")]
-    public WhoAmIResult WhoAmI(ClaimsPrincipal? user, IdentityService identity)
+    [Description("Returns the user and client making this call, the user's role: admin, editor, viewer or none, and personId, the person in the tree the user has said they are, if any.")]
+    public Task<WhoAmIResult> WhoAmI(ClaimsPrincipal? user, IdentityService identity, CancellationToken ct)
     {
         Actor actor = ActorClaims.ToActor(user);
-        return identity.WhoAmI(actor, ActorClaims.RoleOf(user!));
+        return identity.WhoAmIAsync(actor, ActorClaims.RoleOf(user!), ct);
     }
 
     [Authorize(Roles = KapwaPolicies.WriterRoles)]

@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, isDevMode, linkedSignal, signal, u
 import { Title } from '@angular/platform-browser';
 import { GuardsCheckEnd, NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers } from '@ng-icons/lucide';
+import { lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUserRound, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -57,13 +57,13 @@ const adminOpenKey = 'kapwa.sidebar.admin';
 /**
  * The frame around every page: for whoever may read the tree, a sidebar that collapses to its icons, with the site's
  * name, one item for each kind of record, in groups, which leads to the list of them, the number of open issues beside
- * Issues, for an admin an item that opens to the admin's pages, and, in its footer, the user's menu, which
- * chooses the theme and signs out, or for a visitor with no session a link to sign in; and beside it the page under a
- * header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens too. The palette's actions
- * add a person or a citation; otherwise each list page has the button for its own kind. For someone who may not read
- * the tree, signed out or waiting for an admin to give them a role, there is no sidebar, the header holds the site's
- * name alone, and the keys open nothing. While a newer build of the app is being served, a
- * "Reload to update" button heads the sidebar's footer.
+ * Issues, for an admin an item that opens to the admin's pages, and, in its footer, the user's menu, which leads to
+ * the user's preferences, chooses the theme and signs out, or for a visitor with no session a link to sign in; and
+ * beside it the page under a header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens
+ * too. The palette's actions add a person or a citation; otherwise each list page has the button for its own kind.
+ * For someone who may not read the tree, signed out or waiting for an admin to give them a role, there is no sidebar,
+ * the header holds the site's name alone, and the keys open nothing. While a newer build of the app is being served,
+ * a "Reload to update" button heads the sidebar's footer.
  */
 @Component({
   imports: [
@@ -85,7 +85,7 @@ const adminOpenKey = 'kapwa.sidebar.admin';
     ConfirmHost,
     Logo,
   ],
-  providers: [provideIcons({ lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers })],
+  providers: [provideIcons({ lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUserRound, lucideUsers })],
   selector: 'app-root',
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
@@ -287,6 +287,11 @@ export class App {
   /** The address that signs a visitor in and brings them back to the page that is open. */
   protected signInHref(): string {
     return signInUrl(returnTarget(this.location, isDevMode()));
+  }
+
+  /** Goes to the page of the user's own preferences. */
+  protected openPreferences(): void {
+    void this.router.navigateByUrl('/preferences');
   }
 
   /** Opens the dialog that chooses the app's theme. */

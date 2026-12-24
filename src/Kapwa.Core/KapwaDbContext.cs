@@ -73,6 +73,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<InstanceSetting> InstanceSettingRows => Set<InstanceSetting>();
 
+    public DbSet<UserPreference> UserPreferenceRows => Set<UserPreference>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -330,6 +332,15 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             setting.Property(s => s.Key).HasMaxLength(64);
             setting.Property(s => s.Value).HasColumnType("jsonb");
             setting.HasIndex(s => s.Key).IsUnique();
+        });
+
+        modelBuilder.Entity<UserPreference>(preference =>
+        {
+            preference.ToTable("UserPreferences");
+            preference.HasKey(p => new { p.UserId, p.Key });
+            preference.Property(p => p.Key).HasMaxLength(64);
+            preference.Property(p => p.Value).HasColumnType("jsonb");
+            preference.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         ConfigureTreeRecord<Holding>(modelBuilder, holding =>

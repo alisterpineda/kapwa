@@ -185,6 +185,12 @@
       }
     </div>
     <div hlmDropdownMenuSeparator></div>
+    @if (session.canRead()) {
+      <button hlmDropdownMenuItem type="button" (triggered)="openPreferences()">
+        <ng-icon name="lucideUserRound" />
+        Preferences
+      </button>
+    }
     <button hlmDropdownMenuItem type="button" (triggered)="openTheme()">
       <ng-icon name="lucideSunMoon" />
       Theme

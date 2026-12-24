@@ -17,7 +17,8 @@ public class KinshipService(KapwaDbContext db, IReadProjection projection, ReadA
     public async Task<KinshipView?> GetAsync(Actor actor, Guid personId, Guid otherPersonId, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        if (await KeptAsync(personId, ct) is not Guid person || await KeptAsync(otherPersonId, ct) is not Guid other)
+        if (await ReadQueries.LivePersonAsync(db, personId, ct) is not Guid person
+            || await ReadQueries.LivePersonAsync(db, otherPersonId, ct) is not Guid other)
         {
             return null;
         }
@@ -106,10 +107,6 @@ public class KinshipService(KapwaDbContext db, IReadProjection projection, ReadA
             [.. kept.Select(Connection)],
             lines.Count - kept.Count));
     }
-
-    // The person the ID stands for: itself, or the person kept when it was merged; null when it leads to nobody.
-    private async Task<Guid?> KeptAsync(Guid personId, CancellationToken ct) =>
-        await db.Persons.AnyAsync(p => p.Id == personId, ct) ? personId : await ReadQueries.MergedPersonAsync(db, personId, ct);
 
     // The relationships the search reads: those of the two's children, and everything above the two, their couples'
     // partners and the other parents of their children.

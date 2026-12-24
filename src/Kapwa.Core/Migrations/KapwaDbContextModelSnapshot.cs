@@ -1552,6 +1552,24 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.UserPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("UserId", "Key");
+
+                    b.ToTable("UserPreferences", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -1937,6 +1955,15 @@ namespace Kapwa.Core.Migrations
                     b.HasOne("Kapwa.Core.Model.StoredIssue", null)
                         .WithMany("Records")
                         .HasForeignKey("IssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kapwa.Core.Model.UserPreference", b =>
+                {
+                    b.HasOne("Kapwa.Core.Model.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

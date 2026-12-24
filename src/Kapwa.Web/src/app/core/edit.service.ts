@@ -97,6 +97,11 @@ export class EditService {
     return this.http.post<{ count: number }>('/api/issues/make-private', { keys });
   }
 
+  /** Says which person in the tree the signed-in user is, or with null that they are none. */
+  setSelf(personId: string | null): Observable<void> {
+    return this.http.put<void>('/api/preferences/self', { personId });
+  }
+
   createPerson(person: NewPerson): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/persons', person);
   }

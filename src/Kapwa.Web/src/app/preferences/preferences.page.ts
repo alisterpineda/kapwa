@@ -1,0 +1,169 @@
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCardImports } from '@spartan-ng/helm/card';
+import { ApiService } from '../core/api.service';
+import { EditService, writeMessage } from '../core/edit.service';
+import { ListFailed } from '../core/list-failed';
+import { LifeDatesView, RelatedPersonView, SearchHit } from '../core/models';
+import { loadOnOpen, readyValue } from '../core/route-load';
+import { SaveFooter } from '../core/save-footer';
+import { SessionService } from '../core/session.service';
+import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
+import { unnamedPersonName } from '../core/labels';
+import { PersonPicker } from '../edit/person-picker';
+import { lifeYears, relatedName } from '../persons/person-lines';
+
+/** The person entered as the user, whether the server gave them or a search did; a search hit carries no dates. */
+interface Self {
+  id: string;
+  name: string;
+  life: LifeDatesView | null;
+}
+
+function selfOf(person: RelatedPersonView | null | undefined): Self | null {
+  return person ? { id: person.personId, name: relatedName(person), life: person.life ?? null } : null;
+}
+
+/** The signed-in user's own preferences, one card for each area: for now who they are in the tree alone. */
+@Component({
+  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, ListFailed, PersonPicker, SaveFooter],
+  host: {
+    '(window:beforeunload)': 'onBeforeUnload($event)',
+  },
+  template: `
+    <div class="max-w-4xl space-y-6 pb-8">
+      <h1 class="text-2xl font-semibold tracking-tight">Preferences</h1>
+
+      @if (state(); as current) {
+        @if (current.status === 'failed') {
+          <app-list-failed what="your preferences" (again)="preferences.reload()" />
+        } @else if (current.status === 'ready') {
+          <form hlmCard aria-labelledby="self-heading" (submit)="$event.preventDefault(); save()">
+            <div hlmCardHeader>
+              <h2 hlmCardTitle id="self-heading">Who you are</h2>
+              <p hlmCardDescription>
+                Each person's page then says how they are related to you. Only you and the agents signed in as you are told.
+              </p>
+            </div>
+
+            <div hlmCardContent>
+              @if (shown(); as self) {
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="min-w-0 text-sm wrap-anywhere">
+                    <a class="font-medium underline-offset-4 hover:underline" [routerLink]="['/persons', self.id]">{{ self.name }}</a>
+                    @if (years(); as text) {
+                      <div class="text-muted-foreground">{{ text }}</div>
+                    }
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button hlmBtn type="button" variant="outline" size="sm" (click)="chooseAnother()">Choose someone else</button>
+                    <button hlmBtn type="button" variant="outline" size="sm" (click)="clear()">Clear</button>
+                  </div>
+                </div>
+              } @else {
+                <app-person-picker class="block max-w-md" [describes]="false" (picked)="pick($event)" />
+              }
+              @if (message(); as text) {
+                <div hlmAlert variant="destructive" class="mt-4">{{ text }}</div>
+              }
+            </div>
+
+            <div hlmCardFooter>
+              <app-save-footer [dirty]="dirty()" [justSaved]="justSaved()" [discardable]="picking() && saved() !== null" (discarded)="discard()">
+                <button hlmBtn type="submit" size="sm" [disabled]="!dirty()">Save</button>
+              </app-save-footer>
+            </div>
+          </form>
+        }
+      }
+    </div>
+  `,
+})
+export class PreferencesPage implements HasUnsavedChanges {
+  private readonly api = inject(ApiService);
+  private readonly edit = inject(EditService);
+  private readonly session = inject(SessionService);
+
+  protected readonly preferences = loadOnOpen(() => this.api.preferences());
+  protected readonly state = this.preferences.state;
+  private readonly loaded = readyValue(this.state);
+  /** The person the server gave. */
+  private readonly given = computed(() => selfOf(this.loaded()?.self.person));
+  /** The person the server last saved or sent, not the choice since; null while nobody is chosen. */
+  protected readonly saved = linkedSignal(() => this.given());
+  /** The person entered, which Save sends; null for nobody. */
+  private readonly entered = linkedSignal(() => this.given());
+  /** Whether the user asked to choose someone else than the person entered, and has not picked one. */
+  protected readonly picking = signal(false);
+  /** The person the card names, or null while it shows the search instead. */
+  protected readonly shown = computed(() => (this.picking() ? null : this.entered()));
+  /** The life years of the person named, when they are the one the server gave. */
+  protected readonly years = computed(() => {
+    const given = this.given();
+    return given && given.id === this.shown()?.id ? lifeYears(given.life) : null;
+  });
+  protected readonly dirty = computed(() => this.entered()?.id !== this.saved()?.id);
+  /** Why the last save was refused, or null. */
+  protected readonly message = signal<string | null>(null);
+  /** Shows a brief Saved indicator right after a save. */
+  protected readonly justSaved = signal(false);
+
+  /** Used by `unsavedChangesGuard` to warn before navigating away with unsaved edits. */
+  hasUnsavedChanges(): boolean {
+    return this.dirty();
+  }
+
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.dirty()) {
+      event.preventDefault();
+    }
+  }
+
+  protected pick(hit: SearchHit): void {
+    this.message.set(null);
+    this.entered.set({ id: hit.id, name: hit.untrusted.nameAsWritten ?? unnamedPersonName, life: null });
+    this.picking.set(false);
+  }
+
+  /** Opens the search, dropping a pick not yet saved. */
+  protected chooseAnother(): void {
+    this.message.set(null);
+    this.entered.set(this.saved());
+    this.picking.set(true);
+  }
+
+  protected clear(): void {
+    this.message.set(null);
+    this.entered.set(null);
+  }
+
+  protected discard(): void {
+    this.message.set(null);
+    this.justSaved.set(false);
+    this.picking.set(false);
+    this.entered.set(this.saved());
+  }
+
+  protected save(): void {
+    if (!this.dirty()) {
+      return;
+    }
+    this.message.set(null);
+    this.justSaved.set(false);
+    const self = this.entered();
+    this.edit.setSelf(self?.id ?? null).subscribe({
+      next: () => {
+        this.saved.set(self);
+        // What the user changed while the save was sent stays. An open search has nothing entered but the person saved.
+        if (this.picking()) {
+          this.entered.set(self);
+        }
+        this.session.user.update((user) => user && { ...user, personId: self?.id ?? null });
+        this.justSaved.set(true);
+      },
+      error: (error: unknown) => this.message.set(writeMessage(error)),
+    });
+  }
+}

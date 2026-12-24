@@ -1399,3 +1399,13 @@ export interface IssueListResult {
   checkedAt: string | null;
   mayBeOutOfDate: boolean;
 }
+
+/** The signed-in user's own preferences, by area. */
+export interface PreferencesView {
+  self: SelfPreferenceView;
+}
+
+/** Who the user is: the person in the tree they have said they are, or null while they have not. */
+export interface SelfPreferenceView {
+  person: RelatedPersonView | null;
+}

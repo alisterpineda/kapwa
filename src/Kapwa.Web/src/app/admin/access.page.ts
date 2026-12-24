@@ -1,7 +1,7 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideRotateCcw, lucideTriangleAlert } from '@ng-icons/lucide';
+import { lucideRotateCcw, lucideTriangleAlert } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -16,6 +16,7 @@ import { ListFailed } from '../core/list-failed';
 import { AdminAccessView, AudienceSettingsView, LivingPeopleSettingsView } from '../core/models';
 import { OpenIssueCounts } from '../core/open-issue-counts';
 import { loadOnOpen } from '../core/route-load';
+import { SaveFooter } from '../core/save-footer';
 import { SessionService } from '../core/session.service';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { askToConfirm } from '../edit/open-dialog';
@@ -79,10 +80,11 @@ function levelLabel(level: AudienceSettingsView['level']): string {
     HlmSwitchImports,
     HlmTabsImports,
     ListFailed,
+    SaveFooter,
     AudienceFields,
     AudiencePreview,
   ],
-  providers: [provideIcons({ lucideCheck, lucideRotateCcw, lucideTriangleAlert })],
+  providers: [provideIcons({ lucideRotateCcw, lucideTriangleAlert })],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -252,22 +254,10 @@ function levelLabel(level: AudienceSettingsView['level']): string {
               </div>
             }
 
-            <div hlmCardFooter class="justify-between gap-3">
-              <div class="flex items-center gap-2 text-xs">
-                @if (dirty()) {
-                  <span class="bg-primary inline-block size-1.5 rounded-full" aria-hidden="true"></span>
-                  <span class="font-medium">Unsaved changes</span>
-                } @else if (justSaved()) {
-                  <ng-icon name="lucideCheck" class="text-sm" aria-hidden="true" />
-                  <span class="font-medium">Saved</span>
-                }
-              </div>
-              <div class="flex items-center gap-2">
-                @if (dirty()) {
-                  <button hlmBtn type="button" variant="outline" size="sm" (click)="discardLiving()">Discard</button>
-                }
+            <div hlmCardFooter>
+              <app-save-footer [dirty]="dirty()" [justSaved]="justSaved()" (discarded)="discardLiving()">
                 <button hlmBtn type="button" size="sm" [disabled]="!dirty() || !recentDeaths().valid" (click)="saveLiving()">Save</button>
-              </div>
+              </app-save-footer>
             </div>
           </section>
         }

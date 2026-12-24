@@ -253,6 +253,7 @@ app.MapAccess();
 app.MapSystem();
 app.MapUsers();
 app.MapPersons();
+app.MapPreferences();
 app.MapFacts();
 app.MapRelationships();
 app.MapAssociations();

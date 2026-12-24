@@ -24,6 +24,7 @@ import {
   SearchHit,
 } from '../core/models';
 import { Loaded, Pair, failedLoad, loadMergeableByRoute, loadOn, namePageWhenLoaded, pairInAddress, readyValue } from '../core/route-load';
+import { SessionService } from '../core/session.service';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
 import { NameWithParts } from './name-with-parts';
@@ -281,6 +282,7 @@ function failedComparison(error: unknown): Comparison {
 export class MergePersonPage {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
+  private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   /**
@@ -388,6 +390,7 @@ export class MergePersonPage {
     const body = { intoPersonId: preview.into.id, fingerprint: preview.fingerprint, choices: this.sent(preview) };
     const request = this.edits.mergePerson(preview.person.id, body).pipe(
       tap({
+        next: () => this.followSelf(preview),
         error: (error: unknown) => {
           if (error instanceof HttpErrorResponse && changedCodes.includes(error.error?.code)) {
             this.again.next();
@@ -396,6 +399,11 @@ export class MergePersonPage {
       }),
     );
     this.write().run(request, () => void this.router.navigate(['/persons', preview.into.id]));
+  }
+
+  /** When the person merged away is the one the user said they are, the session now names the person kept. */
+  private followSelf(preview: PersonMergePreview): void {
+    this.session.user.update((user) => (user?.personId === preview.person.id ? { ...user, personId: preview.into.id } : user));
   }
 
   /** The choices as the merge takes them, holding only the fields the two differ in. */

@@ -1,10 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideWaypoints } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Observable, Subject } from 'rxjs';
+import { Observable, Subject, map, of } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
@@ -18,7 +18,7 @@ import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, Per
 import { isDeadByOwnFacts, label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
-import { loadMergeableByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { loadMergeableByRoute, loadOn, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { ConfirmContext, Confirmations } from '../edit/confirm-dialog';
@@ -78,6 +78,39 @@ export class PersonPage {
   protected readonly memos = computed(() => {
     const kept = this.keptMemos();
     return kept && kept.personId === this.readyPerson()?.id ? kept.memos : [];
+  });
+
+  /** The person in the tree the user has said they are, and null while they have not. */
+  private readonly selfId = computed(() => this.session.user()?.personId ?? null);
+  /** The person as read and who the user is; a new one each time either changes, so the relationship is read again. */
+  private readonly kinAsked = computed(() => ({ person: this.readyPerson(), selfId: this.selfId() }));
+  /** The closest way the person shown is related to the user, as last read, and what it was read for. */
+  private readonly kinRead = loadOn<
+    { person: PersonView | null; selfId: string | null },
+    { person: PersonView; selfId: string; kin: string | undefined } | null
+  >(
+    toObservable(this.kinAsked),
+    ({ person, selfId }) =>
+      person && selfId && selfId !== person.id
+        ? this.api.kinship(selfId, person.id).pipe(map((view) => ({ person, selfId, kin: view.connections[0]?.kin })))
+        : of(null),
+    () => null,
+    null,
+  );
+  /**
+   * What the header says the person is to the user, nothing while that is read. An answer counts only for the very read
+   * of the person it was asked for, so none shows on another person's page.
+   */
+  protected readonly kin = computed(() => {
+    const { person, selfId } = this.kinAsked();
+    if (!person || !selfId) {
+      return null;
+    }
+    if (person.id === selfId) {
+      return { text: 'This is you', link: false };
+    }
+    const read = this.kinRead();
+    return read?.person === person && read.selfId === selfId && read.kin ? { text: `Your ${read.kin}`, link: true } : null;
   });
 
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });

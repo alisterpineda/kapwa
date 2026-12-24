@@ -1,0 +1,219 @@
+import '../testing/layout';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { expect, vi } from 'vitest';
+import { routes } from '../app.routes';
+import { BrowserLocation } from '../core/browser-location';
+import { RelatedPersonView, SearchHit } from '../core/models';
+import { SessionService } from '../core/session.service';
+import { findButton, noContent } from '../testing/dialog';
+import { openRequest, pendingRequest } from '../testing/http';
+
+const nora: RelatedPersonView = {
+  personId: 'p1',
+  sex: 'female',
+  untrusted: { nameAsWritten: 'Nora Ellis' },
+  life: { birth: { sortDate: '1950-01-01', year: 1950 } as never, death: null },
+};
+
+function hit(id: string, name: string): SearchHit {
+  return { id, sex: 'female', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null } };
+}
+
+describe('PreferencesPage', () => {
+  const assign = vi.fn<(url: string) => void>();
+  let http: HttpTestingController;
+  let harness: RouterTestingHarness;
+  let root: HTMLElement;
+
+  beforeEach(async () => {
+    assign.mockReset();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+        { provide: BrowserLocation, useValue: { assign, href: () => 'http://localhost:4200/preferences', path: () => '/preferences' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+  });
+
+  async function draw(): Promise<void> {
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  /** Opens the page as a viewer who has chosen `person`. */
+  async function open(person: RelatedPersonView | null): Promise<void> {
+    const navigation = harness.navigateByUrl('/preferences');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'viewer', role: 'viewer', personId: person?.personId ?? null });
+    (await pendingRequest(http, '/api/preferences')).flush({ self: { person } });
+    await navigation;
+    await draw();
+    root = harness.routeNativeElement as HTMLElement;
+  }
+
+  const textOf = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim();
+  const save = () => findButton(root, 'Save')!;
+  const picker = () => root.querySelector('app-person-picker');
+  const chosenLink = () => root.querySelector<HTMLAnchorElement>('a[href^="/persons/"]');
+
+  async function press(text: string): Promise<void> {
+    findButton(root, text)!.click();
+    await draw();
+  }
+
+  async function pick(id: string, name: string): Promise<void> {
+    const box = root.querySelector<HTMLInputElement>('#person-picker-search')!;
+    box.value = name;
+    findButton(root, 'Search')!.click();
+    (await openRequest(http, (r) => r.url === '/api/search')).flush({ kind: 'person', truncated: false, results: [hit(id, name)] });
+    await draw();
+    root.querySelector<HTMLButtonElement>('button.hit')!.click();
+    await draw();
+  }
+
+  async function put(): Promise<unknown> {
+    save().click();
+    const request = await pendingRequest(http, '/api/preferences/self');
+    expect(request.request.method).toBe('PUT');
+    request.flush(null, noContent);
+    await draw();
+    return request.request.body;
+  }
+
+  it('saves who the user is and tells the session', async () => {
+    await open(null);
+    expect(root.querySelector('h1')?.textContent).toBe('Preferences');
+    expect(root.querySelector('h2')?.textContent?.trim()).toBe('Who you are');
+    expect(save().disabled).toBe(true);
+    expect(findButton(root, 'New person')).toBeUndefined();
+
+    await pick('p2', 'Mabel Whitlock');
+    expect(picker()).toBeNull();
+    expect(chosenLink()!.getAttribute('href')).toBe('/persons/p2');
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+    expect(root.textContent).toContain('Unsaved changes');
+
+    expect(await put()).toEqual({ personId: 'p2' });
+    expect(root.textContent).toContain('Saved');
+    expect(root.textContent).not.toContain('Unsaved changes');
+    expect(save().disabled).toBe(true);
+    expect(TestBed.inject(SessionService).user()!.personId).toBe('p2');
+  });
+
+  it('clears the choice', async () => {
+    await open(nora);
+    expect(textOf(chosenLink()!)).toBe('Nora Ellis');
+    expect(root.textContent).toContain('b. 1950');
+
+    await press('Clear');
+    expect(picker()).not.toBeNull();
+    expect(root.textContent).toContain('Unsaved changes');
+
+    expect(await put()).toEqual({ personId: null });
+    expect(picker()).not.toBeNull();
+    expect(findButton(root, 'Discard')).toBeUndefined();
+    expect(TestBed.inject(SessionService).user()!.personId).toBeNull();
+  });
+
+  it('keeps the saved person on Discard', async () => {
+    await open(nora);
+    await press('Choose someone else');
+    await pick('p2', 'Mabel Whitlock');
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+    expect(root.textContent).not.toContain('b. 1950');
+
+    await press('Discard');
+    expect(textOf(chosenLink()!)).toBe('Nora Ellis');
+    expect(findButton(root, 'Discard')).toBeUndefined();
+
+    await press('Choose someone else');
+    expect(picker()).not.toBeNull();
+    expect(save().disabled).toBe(true);
+    expect(root.textContent).not.toContain('Unsaved changes');
+
+    await press('Discard');
+    expect(picker()).toBeNull();
+    expect(textOf(chosenLink()!)).toBe('Nora Ellis');
+    http.expectNone('/api/preferences/self');
+  });
+
+  it('drops a pick not yet saved on Choose someone else', async () => {
+    await open(nora);
+    await press('Choose someone else');
+    await pick('p2', 'Mabel Whitlock');
+
+    await press('Choose someone else');
+    expect(picker()).not.toBeNull();
+    expect(save().disabled).toBe(true);
+    expect(root.textContent).not.toContain('Unsaved changes');
+  });
+
+  it('shows why a save was refused and keeps the pick', async () => {
+    await open(null);
+    await pick('p2', 'Mabel Whitlock');
+    save().click();
+    (await pendingRequest(http, '/api/preferences/self')).flush(
+      { code: 'record_not_found', message: 'The person does not exist.' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await draw();
+    expect(root.querySelector('[hlmAlert]')?.textContent).toContain('The person does not exist.');
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+    expect(TestBed.inject(SessionService).user()!.personId).toBeNull();
+  });
+
+  it('keeps what the user changed while a save was being sent', async () => {
+    await open(nora);
+    await press('Choose someone else');
+    await pick('p2', 'Mabel Whitlock');
+    save().click();
+    const cleared = await pendingRequest(http, '/api/preferences/self');
+    await press('Clear');
+    cleared.flush(null, noContent);
+    await draw();
+    expect(picker()).not.toBeNull();
+    expect(root.textContent).toContain('Unsaved changes');
+    expect(await put()).toEqual({ personId: null });
+
+    await pick('p2', 'Mabel Whitlock');
+    save().click();
+    const searching = await pendingRequest(http, '/api/preferences/self');
+    await press('Choose someone else');
+    searching.flush(null, noContent);
+    await draw();
+    expect(picker()).not.toBeNull();
+    expect(root.textContent).not.toContain('Unsaved changes');
+    await press('Discard');
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+  });
+
+  it.each(['Choose someone else', 'Clear'])('takes the refusal of one person off the card on %s', async (button) => {
+    await open(null);
+    await pick('p2', 'Mabel Whitlock');
+    save().click();
+    (await pendingRequest(http, '/api/preferences/self')).flush(
+      { code: 'record_not_found', message: 'The person does not exist.' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await draw();
+    expect(root.querySelector('[hlmAlert]')).not.toBeNull();
+
+    await press(button);
+    expect(root.querySelector('[hlmAlert]')).toBeNull();
+  });
+
+  it('sends a visitor to sign in', async () => {
+    void harness.navigateByUrl('/preferences');
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: true, memos: true });
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/api/auth/login?returnUrl=http%3A%2F%2Flocalhost%3A4200%2Fpreferences'));
+    http.expectNone('/api/preferences');
+  });
+});

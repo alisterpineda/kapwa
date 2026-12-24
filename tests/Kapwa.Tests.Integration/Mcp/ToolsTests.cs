@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -44,6 +45,36 @@ public class ToolsTests(PostgresFixture postgres)
             Assert.Equal("agent-b", content.GetProperty("clientId").GetString());
             Assert.False(content.TryGetProperty("clientName", out _));
             Assert.False(content.TryGetProperty("scopes", out _));
+        }
+    }
+
+    [Fact]
+    public async Task Who_am_i_gives_the_person_the_user_says_they_are()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        (string otherToken, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        await using McpClient other = await McpTestClient.ConnectAsync(factory, otherToken);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+
+        Assert.Null(await PersonIdAsync(client));
+
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        HttpResponseMessage chosen = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/preferences/self", new { personId = person }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, chosen.StatusCode);
+
+        Assert.Equal(person, await PersonIdAsync(client));
+        Assert.Null(await PersonIdAsync(other));
+
+        async Task<Guid?> PersonIdAsync(McpClient asked)
+        {
+            JsonElement answer = await McpTestClient.CallOkAsync(asked, "who_am_i", "{}", ct);
+            return answer.TryGetProperty("personId", out JsonElement personId) && personId.ValueKind != JsonValueKind.Null
+                ? personId.GetGuid()
+                : null;
         }
     }
 

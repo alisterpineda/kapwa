@@ -724,6 +724,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "Repositories",
                 "SourceFileHoldings",
                 "Sources",
+                "UserPreferences",
                 "Users",
             ],
             tables);

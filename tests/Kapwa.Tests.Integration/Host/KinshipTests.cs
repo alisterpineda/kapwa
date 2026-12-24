@@ -19,7 +19,7 @@ public class KinshipTests(PostgresFixture postgres)
     public async Task The_read_says_how_two_people_are_related_and_what_each_link_rests_on()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using Tree tree = await Tree.CreateAsync(postgres, ct);
+        await using Tree tree = await Tree.CreateAsync(postgres);
 
         // A married couple have the children A and B, and a third by a disproven link. C is A's child; D is B's and E is D's.
         Guid g1 = await tree.PersonAsync("Gregorio", "male", ct);
@@ -82,7 +82,7 @@ public class KinshipTests(PostgresFixture postgres)
     public async Task The_read_takes_couples_from_their_facts()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using Tree tree = await Tree.CreateAsync(postgres, ct);
+        await using Tree tree = await Tree.CreateAsync(postgres);
 
         async Task<(Guid Husband, Guid Wife)> PairAsync() =>
             (await tree.PersonAsync("Husband", "male", ct), await tree.PersonAsync("Wife", "female", ct));
@@ -146,7 +146,7 @@ public class KinshipTests(PostgresFixture postgres)
     public async Task What_only_a_private_citation_backs_is_not_called_unsourced()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using Tree tree = await Tree.CreateAsync(postgres, ct);
+        await using Tree tree = await Tree.CreateAsync(postgres);
         Guid husband = await tree.PersonAsync("Husband", "male", ct);
         Guid wife = await tree.PersonAsync("Wife", "female", ct);
         Guid child = await tree.PersonAsync("Child", "male", ct);
@@ -171,7 +171,7 @@ public class KinshipTests(PostgresFixture postgres)
     public async Task The_read_refuses_and_follows_merges()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using Tree tree = await Tree.CreateAsync(postgres, ct);
+        await using Tree tree = await Tree.CreateAsync(postgres);
         Guid parent = await tree.PersonAsync("Parent", "female", ct);
         Guid child = await tree.PersonAsync("Child", "male", ct);
         Guid duplicate = await tree.PersonAsync("Child again", "male", ct);
@@ -207,7 +207,7 @@ public class KinshipTests(PostgresFixture postgres)
     public async Task The_read_gives_ten_ways_and_counts_the_rest()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        await using Tree tree = await Tree.CreateAsync(postgres, ct);
+        await using Tree tree = await Tree.CreateAsync(postgres);
         Guid p = await tree.PersonAsync("P", "male", ct);
         Guid q = await tree.PersonAsync("Q", "male", ct);
         List<(Guid, Guid, string, string?)> links = [];
@@ -244,42 +244,18 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
     }
 
-    // An instance with an editor who writes the tree and a viewer who reads it.
-    private sealed class Tree : IAsyncDisposable
+    // The tree of an instance, which its editor writes and its viewer reads.
+    private sealed class Tree(TestInstance instance) : IAsyncDisposable
     {
-        private readonly Actor actor;
+        public KapwaApiFactory Factory => instance.Factory;
 
-        private Tree(KapwaApiFactory factory, Actor actor, HttpClient editor, HttpClient viewer)
-        {
-            Factory = factory;
-            this.actor = actor;
-            Editor = editor;
-            Viewer = viewer;
-        }
+        public HttpClient Editor => instance.Editor;
 
-        public KapwaApiFactory Factory { get; }
+        public HttpClient Viewer => instance.Viewer;
 
-        public HttpClient Editor { get; }
+        public static async Task<Tree> CreateAsync(PostgresFixture postgres) => new(await TestInstance.CreateAsync(postgres));
 
-        public HttpClient Viewer { get; }
-
-        public static async Task<Tree> CreateAsync(PostgresFixture postgres, CancellationToken ct)
-        {
-            KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
-            (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-            (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
-            return new Tree(
-                factory,
-                new Actor(editor.Id, editor.UserName!, "test"),
-                await WebTestClient.SignedInAsync(factory, editor.Id),
-                await WebTestClient.SignedInAsync(factory, viewer.Id));
-        }
-
-        public async Task<Guid> PersonAsync(string name, string sex, CancellationToken ct)
-        {
-            await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-            return await TestTrees.AddPersonAsync(scope.ServiceProvider, actor, name, sex, ct);
-        }
+        public Task<Guid> PersonAsync(string name, string sex, CancellationToken ct) => instance.PersonAsync(name, sex, ct);
 
         public Task MarriageAsync(Guid husband, Guid wife, CancellationToken ct) =>
             CoupleFactAsync(Vocabulary.Marriage, "1900", husband, wife, ct);
@@ -288,7 +264,7 @@ public class KinshipTests(PostgresFixture postgres)
         {
             await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
             await new TestCreates(scope.ServiceProvider).FactAsync(
-                actor,
+                instance.Actor,
                 new NewFact(type, [new NewFactParticipant(husband, Vocabulary.Spouse), new NewFactParticipant(wife, Vocabulary.Spouse)], Date: date),
                 ct);
         }
@@ -298,7 +274,7 @@ public class KinshipTests(PostgresFixture postgres)
             await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
             await TestWrites.RunAsync(
                 scope.ServiceProvider,
-                actor,
+                instance.Actor,
                 async (writes, token) =>
                 {
                     foreach ((Guid parent, Guid child, string type, string? status) in links)
@@ -312,11 +288,6 @@ public class KinshipTests(PostgresFixture postgres)
         public Task<JsonElement> KinshipAsync(Guid personId, Guid otherPersonId, CancellationToken ct) =>
             WebTestClient.GetOkAsync(Viewer, $"/api/persons/{personId}/kinship?to={otherPersonId}", ct);
 
-        public async ValueTask DisposeAsync()
-        {
-            Editor.Dispose();
-            Viewer.Dispose();
-            await Factory.DisposeAsync();
-        }
+        public ValueTask DisposeAsync() => instance.DisposeAsync();
     }
 }

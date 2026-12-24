@@ -6,7 +6,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, MemoTableItem, IssueView } from '../core/models';
+import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, MemoTableItem, IssueView, KinshipView } from '../core/models';
 import { answerDiscardQuestion, cancelDialog, clickOutside, confirmDialog, dialogDrawn, dialogGone, findButton, hostConfirmations, menuItem, noContent, openMenuFrom, openRowMenu, pressEscape, typeInto } from '../testing/dialog';
 import { loadOnTryAgain } from '../testing/failed-load';
 import { pendingRequest } from '../testing/http';
@@ -325,6 +325,108 @@ describe('PersonPage', () => {
     const link = Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Relationship')!;
     expect(link?.getAttribute('href')).toBe('/persons/p1/relationship');
     expect(textOf(link.previousElementSibling!)).toBe('Tree');
+  });
+
+  /** Waits for the page's read of how the person shown is related to p9, whom the user has said they are. */
+  const kinshipRead = (personId = 'p1') => pendingRequest(http, `/api/persons/p9/kinship?to=${personId}`);
+
+  /** What the server answers when `kin` is the closest way the person is related to p9, and there is none for null. */
+  const kinship = (kin: string | null, personId = 'p1'): KinshipView => ({
+    personId: 'p9',
+    otherPersonId: personId,
+    people: [],
+    connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null }] : [],
+    more: 0,
+  });
+
+  /** The line under the life line that says what the person is to the user, or null. */
+  const kinLine = () => harness.routeNativeElement!.querySelector('app-person-header .kin');
+
+  async function draw(): Promise<void> {
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  it('says what the person is to the user who has said who they are', async () => {
+    signInAs('editor', 'p9');
+    const born = fact('b1', 'birth', 'event', { date: dated('1891-03-03', '1891-03-03') });
+    const relationships = [relationship('r3', 'child', { id: 'p5', name: 'Agustin Alagon', sex: 'male' })];
+    const el = await open(person({ facts: [born], relationships }));
+    (await kinshipRead()).flush(kinship('great-grandfather'));
+    await draw();
+
+    expect(textOf(kinLine()!)).toBe('Your great-grandfather');
+    expect(kinLine()!.querySelector('a')!.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
+    expect(kinLine()!.previousElementSibling!.classList).toContain('life-line');
+    expect(kinLine()!.nextElementSibling!.classList).toContain('identity');
+
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-person-details-dialog');
+    document.body.querySelector<HTMLButtonElement>('app-person-details-dialog button[type="submit"]')!.click();
+    http.expectOne(url).flush(null, noContent);
+    (await pendingRequest(http, url)).flush(person());
+    (await kinshipRead()).flush(kinship('grandfather'));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(textOf(kinLine()!)).toBe('Your grandfather');
+    });
+  });
+
+  it("keeps one person's relationship off the next person's page", async () => {
+    signInAs('viewer', 'p9');
+    await open(person());
+    const first = await kinshipRead();
+
+    const toSecond = harness.navigateByUrl('/persons/p2');
+    (await pendingRequest(http, '/api/persons/p2')).flush(person({ id: 'p2' }));
+    const second = await kinshipRead('p2');
+    expect(first.cancelled).toBe(true);
+    second.flush(kinship('aunt', 'p2'));
+    await toSecond;
+    await draw();
+    await answerMemos([]);
+    expect(textOf(kinLine()!)).toBe('Your aunt');
+
+    const toThird = harness.navigateByUrl('/persons/p3');
+    (await pendingRequest(http, '/api/persons/p3')).flush(person({ id: 'p3' }));
+    const third = await kinshipRead('p3');
+    harness.detectChanges();
+    expect(kinLine()).toBeNull();
+    third.flush(kinship(null, 'p3'));
+    await toThird;
+    await draw();
+    await answerMemos([]);
+    expect(kinLine()).toBeNull();
+  });
+
+  it("says This is you on the user's own page", async () => {
+    signInAs('viewer', 'p1');
+    await open(person());
+
+    expect(textOf(kinLine()!)).toBe('This is you');
+    expect(kinLine()!.querySelector('a')).toBeNull();
+    http.expectNone((r) => r.url.endsWith('/kinship'));
+  });
+
+  it.each([
+    { outcome: 'no relationship is found', body: kinship(null), status: 200 },
+    { outcome: 'the read fails', body: null, status: 500 },
+  ])('leaves the line out when $outcome', async ({ body, status }) => {
+    signInAs('viewer', 'p9');
+    const el = await open(person());
+    (await kinshipRead()).flush(body, { status, statusText: 'Answered' });
+    await draw();
+
+    expect(kinLine()).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('asks for no relationship when the user has not said who they are', async () => {
+    signInAs('viewer');
+    await open(person());
+
+    expect(kinLine()).toBeNull();
+    http.expectNone((r) => r.url.endsWith('/kinship'));
   });
 
   it('shows an editor the Edit button of the person', async () => {

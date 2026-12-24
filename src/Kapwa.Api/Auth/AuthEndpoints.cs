@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Kapwa.Api.Rest;
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 using Kapwa.Core.Settings;
 
 using Microsoft.AspNetCore.Antiforgery;
@@ -12,9 +13,9 @@ using Microsoft.Extensions.Options;
 
 namespace Kapwa.Api.Auth;
 
-// Who is signed in, whether they are given source files and memos, and the version of Kapwa they are signed in to, which only
-// a signed-in user is told.
-public sealed record MeResponse(Guid UserId, string UserName, string Role, string Version, bool SourceFiles, bool Memos);
+// Who is signed in, whether they are given source files and memos, the version of Kapwa they are signed in to, which only
+// a signed-in user is told, and the person in the tree they say they are, if any.
+public sealed record MeResponse(Guid UserId, string UserName, string Role, string Version, bool SourceFiles, bool Memos, Guid? PersonId);
 
 public sealed class WebWriteMetadata;
 
@@ -121,7 +122,8 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> MeAsync(
-        ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery, InstanceSettings settings, CancellationToken ct)
+        ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery, InstanceSettings settings,
+        PreferencesService preferences, CancellationToken ct)
     {
         AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(context);
         context.Response.Cookies.Append(
@@ -137,7 +139,8 @@ public static class AuthEndpoints
             UserRoles.Wire(ActorClaims.RoleOf(user)),
             BuildVersion.Current,
             SourceFiles: reads.SourceFiles,
-            Memos: reads.Memos));
+            Memos: reads.Memos,
+            PersonId: await preferences.SelfPersonIdAsync(actor.UserId, ct)));
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery, SignInManager<User> signIn)

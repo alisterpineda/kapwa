@@ -54,6 +54,12 @@ function guardBy(allowed: (session: SessionService) => boolean, elsewhere: strin
 /** For a page that reads the tree; a user with no role to read with waits for an admin. */
 export const readGuard = guardBy((session) => session.canRead(), '/waiting');
 
+/**
+ * For a page about the signed-in user's own settings, which a visitor has none of, even while public access is on; a
+ * user with no role to read with waits for an admin.
+ */
+export const signedInGuard = guardBy((session) => session.user() !== null && session.canRead(), '/waiting');
+
 /** For a page that adds a record; a user who only reads goes to the start page. */
 export const editGuard = guardBy((session) => session.canEdit(), '/');
 

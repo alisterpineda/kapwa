@@ -117,6 +117,18 @@ describe('App', () => {
     expect(document.body.querySelector('[data-app-version]')).toBeNull();
   });
 
+  it('offers the preferences in the user menu', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    const item = await menuItem(root, fixture, 'Preferences');
+    expect(item).toBeDefined();
+
+    item!.click();
+    (await pendingRequest(http, '/api/preferences')).flush({ self: { person: null } });
+    await settled(fixture);
+    expect(TestBed.inject(Router).url).toBe('/preferences');
+  });
+
   it('shows no list of trees and never asks for one', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);

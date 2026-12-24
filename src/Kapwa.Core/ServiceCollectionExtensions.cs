@@ -67,6 +67,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(new MediaLimits(maxHoldingFileBytes));
         services.AddScoped<MediaService>();
         services.AddScoped<InstanceSettings>();
+        services.AddScoped<UserPreferences>();
+        services.AddScoped<PreferencesService>();
         return services;
     }
 }

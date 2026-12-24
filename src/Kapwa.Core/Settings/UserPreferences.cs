@@ -1,0 +1,44 @@
+using Kapwa.Core.Model;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Kapwa.Core.Settings;
+
+// Reads and writes a user's preferences, one area at a time. They are not part of the tree, so no write of them runs in a write run.
+public sealed class UserPreferences(KapwaDbContext db)
+{
+    // An area with no row reads as its defaults.
+    public async Task<T> GetAsync<T>(Guid userId, CancellationToken ct)
+        where T : IPreferencesArea, new()
+    {
+        string key = T.Key;
+        string? value = await db.UserPreferenceRows.AsNoTracking()
+            .Where(p => p.UserId == userId && p.Key == key)
+            .Select(p => p.Value)
+            .SingleOrDefaultAsync(ct);
+        return AreaJson.Read<T>(value);
+    }
+
+    // Reads the area and applies the change under a lock, so two changes to different parts of one area at once both stay.
+    public async Task UpdateAsync<T>(Guid userId, Action<T> change, CancellationToken ct)
+        where T : IPreferencesArea, new()
+    {
+        string key = T.Key;
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        await RecordLocks.LockPreferencesAsync(db, ct);
+        UserPreference? row = await db.UserPreferenceRows.SingleOrDefaultAsync(p => p.UserId == userId && p.Key == key, ct);
+        string json = AreaJson.Change(row?.Value, change);
+        if (row is null)
+        {
+            db.UserPreferenceRows.Add(new UserPreference { UserId = userId, Key = key, Value = json });
+        }
+        else
+        {
+            row.Value = json;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+}

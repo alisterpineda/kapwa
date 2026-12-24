@@ -3,8 +3,10 @@ using Kapwa.Core.Reads;
 
 namespace Kapwa.Core.Services;
 
-public class IdentityService(IReadProjection projection)
+public class IdentityService(IReadProjection projection, PreferencesService preferences)
 {
-    public WhoAmIResult WhoAmI(Actor actor, UserRole role) =>
-        projection.Project(AudienceRules.FullFor(actor), new WhoAmIResult(actor.UserId, actor.UserName, actor.ClientId, UserRoles.Wire(role)))!;
+    public async Task<WhoAmIResult> WhoAmIAsync(Actor actor, UserRole role, CancellationToken ct) =>
+        projection.Project(
+            AudienceRules.FullFor(actor),
+            new WhoAmIResult(actor.UserId, actor.UserName, actor.ClientId, UserRoles.Wire(role), await preferences.SelfPersonIdAsync(actor.UserId, ct)))!;
 }

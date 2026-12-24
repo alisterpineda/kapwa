@@ -25,6 +25,7 @@ public class MaskingReadProjection : IReadProjection
             MediaView media => MaskMedia(rules, media),
             SearchResult search => MaskSearch(rules, search),
             MemoView memo => MaskMemo(rules, memo),
+            PreferencesView preferences => MaskPreferences(rules, preferences),
             _ => value,
         };
         return (T?)projected;
@@ -33,6 +34,10 @@ public class MaskingReadProjection : IReadProjection
     // A source file the audience may not read is withheld whole, so its bytes are never opened.
     private static MediaView? MaskMedia(AudienceRules rules, MediaView media) =>
         media.SourceId is not null && !rules.ShowsSourceFiles ? null : media;
+
+    // The person a user says they are by their masked name, as any other relative.
+    private static PreferencesView MaskPreferences(AudienceRules rules, PreferencesView preferences) =>
+        preferences.Self.Person is not { } person ? preferences : preferences with { Self = new SelfPreferenceView(MaskRelated(rules, person)) };
 
     // A memo's people by their masked names. The read has already dropped and stripped its facts, which takes their roles.
     private static MemoView MaskMemo(AudienceRules rules, MemoView memo) =>

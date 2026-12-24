@@ -10,7 +10,7 @@ import { findButton, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 import { associationView, personView, relationshipView } from '../testing/person';
 import { missingRecordNotice } from '../testing/missing-record';
-import { Role } from '../core/session.service';
+import { Role, SessionService } from '../core/session.service';
 
 const previewUrl = '/api/persons/p1/merge-preview';
 
@@ -112,8 +112,8 @@ describe('MergePersonPage', () => {
   const root = () => harness.routeNativeElement as HTMLElement;
   const textOf = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim();
 
-  async function answerSignIn(role: Role): Promise<void> {
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: role, role });
+  async function answerSignIn(role: Role, personId: string | null = null): Promise<void> {
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: role, role, personId });
   }
 
   async function draw(): Promise<void> {
@@ -280,6 +280,22 @@ describe('MergePersonPage', () => {
     expect(request.request.body).toEqual({ intoPersonId: 'p2', fingerprint: 'abc', choices: { name: 'into', notes: 'both', personFactTypes: ['birth'] } });
     request.flush(null, noContent);
     await vi.waitFor(() => expect(url()).toBe('/persons/p2'));
+  });
+
+  it('keeps who the user is when their own person is merged', async () => {
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/persons/p1/merge?into=p2');
+    await answerSignIn('editor', 'p1');
+    await navigation;
+    (await pendingRequest(http, '/api/persons/p1')).flush(anna);
+    await draw();
+    (await previewRequest()).flush(preview());
+    await draw();
+
+    findButton(root(), 'Merge')!.click();
+    (await mergeRequest()).flush(null, noContent);
+    await vi.waitFor(() => expect(url()).toBe('/persons/p2'));
+    expect(TestBed.inject(SessionService).user()!.personId).toBe('p2');
   });
 
   it('offers the sex and the photo when they differ, and leaves the choices out when nothing does', async () => {

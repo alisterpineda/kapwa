@@ -31,7 +31,7 @@
           }
           <div class="min-w-0 space-y-1">
             <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ personName(person) }}</h1>
-            <app-person-header class="block space-y-0.5" [person]="person" />
+            <app-person-header class="block space-y-0.5" [person]="person" [kin]="kin()" />
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">

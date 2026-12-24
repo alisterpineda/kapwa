@@ -14,6 +14,8 @@ export interface SessionUser {
   userId: string;
   userName: string;
   role: Role;
+  /** The ID of the person in the tree the user has said they are; null or absent while they have not. */
+  personId?: string | null;
   /** The version of Kapwa the API is running, such as `0.1.0+abc1234`; absent when the API does not say. */
   version?: string;
 }

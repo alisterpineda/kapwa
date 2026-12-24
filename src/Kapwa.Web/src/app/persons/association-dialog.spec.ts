@@ -60,9 +60,30 @@ describe('AssociationDialog', () => {
   beforeEach(() => close.mockReset());
   afterEach(() => http.verify());
 
-  it('asks no side for a role that reads the same both ways and means the same from either person', () => {
-    const { fixture, el, save, sides } = create({ personId: 'p1', personName: 'Maria Santos' });
+  it('asks for a role before it saves a new association', () => {
+    const { fixture, el, save, sides, role } = create({ personId: 'p1', personName: 'Maria Santos' });
     chooseJuan(fixture, el);
+    const select = el.querySelector<HTMLSelectElement>('#association-role')!;
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0].textContent!.trim()).toBe('Choose a role');
+
+    save().click();
+    fixture.detectChanges();
+    http.expectNone('/api/persons/p1/associations');
+    expect(el.textContent).toContain('Choose a role.');
+    expect(sides()).toEqual([]);
+
+    role('friend');
+    expect(el.textContent).not.toContain('Choose a role.');
+    save().click();
+    const post = http.expectOne('/api/persons/p1/associations');
+    expect(post.request.body).toEqual({ toPersonId: 'p2', role: 'friend' });
+  });
+
+  it('asks no side for a role that reads the same both ways and means the same from either person', () => {
+    const { fixture, el, save, sides, role } = create({ personId: 'p1', personName: 'Maria Santos' });
+    chooseJuan(fixture, el);
+    role('friend');
     expect(sides()).toEqual([]);
 
     save().click();

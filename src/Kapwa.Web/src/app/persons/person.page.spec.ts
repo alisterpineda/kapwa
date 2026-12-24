@@ -7,7 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, MemoTableItem, IssueView } from '../core/models';
-import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openMenuFrom, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
@@ -2183,6 +2183,7 @@ describe('PersonPage', () => {
         await settle(el);
         expect(associationDialog().querySelector('h2')!.textContent!.trim()).toBe('Add association');
         expect(Array.from(associationDialog().querySelectorAll<HTMLOptionElement>('#association-role option')).map(textOf)).toEqual([
+          'Choose a role',
           'Friend',
           'Neighbour',
           'Employer',
@@ -2220,7 +2221,9 @@ describe('PersonPage', () => {
         const el = await open(person());
         findButton(el.querySelector('app-associations-rail')!, 'Add association')!.click();
         await settle(el);
-        expect((associationDialog().querySelector<HTMLSelectElement>('#association-role'))!.value).toBe('friend');
+        expect((associationDialog().querySelector<HTMLSelectElement>('#association-role'))!.value).toBe('');
+        choose('#association-role', 'friend');
+        TestBed.tick();
         expect(associationDialog().querySelectorAll('input[type="radio"]').length).toBe(0);
         expect(findButton(associationDialog(), 'New person')).toBeUndefined();
         choose('#association-role', 'employer');
@@ -2464,10 +2467,38 @@ describe('PersonPage', () => {
     describe('Add fact', () => {
       const addFactIn = (selector: string) => document.body.querySelector<HTMLElement>(`app-add-fact-dialog ${selector}`);
 
+      /** Opens the menu of the Add fact button and presses the type, which opens the dialog on it. */
+      async function addFact(el: HTMLElement, type: string): Promise<void> {
+        openMenuFrom(buttonIn(el, 'Add fact'))
+          .find((item) => item.textContent!.trim() === type)!
+          .click();
+        await settle(el);
+      }
+
+      it('opens Add fact on the type chosen in its menu', async () => {
+        const el = await open(person());
+        const items = openMenuFrom(buttonIn(el, 'Add fact'));
+        expect(items.map(textOf)).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Death', 'Burial']);
+        items[3].click();
+        await settle(el);
+        expect(document.body.querySelector<HTMLSelectElement>('app-add-fact-dialog #add-fact-type')!.value).toBe('occupation');
+        expect(addFactIn('label[for="fact-value"]')!.textContent).toBe('Occupation');
+        expect(addFactIn('app-place-picker')).toBeNull();
+
+        type('#fact-date', '1950');
+        type('#fact-notes', 'from the parish book');
+        choose('#add-fact-type', 'residence');
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(addFactIn('app-place-picker')).not.toBeNull();
+        });
+        expect((addFactIn('#fact-date') as HTMLInputElement).value).toBe('1950');
+        expect((addFactIn('#fact-notes') as HTMLTextAreaElement).value).toBe('from the parish book');
+      });
+
       it('offers every fact type but marriage in Add fact, titled by the person', async () => {
         const el = await open(person());
-        buttonIn(el, 'Add fact').click();
-        await settle(el);
+        await addFact(el, 'Baptism');
         expect(addFactIn('h2')!.textContent!.trim()).toBe('Add fact to Juan Cruz');
         const options = Array.from(document.body.querySelectorAll('app-add-fact-dialog #add-fact-type option')).map((o) => o.textContent!.trim());
         expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Death', 'Burial']);
@@ -2475,8 +2506,7 @@ describe('PersonPage', () => {
 
       it('shows the boxes of the chosen type', async () => {
         const el = await open(person());
-        buttonIn(el, 'Add fact').click();
-        await settle(el);
+        await addFact(el, 'Baptism');
         choose('#add-fact-type', 'birth');
         await vi.waitFor(() => {
           TestBed.tick();
@@ -2496,8 +2526,7 @@ describe('PersonPage', () => {
 
       it('adds an unsourced fact and reloads the page', async () => {
         const el = await open(person());
-        buttonIn(el, 'Add fact').click();
-        await settle(el);
+        await addFact(el, 'Baptism');
         choose('#add-fact-type', 'death');
         await vi.waitFor(() => {
           TestBed.tick();
@@ -2521,8 +2550,7 @@ describe('PersonPage', () => {
 
       it("keeps the Add fact dialog open with the server's message when the save is refused", async () => {
         const el = await open(person());
-        buttonIn(el, 'Add fact').click();
-        await settle(el);
+        await addFact(el, 'Baptism');
         saveIn('app-add-fact-dialog').click();
         http
           .expectOne('/api/persons/p1/facts')
@@ -2536,8 +2564,7 @@ describe('PersonPage', () => {
 
       it('cites the fact added in Add fact by the citations chosen', async () => {
         const el = await open(person());
-        buttonIn(el, 'Add fact').click();
-        await settle(el);
+        await addFact(el, 'Baptism');
         choose('#add-fact-type', 'occupation');
         await vi.waitFor(() => {
           TestBed.tick();

@@ -58,11 +58,17 @@ export interface AssociationContext {
       }
       <hlm-field>
         <label hlmFieldLabel for="association-role">Role</label>
-        <hlm-native-select selectId="association-role" formControlName="role">
+        <hlm-native-select selectId="association-role" formControlName="role" [forceInvalid]="roleMissing()">
+          @if (!editing) {
+            <option hlmNativeSelectOption value="" disabled>Choose a role</option>
+          }
           @for (role of roles; track role) {
             <option hlmNativeSelectOption [value]="role">{{ roleLabel(role) }}</option>
           }
         </hlm-native-select>
+        @if (roleMissing()) {
+          <hlm-field-error forceShow>Choose a role.</hlm-field-error>
+        }
       </hlm-field>
       @if (context.association; as association) {
         <p class="association-people text-sm">{{ phrase(role(), $any(association.side)) }} {{ otherName() }}</p>
@@ -107,16 +113,20 @@ export class AssociationDialog {
   protected readonly phrase = associationPhrase;
 
   protected readonly form = new FormGroup({
-    role: new FormControl(this.context.association?.role ?? associationRoles[0], { nonNullable: true }),
+    role: new FormControl(this.context.association?.role ?? '', { nonNullable: true }),
     notes: new FormControl(this.context.association?.untrusted.notes ?? '', { nonNullable: true }),
   });
   protected readonly role = toSignal(this.form.controls.role.valueChanges, { initialValue: this.form.controls.role.value });
   /**
    * Whether the dialog asks which of the two held the role: it does for a role whose words differ by side, and for other,
    * whose notes can give the tie a direction its words do not. Friend, neighbour and relative mean the same from either
-   * person, so the person whose page this is holds them.
+   * person, so the person whose page this is holds them. No side is asked before a role is chosen.
    */
-  protected readonly asksSide = computed(() => this.role() === 'other' || !readsBothWays(this.role()));
+  protected readonly asksSide = computed(() => this.role() !== '' && (this.role() === 'other' || !readsBothWays(this.role())));
+
+  /** Whether Save was pressed on a new association with no role chosen. */
+  private readonly showNoRole = signal(false);
+  protected readonly roleMissing = computed(() => this.showNoRole() && this.role() === '');
 
   /** Which of the two held the role: held when the person whose page this is did, about when the other person did. */
   protected readonly sides = ['held', 'about'] as const;
@@ -157,9 +167,10 @@ export class AssociationDialog {
       return;
     }
 
+    this.showNoRole.set(role === '');
     const other = this.other();
-    if (!other) {
-      this.message.set('Choose a person in the tree.');
+    this.message.set(other ? null : 'Choose a person in the tree.');
+    if (!other || role === '') {
       return;
     }
     const held = !this.asksSide() || this.side() === 'held';

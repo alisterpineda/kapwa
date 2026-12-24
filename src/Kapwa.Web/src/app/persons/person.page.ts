@@ -40,7 +40,7 @@ import { PersonNameDialog } from './person-name-dialog';
 import { PersonPhoto } from './person-photo';
 import { ExternalIdDialog } from './external-id-dialog';
 import { externalIdUrl } from './external-ids';
-import { AddFactDialog } from './add-fact-dialog';
+import { AddFactDialog, personFactTypes } from './add-fact-dialog';
 import { CoupleFactDialog } from './couple-fact-dialog';
 import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
@@ -85,6 +85,7 @@ export class PersonPage {
 
   protected readonly personName = personName;
   protected readonly label = label;
+  protected readonly personFactTypes = personFactTypes;
   protected readonly writtenAs = writtenAs;
   protected readonly citationCount = citationCount;
   protected readonly externalIdUrl = externalIdUrl;
@@ -171,8 +172,8 @@ export class PersonPage {
     });
   }
 
-  protected addFact(person: PersonView): void {
-    this.open(AddFactDialog, { personId: person.id, personName: personName(person) });
+  protected addFact(person: PersonView, type: string): void {
+    this.open(AddFactDialog, { personId: person.id, personName: personName(person), type });
   }
 
   protected addRelative(person: PersonView, relation: NewRelative['relation']): void {

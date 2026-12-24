@@ -19,10 +19,12 @@ export interface AddFactContext {
   personId: string;
   /** Who the fact is added to, as the dialog's title names them. */
   personName: string;
+  /** The fact type the dialog opens on, which can still be changed there. */
+  type: string;
 }
 
-/** The fact types a person can be given on their own page: every one about a single person, so not marriage. */
-const types = factTypeDefinitions.filter((definition) => definition.people === 'each').map((definition) => definition.type);
+/** The fact types a person can be given on their own page: every one about a single person, so none of a couple's, such as marriage. */
+export const personFactTypes = factTypeDefinitions.filter((definition) => definition.people === 'each').map((definition) => definition.type);
 
 /** Adds a fact about a person, cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
@@ -62,13 +64,13 @@ export class AddFactDialog {
   private readonly fields = viewChild.required(FactFields);
 
   protected readonly label = label;
-  protected readonly types = types;
+  protected readonly types = personFactTypes;
   protected readonly people = [{ id: this.context.personId, name: this.context.personName }];
 
   protected readonly form = factFieldsForm();
-  protected readonly typeControl = new FormControl(types[0], { nonNullable: true });
-  protected readonly type = signal(types[0]);
-  protected readonly boxes = signal(factBoxes(types[0]));
+  protected readonly typeControl = new FormControl(this.context.type, { nonNullable: true });
+  protected readonly type = signal(this.context.type);
+  protected readonly boxes = signal(factBoxes(this.context.type));
 
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;

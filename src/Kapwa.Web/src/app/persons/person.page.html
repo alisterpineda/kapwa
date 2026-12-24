@@ -73,7 +73,16 @@
                 <button hlmTabsTrigger="citations">Citations ({{ citationCount(person) }})</button>
               </div>
               @if (!showCitations() && session.canEdit()) {
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="addFact(person)">
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="gap-1.5"
+                  [hlmDropdownMenuTrigger]="addFactMenu"
+                  [hlmDropdownMenuTriggerData]="{ $implicit: person }"
+                  align="end"
+                >
                   <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
                   <span>Add fact</span>
                 </button>
@@ -179,6 +188,14 @@
     }
   }
 }
+
+<ng-template #addFactMenu let-person>
+  <hlm-dropdown-menu class="min-w-40">
+    @for (type of personFactTypes; track type) {
+      <button hlmDropdownMenuItem type="button" (triggered)="addFact(person, type)">{{ label(type) }}</button>
+    }
+  </hlm-dropdown-menu>
+</ng-template>
 
 <ng-template #personMenu let-person>
   <hlm-dropdown-menu class="min-w-52">

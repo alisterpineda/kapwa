@@ -67,39 +67,7 @@
                 >
                   @switch (node.kind) {
                     @case ('person') {
-                      <app-tree-box [node]="node" (reroot)="reroot($event)" (opened)="show(node)" />
-                      <!--
-                        Clear of the box, in the middle of the gap beside it, where the line to the next generation
-                        forks, the one for siblings under the one for parents. Centred on that point by margins, not
-                        a transform, so the button's nudge when pressed stays a pixel. Its background and border are
-                        opaque in both themes, so the lines under it don't show through, and the area that takes a
-                        tap reaches past the button.
-                      -->
-                      @for (t of node.toggles; track t.direction) {
-                        <button
-                          type="button"
-                          hlmBtn
-                          variant="outline"
-                          [size]="t.direction === 'siblings' ? 'xs' : 'icon-sm'"
-                          [class]="toggleClass[t.direction]"
-                          [style.left.px]="t.x"
-                          [style.top.px]="t.y"
-                          [class.text-destructive]="toggleState(node, t) === 'failed'"
-                          [class.animate-pulse]="toggleState(node, t) === 'loading'"
-                          [attr.data-direction]="t.direction"
-                          [attr.aria-expanded]="t.open"
-                          [attr.aria-label]="toggleLabel(node, t)"
-                          [attr.title]="toggleLabel(node, t)"
-                          (click)="toggle(node, t)"
-                        >
-                          <!-- The siblings toggle is their number, with a plus while they are hidden, and is filled in while they show. -->
-                          @if (t.direction === 'siblings') {
-                            {{ t.open ? '' : '+' }}{{ t.count }}
-                          } @else {
-                            <ng-icon [name]="(t.direction === 'up') !== t.open ? 'lucideChevronRight' : 'lucideChevronLeft'" size="16" aria-hidden="true" />
-                          }
-                        </button>
-                      }
+                      <app-tree-box [node]="node" [narrow]="narrow()" (reroot)="reroot($event)" (opened)="show(node)" />
                     }
                     @case ('add') {
                       <button
@@ -107,7 +75,7 @@
                         hlmBtn
                         variant="outline"
                         size="sm"
-                        class="tree-add h-full w-full border-dashed text-muted-foreground"
+                        class="tree-add h-full w-full rounded-lg border-dashed bg-transparent text-muted-foreground transition-colors dark:border-border dark:bg-transparent"
                         [attr.aria-label]="node.action.name"
                         (click)="add(node.action)"
                       >
@@ -116,10 +84,44 @@
                       </button>
                     }
                     @case ('unrecorded') {
-                      <div class="tree-unrecorded flex h-full items-center justify-center rounded-lg border border-dashed px-3">
+                      <div class="tree-unrecorded flex h-full items-center justify-center rounded-lg border border-dashed px-3 text-center">
                         <span class="text-xs text-muted-foreground">Other parent not recorded</span>
                       </div>
                     }
+                  }
+                  <!--
+                    The toggles for parents and children stand clear of the box, in the middle of the gap beside
+                    it, where the line to the next generation forks, or, for one of several families, on its line
+                    beside the other parent's box. The one for siblings is a row over or under
+                    the box, next to where theirs open. Each says what a click does, a plus to show and a minus to
+                    hide, and is fainter while there is nothing more to show. It changes size and place at once, as
+                    the boxes do. Its background is opaque in both themes, so the lines under it don't show
+                    through, and the area that takes a tap reaches past the button.
+                  -->
+                  @for (t of node.toggles; track t.direction) {
+                    <button
+                      type="button"
+                      hlmBtn
+                      variant="outline"
+                      [size]="t.direction === 'siblings' ? 'sm' : 'icon-sm'"
+                      [class]="t.direction === 'siblings' ? siblingsToggle : branchToggle"
+                      [style.left.px]="t.x"
+                      [style.top.px]="t.y"
+                      [style.width.px]="t.width"
+                      [style.height.px]="t.height"
+                      [class.text-destructive]="toggleState(t) === 'failed'"
+                      [class.animate-pulse]="toggleState(t) === 'loading'"
+                      [attr.data-direction]="t.direction"
+                      [attr.aria-expanded]="t.open"
+                      [attr.aria-label]="toggleLabel(t)"
+                      [attr.title]="toggleLabel(t)"
+                      (click)="toggle(node, t)"
+                    >
+                      <ng-icon [name]="t.open ? 'lucideMinus' : 'lucidePlus'" [size]="t.direction === 'siblings' ? '14' : '16'" aria-hidden="true" />
+                      @if (t.direction === 'siblings') {
+                        {{ siblingsText(t) }}
+                      }
+                    </button>
                   }
                 </div>
               }

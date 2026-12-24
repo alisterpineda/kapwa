@@ -1,7 +1,7 @@
 import { coupleMarks } from '../core/couples';
-import { DescentFamilyView, PedigreeSlotView, PersonView, RelatedPersonView, RelationshipView, TreePersonView } from '../core/models';
-import { label, unnamedPersonName } from '../core/labels';
-import { compareSortText, lifeEventLine, joinKnown, lifeYears, preferredFact, relatedName } from '../persons/person-lines';
+import { DescentFamilyView, PedigreeSlotView, PersonView, TreePersonView } from '../core/models';
+import { unnamedPersonName } from '../core/labels';
+import { lifeEventLine, lifeYears, preferredFact, relatedName } from '../persons/person-lines';
 
 /** Where a parent can be added for the person in the box beside it: one missing parent's place, or both. */
 export interface AddAction {
@@ -90,22 +90,6 @@ export function lifeLine(person: TreePersonView): string | null {
   return years ? `Born in ${place} · ${years}` : `Born in ${place}`;
 }
 
-/** A relative as the card lists them: their name and what follows it, "b. 1912", "m. 1910" or "step". */
-export interface CardRelative {
-  person: RelatedPersonView;
-  meta: string | null;
-}
-
-/** One row of the card's family: "Parents" or "Spouse", and the people in it, `more` of them left out. */
-export interface CardRow {
-  label: string;
-  relatives: CardRelative[];
-  more: number;
-}
-
-/** How many people a row lists before it counts the rest; a row with only one more lists them all. */
-const rowLimit = 4;
-
 /**
  * The card's lines on the person's life, from their preferred birth and death: "Born 14 May 1912 in Ashmere" and "Died
  * 3 June 1950 in Calderwick", each with the parts that are known and left out when neither is.
@@ -121,52 +105,6 @@ export function cardLifeLines(person: PersonView): string[] {
 export function cardOccupations(person: PersonView): string | null {
   const values = person.facts.filter((f) => f.type === 'occupation').map((f) => f.untrusted.value);
   return [...new Set(values.filter(Boolean))].join(', ') || null;
-}
-
-/**
- * The person's closest family: parents, spouses, partners, other parents of their children whom they form no couple
- * with, and children in order of birth with the undated last. A disproven tie is left out, and so is a row with nobody
- * in it.
- */
-export function cardFamily(person: PersonView): CardRow[] {
-  const ties = (role: string) => {
-    const shown = person.relationships.filter((r) => r.role === role && r.status !== 'disproven');
-    return shown.filter((r, i) => shown.findIndex((other) => other.otherPerson.personId === r.otherPerson.personId) === i);
-  };
-  const tie = (r: RelationshipView): CardRelative => ({
-    person: r.otherPerson,
-    meta: joinKnown([lifeYears(r.otherPerson.life), r.relationshipType === 'birth' ? null : label(r.relationshipType), r.status === 'challenged' ? r.status : null]) || null,
-  });
-  // Two people who married again after a divorce form two couples, listed as one person with the marks of both.
-  const couples = (relation: string) => {
-    const ofRelation = person.couples.filter((c) => c.relation === relation);
-    return ofRelation
-      .filter((c, i) => ofRelation.findIndex((other) => other.person.personId === c.person.personId) === i)
-      .map((c): CardRelative => {
-        const marks = ofRelation.filter((other) => other.person.personId === c.person.personId).flatMap((other) => other.marks);
-        return { person: c.person, meta: joinKnown(coupleMarks(marks, 'year')) || null };
-      });
-  };
-  const children = ties('parent');
-  const known = new Set(person.couples.map((c) => c.person.personId));
-  const coParents = children
-    .flatMap((r) => r.coParents)
-    .filter((p) => !known.has(p.personId) && known.add(p.personId))
-    .map((p): CardRelative => ({ person: p, meta: lifeYears(p.life) }));
-  const born = (r: RelationshipView) => r.otherPerson.life?.birth?.sortDate;
-  const rows: [string, string, CardRelative[]][] = [
-    ['Parent', 'Parents', ties('child').map(tie)],
-    ['Spouse', 'Spouses', couples('spouse')],
-    ['Partner', 'Partners', couples('partner')],
-    ['Co-parent', 'Co-parents', coParents],
-    ['Child', 'Children', [...children].sort((a, b) => compareSortText(born(a), born(b))).map(tie)],
-  ];
-  return rows
-    .filter(([, , relatives]) => relatives.length > 0)
-    .map(([one, many, relatives]) => {
-      const listed = relatives.length <= rowLimit + 1 ? relatives : relatives.slice(0, rowLimit);
-      return { label: relatives.length === 1 ? one : many, relatives: listed, more: relatives.length - listed.length };
-    });
 }
 
 /**

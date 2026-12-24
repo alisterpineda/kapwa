@@ -1,44 +1,49 @@
 import { HierarchyNode, HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import type { Area } from './pan-zoom';
-import { Direction, TreeSiblingRows, canExpandUp, offersSiblings } from './tree-data';
+import { canExpandUp, familyKey, offersSiblings } from './tree-data';
 import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, siblingName } from './tree-lines';
 
-/** The sizes the layout places in, in CSS pixels before zoom. */
-export const boxWidth = 256;
-export const boxHeight = 72;
-/** The button in a missing parent's place, a short one at the start of the column. */
-export const addWidth = 144;
-export const addHeight = 32;
-/** A partner's box, and the dashed box of an other parent not recorded, stacked under a descendant or the root. */
-export const partnerHeight = 64;
-/** A sibling's row, above or below the box of the person whose sibling they are. */
-export const siblingHeight = 32;
-/** The space between the boxes of one person's stack, and between a person's box and their siblings' rows. */
+/** The sizes of the boxes the layout places, in CSS pixels before zoom. */
+export interface TreeSizes {
+  /** Everything in a column is as wide as a box. */
+  boxWidth: number;
+  /** A person's box, and the dashed one of an other parent not recorded. */
+  boxHeight: number;
+  /** A row of one line: a sibling's, the siblings toggle, and the button in a missing parent's place. */
+  rowHeight: number;
+}
+export const wideSizes: TreeSizes = { boxWidth: 256, boxHeight: 72, rowHeight: 32 };
+/**
+ * On a phone a box is little more than a third of the screen's width, so the tree centred on someone shows that there
+ * are people on both sides. It has no photo, and its rows are taller, for fingers.
+ */
+export const narrowSizes: TreeSizes = { boxWidth: 144, boxHeight: 68, rowHeight: 36 };
+/** The space between the boxes of one person's stack, and between a person's box, the siblings toggle and their siblings' rows. */
 const stackGap = 8;
 /** The space between siblings, doubled between cousins, on both sides of the root. */
 const rowGap = 16;
 const columnGap = 48;
 /**
- * A toggle stands clear of its box, in the middle of the gap to the next generation, where the line to that
- * generation forks: `toggleReach` is how far its centre is from the box's edge, and `toggleSize` its width and height.
- * Upward it is level with the middle of the box. Downward it is level with the point the children are centred on,
- * between the person and their partner, which is where the children's line leaves the one joining those two.
+ * A toggle for parents or children stands level with the middle of its box, clear of it, in the middle of the gap to
+ * the next generation, where the line to that generation forks: `toggleReach` is how far its centre is from the box's
+ * edge, and `toggleSize` its width and height.
  */
 const toggleReach = columnGap / 2;
 const toggleSize = 28;
 /**
- * A person's sibling rows join an upright line of their own, this far right of the column, which the person's line to
- * their parents crosses. It stands clear of the toggles, and apart from the upright where that line forks: every
+ * The same for each family of someone with several, whose children's line leaves from the other parent's box: its toggle
+ * stands on that line close by the box, and the families' uprights share what is left of the gap, so that none of them
+ * passes under a toggle.
+ */
+const familyToggleReach = toggleSize / 2 + 2;
+/**
+ * A person's sibling rows join an upright line of their own, this far right of the column, which ends at the person's
+ * line to their parents. It stands clear of the toggles, and apart from the upright where that line forks: every
  * person of a generation forks at the same place across the gap, and a fork reaches up and down to the parents in the
  * next column, so rows joined there could run into the fork of the person above or below.
  */
 const siblingReach = 4;
-/**
- * The siblings toggle stands under the one for the parents, on the upright where the line to them forks: this far
- * below the middle of the box, which leaves a gap under the parents toggle.
- */
-const siblingToggleDrop = 28;
 const padding = 32;
 
 /** The key of the root's or an ancestor's box, by their slot. */
@@ -46,18 +51,34 @@ export function ancestorKey(slot: number): string {
   return slot === 1 ? 'root' : `up:${slot}`;
 }
 
-/** How far apart two generations sit, on either side of the root. */
-const ancestorPitch = boxWidth + columnGap;
+/**
+ * A toggle that shows or hides more of the tree: a round one beside a box for the parents or the children, or for the
+ * siblings a row above or below the box, as wide as it, between the box and where their rows come.
+ */
+export type Toggle = BranchToggle | SiblingsToggle;
 
-/** A toggle that shows or hides more of the tree beside a box. */
-export interface Toggle {
-  direction: Direction;
+interface ToggleBase {
+  /** Whose parents, children or siblings it shows or hides. */
+  person: TreePersonView;
   open: boolean;
-  /** For the siblings toggle, how many siblings it shows or hides. */
-  count?: number;
-  /** How far the toggle's centre is right of the left of its box, and below its top. */
+  /** How far the toggle's left is right of the left of its box, and its top below the top of the box. */
   x: number;
   y: number;
+  width: number;
+  height: number;
+}
+
+interface BranchToggle extends ToggleBase {
+  direction: 'up' | 'down';
+  /** Set when it is for the children of one of the person's several families, by `familyKey`, with the other parents. */
+  family?: { key: string; coParents: TreePersonView[] };
+}
+
+export interface SiblingsToggle extends ToggleBase {
+  direction: 'siblings';
+  /** How many siblings it shows or hides. */
+  count: number;
+  family?: undefined;
 }
 
 interface Placed {
@@ -69,10 +90,14 @@ interface Placed {
   height: number;
 }
 
+interface Drawn extends Placed {
+  toggles: Toggle[];
+}
+
 /**
  * A person's box, or for a sibling their row. `slot` is set for the root and ancestors.
  */
-export interface PersonNode extends Placed {
+export interface PersonNode extends Drawn {
   kind: 'person';
   side: 'root' | 'up' | 'down' | 'partner' | 'sibling';
   person: TreePersonView;
@@ -80,17 +105,16 @@ export interface PersonNode extends Placed {
   /** The box's accessible name. */
   name: string;
   moreParents: number;
-  toggles: Toggle[];
 }
 
 /** A missing parent's place, or both parents' when neither is recorded: a button to add one. */
-export interface AddNode extends Placed {
+export interface AddNode extends Drawn {
   kind: 'add';
   action: AddAction;
 }
 
 /** The slot of a family whose other parent is not recorded, below the person, with the family's children joined to it. */
-export interface UnrecordedNode extends Placed {
+export interface UnrecordedNode extends Drawn {
   kind: 'unrecorded';
 }
 
@@ -122,10 +146,20 @@ export interface TreeLink {
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
 
-/** The height `count` sibling rows take above or below a box, each with the gap that parts it from the next. */
-function rowsHeight(count: number): number {
-  return count * (siblingHeight + stackGap);
+/** The height `count` rows, the siblings toggle's and the siblings' own, take above or below a box, each with the gap that parts it from the next. */
+function rowsHeight(count: number, { rowHeight }: TreeSizes): number {
+  return count * (rowHeight + stackGap);
 }
+
+/**
+ * Whether a person's siblings, with their toggle, stand under their box rather than over it. It is the side away from
+ * their partner, so that a couple stays together: a mother stands under the father, and everyone else has their
+ * partners, or the mother, under them.
+ */
+function siblingsBelow(slot: PedigreeSlotView): boolean {
+  return slot.number > 1 && slot.number % 2 === 1;
+}
+
 /** A descendant and the stack of partners under them; `family` is the index of their parent's family they belong to. */
 type DownDatum = { node: DescendantView; parent: TreePersonView | null; path: string; family: number };
 
@@ -208,33 +242,37 @@ interface StackBox {
 }
 
 /** The boxes of a person's stack, from its top: their own, then every family's partner boxes in family order. */
-function stackBoxes(node: DescendantView): StackBox[] {
+function stackBoxes(node: DescendantView, { boxHeight }: TreeSizes): StackBox[] {
   const boxes: StackBox[] = [{ top: 0, height: boxHeight }];
   for (const family of node.families) {
     for (const _ of partnerSlot(family)) {
       const above = boxes[boxes.length - 1];
-      boxes.push({ top: above.top + above.height + stackGap, height: partnerHeight });
+      boxes.push({ top: above.top + above.height + stackGap, height: boxHeight });
     }
   }
   return boxes;
 }
 
 /** The height of a person's stack: their box with their partners' boxes under it. */
-function stackHeight(node: DescendantView): number {
-  const bottom = stackBoxes(node).at(-1)!;
+function stackHeight(node: DescendantView, sizes: TreeSizes): number {
+  const bottom = stackBoxes(node, sizes).at(-1)!;
   return bottom.top + bottom.height;
 }
 
+/** The partner boxes of each of a person's families, by family, as indexes into `stackBoxes`. */
+function partnerBoxes(node: DescendantView): number[][] {
+  let next = 1;
+  return node.families.map((family) => partnerSlot(family).map(() => next++));
+}
+
 /**
- * The boxes each family's children are joined to, by family, as indexes into `stackBoxes`: the family's partner
- * boxes, with the person's own box first when they have only the one family (with more, a line to the person would
- * merge every family's children into one). Null for a family with no children.
+ * The boxes each family's children are joined to when they are drawn, by family, as indexes into `stackBoxes`: the
+ * family's partner boxes, with the person's own box first when they have only the one family (with more, a line to the
+ * person would merge every family's children into one). Null for a family with no children, or whose children are hidden.
  */
 function joinedBoxes(node: DescendantView): (number[] | null)[] {
-  let next = 1;
-  return node.families.map((family) => {
-    const partners = partnerSlot(family).map(() => next++);
-    if (family.children.length === 0) {
+  return partnerBoxes(node).map((partners, f) => {
+    if (node.families[f].children.length === 0) {
       return null;
     }
     return node.families.length === 1 ? [0, ...partners] : partners;
@@ -246,8 +284,8 @@ function joinedBoxes(node: DescendantView): (number[] | null)[] {
  * children join. With several families, it is halfway between the first and the last family that has children, as
  * the children are centred from the first to the last.
  */
-function joinMiddle(node: DescendantView): number {
-  const boxes = stackBoxes(node);
+function joinMiddle(node: DescendantView, sizes: TreeSizes): number {
+  const boxes = stackBoxes(node, sizes);
   const middle = (i: number) => boxes[i].top + boxes[i].height / 2;
   const middles = joinedBoxes(node)
     .filter((joined) => joined !== null)
@@ -263,17 +301,21 @@ function joinMiddle(node: DescendantView): number {
  * sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
  * With `canAdd`, each end of line on the ancestors' side has a button to add a parent there.
  *
- * `siblings` holds the rows of each person whose siblings are shown. They stand in the person's column, those born
- * before them above their box and those after below it, under the root's partners for the root, and join an upright
- * line of their own beside the column, which the person's line to their parents crosses. A person with no parent
- * drawn shows none.
+ * `siblings` holds the siblings to show of each person whose siblings are shown, in birth order. Their rows stand in
+ * the person's column in that order, all of them on the side `siblingsBelow` gives, and join an upright line of their
+ * own beside the column, which ends at the person's line to their parents. A person with no parent drawn shows none.
+ * The toggle for them stands between the box and the rows, so it stays where it is when they open.
  */
 export function layoutTree(
   slots: ReadonlyMap<number, PedigreeSlotView>,
   descendants: DescendantView,
   canAdd: boolean,
-  siblings: ReadonlyMap<string, TreeSiblingRows> = new Map(),
+  siblings: ReadonlyMap<string, TreePersonView[]> = new Map(),
+  sizes: TreeSizes = wideSizes,
 ): TreeLayout {
+  const { boxWidth, boxHeight, rowHeight } = sizes;
+  /** How far apart two generations sit, on either side of the root. */
+  const pitch = boxWidth + columnGap;
   const rootSlot = slots.get(1);
   if (!rootSlot) {
     throw new Error('The ancestors must hold the root in slot 1.');
@@ -298,11 +340,17 @@ export function layoutTree(
     }
     return result;
   };
-  const noRows: TreeSiblingRows = { before: [], after: [] };
-  const rowsOf = (slot: PedigreeSlotView): TreeSiblingRows => (offersSiblings(slot, slots) ? siblings.get(slot.personId) : undefined) ?? noRows;
-  // How far an ancestor's node reaches above and below its middle, with the sibling rows on that side.
-  const upAbove = (datum: UpDatum) => (datum.kind === 'person' ? boxHeight / 2 + rowsHeight(rowsOf(datum.slot).before.length) : addHeight / 2);
-  const upBelow = (datum: UpDatum) => (datum.kind === 'person' ? boxHeight / 2 + rowsHeight(rowsOf(datum.slot).after.length) : addHeight / 2);
+  const rowsOf = (slot: PedigreeSlotView): TreePersonView[] => (offersSiblings(slot, slots) ? siblings.get(slot.personId) : undefined) ?? [];
+  // How far an ancestor's node reaches above and below its middle: half its height, and on the side of their siblings
+  // the toggle, when they have one, and the rows.
+  const reach = (datum: UpDatum, below: boolean): number => {
+    if (datum.kind === 'add') {
+      return rowHeight / 2;
+    }
+    const { slot } = datum;
+    const rows = offersSiblings(slot, slots) && siblingsBelow(slot) === below ? 1 + rowsOf(slot).length : 0;
+    return boxHeight / 2 + rowsHeight(rows, sizes);
+  };
   // Separation is in pixels, as on the descendants' side, so an add button takes no more room than it needs and
   // sibling rows push only the neighbour on their side away. d3 passes neighbours in either order; depth-first order
   // puts the upper of two in one generation first.
@@ -310,10 +358,10 @@ export function layoutTree(
   const upOrder = new Map<HierarchyNode<UpDatum>, number>();
   upTree.eachBefore((node) => upOrder.set(node, upOrder.size));
   const up = tree<UpDatum>()
-    .nodeSize([1, ancestorPitch])
+    .nodeSize([1, pitch])
     .separation((a, b) => {
       const [upper, lower] = upOrder.get(a)! < upOrder.get(b)! ? [a, b] : [b, a];
-      return upBelow(upper.data) + upAbove(lower.data) + (a.parent === b.parent ? rowGap : 2 * rowGap);
+      return reach(upper.data, true) + reach(lower.data, false) + (a.parent === b.parent ? rowGap : 2 * rowGap);
     })(upTree);
 
   // Descendants: one hierarchy node per person's whole stack, its children every family's children in family order.
@@ -331,15 +379,15 @@ export function layoutTree(
   const order = new Map<HierarchyNode<DownDatum>, number>();
   downTree.eachBefore((node) => {
     const parent = node.parent;
-    point.set(node, parent ? point.get(parent)! - joinMiddle(parent.data.node) + boxHeight / 2 : boxHeight / 2);
+    point.set(node, parent ? point.get(parent)! - joinMiddle(parent.data.node, sizes) + boxHeight / 2 : boxHeight / 2);
     order.set(node, order.size);
   });
   const down = tree<DownDatum>()
-    .nodeSize([1, ancestorPitch])
+    .nodeSize([1, pitch])
     .separation((a, b) => {
       // d3 passes neighbours in either order; depth-first order puts the upper of two in one generation first.
       const [upper, lower] = order.get(a)! < order.get(b)! ? [a, b] : [b, a];
-      const below = stackHeight(upper.data.node) - point.get(upper)!;
+      const below = stackHeight(upper.data.node, sizes) - point.get(upper)!;
       return below + point.get(lower)! + (a.parent === b.parent ? rowGap : 2 * rowGap);
     })(downTree);
 
@@ -356,7 +404,7 @@ export function layoutTree(
     slot: rootSlot,
     name: ancestorName(rootSlot, undefined),
     moreParents: rootSlot.moreParents,
-    toggles: upToggles(rootSlot, slots, siblings).concat(downToggles(descendants)),
+    toggles: upToggles(rootSlot, slots, siblings, sizes).concat(downToggles(descendants, sizes)),
     x: -boxWidth / 2,
     y: -boxHeight / 2,
     width: boxWidth,
@@ -364,12 +412,12 @@ export function layoutTree(
   };
   nodes.push(root);
 
-  // A person's sibling rows, by the person's slot: those before stacked up from the box, those after down from what
-  // stands under it, which is `below` under the top of the box.
+  // A person's sibling rows, by the person's slot, the oldest on top, with the toggle's place between them and the box.
   const rowsAt = new Map<number, PersonNode[]>();
-  const placeRows = (box: PersonNode, slot: PedigreeSlotView, below: number): PersonNode[] => {
-    const { before, after } = rowsOf(slot);
-    const row = (person: TreePersonView, y: number): PersonNode => ({
+  const placeRows = (box: PersonNode, slot: PedigreeSlotView): PersonNode[] => {
+    const people = rowsOf(slot);
+    const top = siblingsBelow(slot) ? box.y + boxHeight + stackGap + rowsHeight(1, sizes) : box.y - rowsHeight(1 + people.length, sizes);
+    const rows = people.map((person, i): PersonNode => ({
       kind: 'person',
       side: 'sibling',
       key: `sibling:${slot.number}:${person.personId}`,
@@ -378,18 +426,14 @@ export function layoutTree(
       moreParents: 0,
       toggles: [],
       x: box.x,
-      y,
+      y: top + rowsHeight(i, sizes),
       width: boxWidth,
-      height: siblingHeight,
-    });
-    const rows = [
-      ...before.map((person, i) => row(person, box.y - rowsHeight(before.length - i))),
-      ...after.map((person, i) => row(person, box.y + below + stackGap + rowsHeight(i))),
-    ];
+      height: rowHeight,
+    }));
     rowsAt.set(slot.number, rows);
     return rows;
   };
-  nodes.push(...placeRows(root, rootSlot, stackHeight(descendants)));
+  nodes.push(...placeRows(root, rootSlot));
 
   const ancestors: TreeNode[] = [];
   const placedUp = new Map<HierarchyPointNode<UpDatum>, TreeNode>([[up, root]]);
@@ -398,7 +442,7 @@ export function layoutTree(
       continue;
     }
     const datum = node.data;
-    const left = node.depth * ancestorPitch - boxWidth / 2;
+    const left = node.depth * pitch - boxWidth / 2;
     const childNode = node.parent!;
     if (datum.kind === 'person') {
       const child = childNode.data.kind === 'person' ? childNode.data.slot : undefined;
@@ -410,22 +454,23 @@ export function layoutTree(
         slot: datum.slot,
         name: ancestorName(datum.slot, child),
         moreParents: datum.slot.moreParents,
-        toggles: upToggles(datum.slot, slots, siblings),
+        toggles: upToggles(datum.slot, slots, siblings, sizes),
         x: left,
         y: centreY(node) - boxHeight / 2,
         width: boxWidth,
         height: boxHeight,
       });
-      placeRows(ancestors[ancestors.length - 1] as PersonNode, datum.slot, boxHeight);
+      placeRows(ancestors[ancestors.length - 1] as PersonNode, datum.slot);
     } else {
       ancestors.push({
         kind: 'add',
         key: `add:${datum.action.slot}`,
         action: datum.action,
+        toggles: [],
         x: left,
-        y: centreY(node) - addHeight / 2,
-        width: addWidth,
-        height: addHeight,
+        y: centreY(node) - rowHeight / 2,
+        width: boxWidth,
+        height: rowHeight,
       });
     }
     placedUp.set(node, ancestors[ancestors.length - 1]);
@@ -474,13 +519,14 @@ export function layoutTree(
   const stackTop = (node: HierarchyPointNode<DownDatum>) => node.x - point.get(node)! - down.x;
   /**
    * One line per family that has children, by family: the boxes `joinedBoxes` gives and each child's box. A person's
-   * families are gathered with the left of the person's column, as their uprights are placed once every child is.
+   * families are gathered with the left of the person's column and the part of the gap beside it that their uprights
+   * share, as those are placed once every child is.
    */
-  const groups: { left: number; families: FamilyLine[] }[] = [];
+  const groups: { left: number; room: number; families: FamilyLine[] }[] = [];
   const familiesOf = new Map<HierarchyPointNode<DownDatum>, (FamilyLine | null)[]>();
   down.eachBefore((node) => {
     const datum = node.data;
-    const left = -node.depth * ancestorPitch - boxWidth / 2;
+    const left = -node.depth * pitch - boxWidth / 2;
     const top = stackTop(node);
     const person = datum.node.person;
     // The person's own box: the root's, already placed, or a descendant's, placed here.
@@ -493,7 +539,7 @@ export function layoutTree(
         person,
         name: descendantName(person, datum.parent!),
         moreParents: 0,
-        toggles: downToggles(datum.node),
+        toggles: downToggles(datum.node, sizes),
         x: left,
         y: top,
         width: boxWidth,
@@ -502,11 +548,18 @@ export function layoutTree(
       nodes.push(self);
       familiesOf.get(node.parent!)![datum.family]!.children.push(edgeMiddle(self, 'right'));
     }
-    const offsets = stackBoxes(datum.node);
+    const offsets = stackBoxes(datum.node, sizes);
     const stack: Placed[] = [self];
     datum.node.families.forEach((family, f) => {
       partnerSlot(family).forEach((partner, i) => {
-        const place = { x: left, y: top + offsets[stack.length].top, width: boxWidth, height: partnerHeight };
+        const place = {
+          // On the line from the first of a family's other parents, when it has several.
+          toggles: i === 0 ? familyToggles(datum.node, family, sizes) : [],
+          x: left,
+          y: top + offsets[stack.length].top,
+          width: boxWidth,
+          height: boxHeight,
+        };
         const box: PersonNode | UnrecordedNode = partner
           ? {
               kind: 'person',
@@ -515,7 +568,6 @@ export function layoutTree(
               person: partner,
               name: partnerName(partner, person, family),
               moreParents: 0,
-              toggles: [],
               ...place,
             }
           : { kind: 'unrecorded', key: `unrecorded:${datum.path}.${f}`, ...place };
@@ -528,16 +580,25 @@ export function layoutTree(
     );
     familiesOf.set(node, lines);
     // Likewise on this side.
-    if (downToggles(datum.node).some((t) => !t.open)) {
+    if (self.toggles.some((t) => t.direction === 'down' && !t.open)) {
       const from = edgeMiddle(self, 'left');
       links.push({ key: `toggle:${self.key}:down`, path: `M${from.x},${from.y}H${from.x - toggleReach}` });
     }
-    groups.push({ left, families: lines.filter((line) => line !== null) });
+    // The same line for a closed family of someone with several, from the other parent, or joining them when it has more.
+    partnerBoxes(datum.node).forEach((partners, f) => {
+      if (datum.node.families[f].closed) {
+        const from = partners.map((i) => edgeMiddle(stack[i], 'left'));
+        const x = left - familyToggleReach;
+        links.push({ key: `closed:${datum.path}.${f}`, path: from.length > 1 ? fork(x, from) : `M${from[0].x},${from[0].y}H${x}` });
+      }
+    });
+    const room = datum.node.families.length > 1 ? columnGap - familyToggleReach - toggleSize / 2 : columnGap;
+    groups.push({ left, room, families: lines.filter((line) => line !== null) });
   });
   // Several families' uprights stand apart across the gap, in the order `uprightOrder` gives, so each reads as its own.
-  for (const { left, families } of groups) {
+  for (const { left, room, families } of groups) {
     uprightOrder(families).forEach((family, rank) => {
-      const spineX = left - columnGap + (columnGap * (rank + 1)) / (families.length + 1);
+      const spineX = left - columnGap + (room * (rank + 1)) / (families.length + 1);
       links.push({ key: family.key, path: fork(spineX, [...family.joined, ...family.children]) });
     });
   }
@@ -559,28 +620,55 @@ export function layoutTree(
   };
 }
 
+/** A round toggle for the parents or the children, centred on a point from the left and the top of its box. */
+function branchToggle(direction: 'up' | 'down', person: TreePersonView, open: boolean, centre: Point): BranchToggle {
+  return { direction, person, open, x: centre.x - toggleSize / 2, y: centre.y - toggleSize / 2, width: toggleSize, height: toggleSize };
+}
+
 /**
- * The toggles beside an ancestor or the root: one for those who have parents, which shows or hides them, open once
- * they are drawn, and under it one for those who offer siblings, open once their rows are drawn.
+ * The toggles of an ancestor or the root: one beside the box for those who have parents, which shows or hides them,
+ * open once they are drawn, and one over or under it for those who offer siblings, open once their rows are drawn.
  */
-function upToggles(slot: PedigreeSlotView, slots: ReadonlyMap<number, PedigreeSlotView>, siblings: ReadonlyMap<string, TreeSiblingRows>): Toggle[] {
+function upToggles(
+  slot: PedigreeSlotView,
+  slots: ReadonlyMap<number, PedigreeSlotView>,
+  siblings: ReadonlyMap<string, TreePersonView[]>,
+  { boxWidth, boxHeight, rowHeight }: TreeSizes,
+): Toggle[] {
   const open = slots.has(slot.number * 2) || slots.has(slot.number * 2 + 1);
-  const toggles: Toggle[] = open || canExpandUp(slot) ? [{ direction: 'up', open, x: boxWidth + toggleReach, y: boxHeight / 2 }] : [];
+  const toggles: Toggle[] = open || canExpandUp(slot) ? [branchToggle('up', slot, open, { x: boxWidth + toggleReach, y: boxHeight / 2 })] : [];
   if (offersSiblings(slot, slots)) {
     toggles.push({
       direction: 'siblings',
+      person: slot,
       open: siblings.has(slot.personId),
-      count: slot.siblings,
-      x: boxWidth + toggleReach,
-      y: boxHeight / 2 + siblingToggleDrop,
+      count: slot.siblings!,
+      x: 0,
+      y: siblingsBelow(slot) ? boxHeight + stackGap : -stackGap - rowHeight,
+      width: boxWidth,
+      height: rowHeight,
     });
   }
   return toggles;
 }
 
-/** The toggle beside a descendant or the root who has children, which shows or hides them: open once their families are drawn. */
-function downToggles(node: DescendantView): Toggle[] {
-  return node.childrenBeyond ? [{ direction: 'down', open: node.families.length > 0, x: -toggleReach, y: joinMiddle(node) }] : [];
+/**
+ * The toggle beside a descendant or the root who has children, which shows or hides them with the other parent: open
+ * once their family is drawn. Someone with several families has none once they are drawn, as each has its own.
+ */
+function downToggles(node: DescendantView, { boxHeight }: TreeSizes): Toggle[] {
+  return node.childrenBeyond && node.families.length <= 1
+    ? [branchToggle('down', node.person, node.families.length > 0, { x: -toggleReach, y: boxHeight / 2 })]
+    : [];
+}
+
+/** The toggle beside the other parent's box of one of a person's several families, which shows or hides its children alone. */
+function familyToggles(node: DescendantView, family: DescentFamilyView, { boxHeight }: TreeSizes): Toggle[] {
+  if (node.families.length <= 1 || (family.children.length === 0 && !family.closed)) {
+    return [];
+  }
+  const toggle = branchToggle('down', node.person, !family.closed, { x: -familyToggleReach, y: boxHeight / 2 });
+  return [{ ...toggle, family: { key: familyKey(node.person, family), coParents: family.coParents } }];
 }
 
 /** Moves every absolute coordinate in path data made of M, H and V commands, as `fork` makes. */
@@ -595,15 +683,7 @@ function shift(path: string, dx: number, dy: number): string {
 
 /** Where a box's toggles stand, so the chart has room for the ones past its outermost boxes. */
 function toggleAreas(node: TreeNode): Area[] {
-  if (node.kind !== 'person') {
-    return [];
-  }
-  return node.toggles.map((t) => ({
-    x: node.x + t.x - toggleSize / 2,
-    y: node.y + t.y - toggleSize / 2,
-    width: toggleSize,
-    height: toggleSize,
-  }));
+  return node.toggles.map((t) => ({ x: node.x + t.x, y: node.y + t.y, width: t.width, height: t.height }));
 }
 
 /** The smallest area holding every one of `areas`, or null when there are none. */

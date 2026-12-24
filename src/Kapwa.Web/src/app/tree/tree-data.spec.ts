@@ -7,6 +7,7 @@ import {
   ancestorsToRead,
   canExpandUp,
   descendantsToRead,
+  familyKey,
   firstOpenDown,
   firstOpenUp,
   formatIds,
@@ -109,6 +110,21 @@ describe('graftDescendants', () => {
     const closed = graftDescendants(root, charts, new Set(['c']));
     expect(closed.families).toEqual([]);
     expect(closed.childrenBeyond).toBe(true);
+  });
+
+  it('hides the children of a closed family of someone with several, and keeps the other parent', () => {
+    const family = (coParents: string[], ...children: string[]) => ({ kind: 'coParents' as const, coParents: coParents.map(person), children: children.map((id) => descendant(id)) });
+    const several = descendant('r', [family(['w'], 'a', 'b'), { ...family([], 'c'), kind: 'unrecorded' }, family(['x', 'y'], 'd'), family(['z'])]);
+    expect(several.families.map((f) => familyKey(several.person, f))).toEqual(['r.w', 'r', 'r.x.y', 'r.z']);
+    const drawn = (closed: string[]) =>
+      graftDescendants(several, new Map(), new Set(['r']), new Set(closed)).families.map((f) => `${f.children.map((c) => c.person.personId).join('')}${f.closed ? '-' : ''}`);
+    expect(drawn([])).toEqual(['ab', 'c', 'd', '']);
+    expect(drawn(['r.w'])).toEqual(['-', 'c', 'd', '']);
+    // A family with no children has none to hide.
+    expect(drawn(['r', 'r.x.y', 'r.z'])).toEqual(['ab', '-', '-', '']);
+    // An only family opens and closes with the person.
+    const one = graftDescendants(descendant('r', [family(['w'], 'a')]), new Map(), new Set(['r']), new Set(['r.w']));
+    expect(one.families[0].children.length).toBe(1);
   });
 
   it('keeps the families of a person with no children, who has no branch to close', () => {
@@ -222,15 +238,14 @@ describe('siblings', () => {
     expect(siblingsToRead(drawn, new Set())).toEqual([]);
   });
 
-  it('are split into the rows before the person and the rows after, once read', () => {
+  it('are drawn as the others among the children read, in birth order, once read', () => {
     const charts = new Map<string, TreeSiblingsView>([
       ['r', { personId: 'r', children: [person('a'), person('r'), person('b'), person('c')] }],
       ['f', { personId: 'f', children: [person('f'), person('z')] }],
     ]);
     const rows = treeSiblingRows(drawn, charts, new Set(['r', 'f']));
     expect([...rows.keys()]).toEqual(['r']);
-    expect(rows.get('r')!.before.map((p) => p.personId)).toEqual(['a']);
-    expect(rows.get('r')!.after.map((p) => p.personId)).toEqual(['b', 'c']);
+    expect(rows.get('r')!.map((p) => p.personId)).toEqual(['a', 'b', 'c']);
     // Not read yet, closed, or read since someone removed the last sibling: no rows.
     expect(treeSiblingRows(drawn, new Map(), new Set(['r'])).size).toBe(0);
     expect(treeSiblingRows(drawn, charts, new Set()).size).toBe(0);

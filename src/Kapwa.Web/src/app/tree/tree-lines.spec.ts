@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CoupleMarkView, DateView, DescentFamilyView, FactView, PedigreeSlotView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
-import { addActionsFor, ancestorName, cardFamily, cardLifeLines, cardOccupations, descendantName, lifeLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
+import { CoupleMarkView, DateView, DescentFamilyView, FactView, PedigreeSlotView, PersonView } from '../core/models';
+import { addActionsFor, ancestorName, cardLifeLines, cardOccupations, descendantName, lifeLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -107,10 +107,6 @@ describe('tree lines', () => {
 });
 
 describe("the card about a person", () => {
-  const related = (personId: string, birth?: string): RelatedPersonView => ({ personId, sex: 'male', untrusted: { nameAsWritten: personId }, life: birth ? { birth: year(birth), death: null } : null });
-  const tie = (role: string, otherPerson: RelatedPersonView, extra: Partial<RelationshipView> = {}): RelationshipView => ({
-    id: `${role}-${otherPerson.personId}`, relationshipType: 'birth', status: null, role, otherPerson, coParents: [], untrusted: { notes: null }, order: 0, unsourced: false, citations: [], ...extra,
-  });
   const fact = (type: string, extra: Partial<FactView> = {}, value: string | null = null): FactView => ({
     id: type, type, kind: 'event', untrusted: { value, notes: null }, participants: [], order: 0, unsourced: false, citations: [], ...extra,
   });
@@ -132,43 +128,6 @@ describe("the card about a person", () => {
     const asParent = fact('occupation', { kind: 'state', participants: [{ personId: 'p', role: 'parent', sex: 'male', untrusted: { roleAsWritten: null, nameAsWritten: null } }] }, 'labrador');
     expect(cardOccupations(person({ facts: [asParent] }))).toBe('labrador');
     expect(cardOccupations(person({}))).toBeNull();
-  });
-
-  it('lists the closest family, leaving out disproven ties and empty rows', () => {
-    const rows = cardFamily(
-      person({
-        relationships: [
-          tie('child', related('father', '1854-01-01')),
-          tie('child', related('stepmother'), { relationshipType: 'step' }),
-          tie('child', related('wrong'), { status: 'disproven' }),
-          tie('parent', related('undated'), { coParents: [related('wife')] }),
-          tie('parent', related('younger', '1914-01-01'), { coParents: [related('other')], status: 'challenged' }),
-          tie('parent', related('elder', '1912-01-01'), { coParents: [related('other')] }),
-          tie('parent', related('elder', '1912-01-01'), { relationshipType: 'adopted' }),
-        ],
-        couples: [{ person: related('wife'), relation: 'spouse', marks: [{ factId: 'm', type: 'marriage', date: year('1910-04-09'), untrusted: { kind: null } }], factIds: ['m'] }],
-      }),
-    );
-    expect(rows.map((r) => [r.label, r.relatives.map((x) => [x.person.personId, x.meta]), r.more])).toEqual([
-      ['Parents', [['father', 'b. 1854'], ['stepmother', 'step']], 0],
-      ['Spouse', [['wife', 'm. 1910']], 0],
-      ['Co-parent', [['other', null]], 0],
-      ['Children', [['elder', 'b. 1912'], ['younger', 'b. 1914 · challenged'], ['undated', null]], 0],
-    ]);
-    expect(cardFamily(person({}))).toEqual([]);
-  });
-
-  it('lists someone married again after a divorce once, with the marks of both couples', () => {
-    const mark = (type: string, date: string) => ({ factId: `${type}-${date}`, type, date: year(date), untrusted: { kind: null } });
-    const couple = (...marks: ReturnType<typeof mark>[]) => ({ person: related('ana'), relation: 'spouse' as const, marks, factIds: marks.map((m) => m.factId) });
-    const [row] = cardFamily(person({ couples: [couple(mark('marriage', '1914-01-01'), mark('divorce', '1930-01-01')), couple(mark('marriage', '1935-01-01'))] }));
-    expect(row).toEqual({ label: 'Spouse', relatives: [{ person: related('ana'), meta: 'm. 1914 · div. 1930 · m. 1935' }], more: 0 });
-  });
-
-  it('counts the children past the fourth, unless there is only one', () => {
-    const children = (n: number) => cardFamily(person({ relationships: Array.from({ length: n }, (_, i) => tie('parent', related(`c${i}`))) }))[0];
-    expect([children(5).relatives.length, children(5).more]).toEqual([5, 0]);
-    expect([children(7).relatives.length, children(7).more]).toEqual([4, 3]);
   });
 });
 

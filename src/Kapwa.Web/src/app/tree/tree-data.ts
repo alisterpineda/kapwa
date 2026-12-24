@@ -1,6 +1,6 @@
 import { Signal, WritableSignal, signal } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
-import { DescendantView, DescendantsView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
+import { DescendantView, DescendantsView, DescentFamilyView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
 
 /**
  * The generations the tree first reads above the root, the root counting as the first: the root, their parents and
@@ -37,12 +37,12 @@ export function graftedNumber(anchor: number, local: number): number {
   return anchor * first + (local - first);
 }
 
-/** The person IDs in a query parameter, in order, each once. */
+/** The person IDs, or family keys, in a query parameter, in order, each once. */
 export function parseIds(param: string | null | undefined): string[] {
   return [...new Set((param ?? '').split(',').map((id) => id.trim()).filter((id) => id.length > 0))];
 }
 
-/** The query parameter for a list of person IDs. An empty list is an empty parameter, which says that nothing is open. */
+/** The query parameter for a list of person IDs or family keys. An empty list is an empty parameter, which says that nothing is open. */
 export function formatIds(ids: readonly string[]): string {
   return ids.join(',');
 }
@@ -141,6 +141,15 @@ export function ancestorsToRead(root: PedigreeView, charts: ReadonlyMap<string, 
   return toRead(open, places);
 }
 
+/**
+ * How the URL names one of a person's families, among those with children: the person's ID and those of the other
+ * parents, joined by dots, or the person's alone when no other parent is recorded. A person has one such family for
+ * each set of other parents.
+ */
+export function familyKey(person: TreePersonView, family: DescentFamilyView): string {
+  return [person, ...family.coParents].map((p) => p.personId).join('.');
+}
+
 /** Whether a read went below the person, or they are known to have children it did not read. */
 function hasChildren(node: DescendantView): boolean {
   return node.childrenBeyond || node.families.some((f) => f.children.length > 0);
@@ -150,13 +159,16 @@ function hasChildren(node: DescendantView): boolean {
  * The root's descendants as one tree, as far as the open people show them: a person's families are drawn only when the
  * person is open, from the read that went below them or else from their own chart, and so on down. Everyone with
  * children has `childrenBeyond` set, so a branch reads as open when it has families and as closed when it has none. A
- * person with no children keeps the families read for them, as they have no branch to close. A person also drawn
+ * person with no children keeps the families read for them, as they have no branch to close. Of a person with several
+ * families, those named in `closed` are drawn without their children and marked so; the one family of anyone else opens
+ * and closes with the person. A person also drawn
  * between their box and the root has no families and no `childrenBeyond` there, so a line that loops ends.
  */
 export function graftDescendants(
   root: DescendantView,
   charts: ReadonlyMap<string, DescendantsView>,
   open: ReadonlySet<string>,
+  closed: ReadonlySet<string> = new Set(),
 ): DescendantView {
   const graft = (node: DescendantView, above: ReadonlySet<string>): DescendantView => {
     // Someone who is their own ancestor is drawn once more and no further, or the line would never end.
@@ -174,7 +186,11 @@ export function graftDescendants(
     return {
       ...node,
       childrenBeyond: true,
-      families: families.map((f) => ({ ...f, children: f.children.map((c) => graft(c, line)) })),
+      families: families.map((f) =>
+        families.length > 1 && f.children.length > 0 && closed.has(familyKey(node.person, f))
+          ? { ...f, children: [], closed: true }
+          : { ...f, children: f.children.map((c) => graft(c, line)) },
+      ),
     };
   };
   return graft(root, new Set());
@@ -209,31 +225,24 @@ export function siblingsToRead(slots: ReadonlyMap<number, PedigreeSlotView>, ope
   return [...new Set([...slots.values()].filter((s) => open.has(s.personId) && offersSiblings(s, slots)).map((s) => s.personId))];
 }
 
-/** A person's siblings as the rows around their box: those listed before the person, by birth, and those after. */
-export interface TreeSiblingRows {
-  before: TreePersonView[];
-  after: TreePersonView[];
-}
-
 /**
  * The sibling rows to draw, by person: for each open person among the drawn slots who offers siblings and whose
- * siblings have been read, the read's children on either side of the person.
+ * siblings have been read, the others among the read's children, in birth order.
  */
 export function treeSiblingRows(
   slots: ReadonlyMap<number, PedigreeSlotView>,
   charts: ReadonlyMap<string, TreeSiblingsView>,
   open: ReadonlySet<string>,
-): Map<string, TreeSiblingRows> {
-  const rows = new Map<string, TreeSiblingRows>();
+): Map<string, TreePersonView[]> {
+  const rows = new Map<string, TreePersonView[]>();
   for (const id of siblingsToRead(slots, open)) {
     const chart = charts.get(id);
     if (!chart) {
       continue;
     }
-    const at = chart.children.findIndex((c) => c.personId === id);
     const others = chart.children.filter((c) => c.personId !== id);
     if (others.length > 0) {
-      rows.set(id, { before: others.slice(0, Math.max(at, 0)), after: others.slice(Math.max(at, 0)) });
+      rows.set(id, others);
     }
   }
   return rows;

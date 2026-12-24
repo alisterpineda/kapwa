@@ -15,7 +15,8 @@ const sexEdges: Record<string, string> = {
 
 /**
  * A person's box in the tree: their photo, name, life years and birthplace. A sibling's is a row of one line, their
- * name and life years. Clicking the box opens a card about the person.
+ * name and life years. A narrow box, on a phone, has no photo or birthplace, and a narrow row only the name. Clicking
+ * the box opens a card about the person.
  */
 @Component({
   selector: 'app-tree-box',
@@ -35,7 +36,7 @@ const sexEdges: Record<string, string> = {
             [attr.aria-label]="node().name"
           >
             <span class="min-w-0 truncate" [attr.title]="name()">{{ name() }}</span>
-            @if (years(); as years) {
+            @if (narrow() ? null : years(); as years) {
               <span class="shrink-0 text-xs text-muted-foreground">{{ years }}</span>
             }
           </button>
@@ -46,10 +47,14 @@ const sexEdges: Record<string, string> = {
           hlmPopoverTrigger
           variant="ghost"
           class="h-full w-full justify-start gap-2.5 whitespace-normal px-2.5 py-1 text-left"
-          [class.pr-14]="node().moreParents > 0"
+          [class.pr-14]="node().moreParents > 0 && !narrow()"
+          [class.pr-1]="narrow()"
+          [class.pb-5]="node().moreParents > 0 && narrow()"
           [attr.aria-label]="node().name"
         >
-          <app-tree-avatar [person]="node().person" />
+          @if (!narrow()) {
+            <app-tree-avatar [person]="node().person" />
+          }
           <span class="flex min-w-0 flex-1 flex-col items-start">
             <span class="line-clamp-2 max-w-full text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>
             @if (life(); as life) {
@@ -71,7 +76,9 @@ const sexEdges: Record<string, string> = {
 })
 export class TreeBox {
   readonly node = input.required<PersonNode>();
-  /** Asks for the tree to be centred on a person, this one or a relative of theirs. */
+  /** Whether the box is a narrow one, as on a phone. */
+  readonly narrow = input(false);
+  /** Asks for the tree to be centred on the person. */
   readonly reroot = output<string>();
   /** Says that the card has opened. */
   readonly opened = output<void>();
@@ -81,6 +88,13 @@ export class TreeBox {
   protected readonly row = computed(() => this.node().side === 'sibling');
   protected readonly years = computed(() => lifeYears(this.node().person.life));
   protected readonly name = computed(() => relatedName(this.node().person));
-  protected readonly life = computed(() => lifeLine(this.node().person));
+  /** The line under the name. A narrow box has the years alone, and with a link to more parents no room for either. */
+  protected readonly life = computed(() => {
+    const { person, moreParents } = this.node();
+    if (!this.narrow()) {
+      return lifeLine(person);
+    }
+    return moreParents > 0 ? null : lifeYears(person.life, { birth: 'Born', death: 'Died' });
+  });
   protected readonly edge = computed(() => sexEdges[this.node().person.sex ?? ''] ?? 'border-l-muted-foreground/50');
 }

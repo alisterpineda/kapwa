@@ -640,11 +640,12 @@ export interface TreePersonView {
 /**
  * One of a person's families on the descendants side: a couple (the other person in `coParents`, and in `couple` how
  * it began and ended), other parents the person forms no couple with, or the children whose other parent is not
- * recorded (`coParents` empty).
+ * recorded (`coParents` empty). `closed` is the tree's own mark on a family whose children it hides.
  */
-export type DescentFamilyView =
-  | { kind: 'couple'; coParents: TreePersonView[]; children: DescendantView[]; couple: DescentCoupleView }
-  | { kind: 'coParents' | 'unrecorded'; coParents: TreePersonView[]; children: DescendantView[]; couple?: null };
+export type DescentFamilyView = { coParents: TreePersonView[]; children: DescendantView[]; closed?: boolean } & (
+  | { kind: 'couple'; couple: DescentCoupleView }
+  | { kind: 'coParents' | 'unrecorded'; couple?: null }
+);
 
 /** A couple family's tie: spouse or partner, and its marks in date order. */
 export interface DescentCoupleView {

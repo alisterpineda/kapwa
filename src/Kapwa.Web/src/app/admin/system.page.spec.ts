@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Title } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
@@ -65,8 +64,6 @@ describe('SystemPage', () => {
     expect(root.textContent).not.toContain('Unsaved changes');
     expect(findButton(root, 'Save')!.disabled).toBe(true);
     expect(TestBed.inject(Site).name()).toBe('The Reyes Family');
-    TestBed.tick();
-    expect(TestBed.inject(Title).getTitle()).toBe('The Reyes Family');
   });
 
   it('unsets the name when the field is emptied, and the default shows again', async () => {

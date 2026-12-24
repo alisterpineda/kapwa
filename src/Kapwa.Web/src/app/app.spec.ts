@@ -4,6 +4,7 @@ import { Location, PlatformLocation } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
@@ -13,7 +14,9 @@ import { BrowserLocation } from './core/browser-location';
 import { IssueUpdates } from './core/issue-updates';
 import { Keyboard } from './core/keyboard';
 import { dialogDefaults, routerOptions } from './core/leaving';
+import { PageNames } from './core/page-names';
 import { SessionService } from './core/session.service';
+import { Site } from './core/site';
 import { Toasts } from './core/toasts';
 import { OpenEdits } from './edit/dialog-changes';
 import { NewRecords } from './edit/new-records';
@@ -46,14 +49,19 @@ describe('App', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  /** Answers the session check, which only the first navigation makes, then lets the page settle. */
-  async function signedIn(navigation: Promise<unknown>, fixture: ComponentFixture<App>): Promise<void> {
-    if (!TestBed.inject(SessionService).remembered) {
-      (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'editor' });
-    }
-    await navigation;
+  /** Lets the page settle, and draws it. */
+  async function settled(fixture: ComponentFixture<App>): Promise<void> {
     await fixture.whenStable();
     fixture.detectChanges();
+  }
+
+  /** Answers the session check, which only the first navigation makes, for a user of `role`, then lets the page settle. */
+  async function signedIn(navigation: Promise<unknown>, fixture: ComponentFixture<App>, role = 'editor'): Promise<void> {
+    if (!TestBed.inject(SessionService).remembered) {
+      (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role });
+    }
+    await navigation;
+    await settled(fixture);
   }
 
   async function openTree(url: string, fixture: ComponentFixture<App>): Promise<HTMLElement> {
@@ -305,18 +313,8 @@ describe('App', () => {
     async function openAsAdmin(url: string) {
       const fixture = TestBed.createComponent(App);
       const harness = await RouterTestingHarness.create();
-      async function goTo(target: string): Promise<void> {
-        const navigation = harness.navigateByUrl(target);
-        if (!TestBed.inject(SessionService).remembered) {
-          (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
-        }
-        await navigation;
-        await settle();
-      }
-      async function settle(): Promise<void> {
-        await fixture.whenStable();
-        fixture.detectChanges();
-      }
+      const goTo = (target: string) => signedIn(harness.navigateByUrl(target), fixture, 'admin');
+      const settle = () => settled(fixture);
       await goTo(url);
       const root = fixture.nativeElement as HTMLElement;
       const label = () => root.querySelector<HTMLButtonElement>('hlm-sidebar button[hlmCollapsibleTrigger]')!;
@@ -990,5 +988,92 @@ describe('App', () => {
     await fixture.whenStable();
     const column = (fixture.nativeElement as HTMLElement).querySelector('main > div');
     expect(column?.classList.contains('mx-auto')).toBe(true);
+  });
+
+  describe("the browser tab's title", () => {
+    const title = () => TestBed.inject(Title).getTitle();
+
+    it("is the site's name alone on the start page, and follows a new name", async () => {
+      const fixture = TestBed.createComponent(App);
+      await openTree('/', fixture);
+      expect(title()).toBe('Kapwa');
+
+      TestBed.inject(Site).name.set('The Reyes Family');
+      await settled(fixture);
+      expect(title()).toBe('The Reyes Family');
+    });
+
+    it("puts a list's or a page's own name before the site's", async () => {
+      const fixture = TestBed.createComponent(App);
+      await openTree('/sources', fixture);
+      expect(title()).toBe('Sources · Kapwa');
+
+      await signedIn(TestBed.inject(Router).navigateByUrl('/citations/new'), fixture);
+      expect(title()).toBe('New citation · Kapwa');
+
+      await signedIn(TestBed.inject(Router).navigateByUrl('/nonsense'), fixture);
+      expect(title()).toBe('Page not found · Kapwa');
+    });
+
+    it('names an admin page without the Admin item', async () => {
+      const fixture = TestBed.createComponent(App);
+      const harness = await RouterTestingHarness.create();
+      await signedIn(harness.navigateByUrl('/admin/system'), fixture, 'admin');
+      expect(title()).toBe('System · Kapwa');
+    });
+
+    it('goes by the sidebar item until the record says its name, and never keeps the name of the page before', async () => {
+      const fixture = TestBed.createComponent(App);
+      await openTree('/sources/s1', fixture);
+      expect(title()).toBe('Sources · Kapwa');
+      (await pendingRequest(http, '/api/sources/s1')).flush({
+        id: 's1',
+        version: 1,
+        holdings: [],
+        files: [],
+        untrusted: { title: 'Maribojoc baptisms', notes: null },
+        citations: [],
+      });
+      await settled(fixture);
+      expect(title()).toBe('Maribojoc baptisms · Kapwa');
+
+      await signedIn(TestBed.inject(Router).navigateByUrl('/persons/gone'), fixture);
+      expect(title()).toBe('People · Kapwa');
+      (await pendingRequest(http, '/api/persons/gone')).flush({ code: 'person_not_found', message: 'x' }, { status: 404, statusText: 'Not Found' });
+      await settled(fixture);
+      expect(title()).toBe('Not found · Kapwa');
+    });
+
+    it("puts the view after the person's name", async () => {
+      const fixture = TestBed.createComponent(App);
+      await openTree('/persons/p1/tree', fixture);
+      expect(title()).toBe('People · Kapwa');
+      TestBed.inject(PageNames).set('p1', 'Antonio Alagon');
+      await settled(fixture);
+      expect(title()).toBe('Antonio Alagon, Tree · Kapwa');
+    });
+
+    it.each([
+      ['f. 84', 'f. 84, Libro de bautismos · Kapwa'],
+      [null, 'Libro de bautismos · Kapwa'],
+    ])('says where in the source a citation is, when it says: %s', async (locator, expected) => {
+      const fixture = TestBed.createComponent(App);
+      const root = await openTree('/citations/c1', fixture);
+      (await pendingRequest(http, '/api/citations/c1')).flush({
+        id: 'c1',
+        version: 1,
+        source: { id: 's1', holdings: [], isPrivate: false, untrusted: { title: 'Libro de bautismos', notes: null } },
+        isPrivate: false,
+        untrusted: { locator, notes: null, transcription: null },
+        translations: [],
+        repositories: [],
+        media: [],
+        names: [],
+        cites: [],
+      });
+      await settled(fixture);
+      expect(title()).toBe(expected);
+      expect(root.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('Libro de bautismos');
+    });
   });
 });

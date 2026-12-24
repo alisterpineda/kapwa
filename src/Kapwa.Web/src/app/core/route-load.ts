@@ -150,9 +150,15 @@ export const notLoadedName = 'Could not load';
 /**
  * Tells the header's trail what the page's record is called once it has loaded, and that it was not found or could not
  * be loaded otherwise, so the trail never waits on a name that will not come. `idParam` is the route parameter holding the
- * record's ID. Call it while the page is being constructed.
+ * record's ID. `tab` is what the browser tab calls the record, for one whose name alone would not tell its tab from
+ * another's. Call it while the page is being constructed.
  */
-export function namePageWhenLoaded<T>(state: Signal<Loaded<T>>, idParam: string, name: (value: T) => string): void {
+export function namePageWhenLoaded<T>(
+  state: Signal<Loaded<T>>,
+  idParam: string,
+  name: (value: T) => string,
+  tab: (value: T) => string = name,
+): void {
   const names = inject(PageNames);
   const params = toSignal(inject(ActivatedRoute).paramMap);
   effect(() => {
@@ -161,9 +167,10 @@ export function namePageWhenLoaded<T>(state: Signal<Loaded<T>>, idParam: string,
     if (!id || current.status === 'loading') {
       return;
     }
-    names.set(
-      id,
-      current.status === 'ready' ? name(current.value) : current.status === 'missing' ? notFoundName : notLoadedName,
-    );
+    if (current.status === 'ready') {
+      names.set(id, name(current.value), tab(current.value));
+    } else {
+      names.set(id, current.status === 'missing' ? notFoundName : notLoadedName);
+    }
   });
 }

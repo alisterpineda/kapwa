@@ -153,7 +153,7 @@ Editors and admins read private records as before. A Private badge marks a priva
 
 ### System
 
-An admin sets the instance's own settings on Admin › System. Site name is what the instance calls itself: the web app shows it in the sidebar, on the start page, in the browser tab and as the installed app's name. It is empty by default, which shows `Kapwa`, takes up to 60 characters, and is saved with the Save button; saving it empty shows `Kapwa` again. Anyone can read it, signed in or not, from `GET /api/site`.
+An admin sets the instance's own settings on Admin › System. Site name is what the instance calls itself: the web app shows it in the sidebar, on the start page, in the browser tab after the page's name and as the installed app's name. It is empty by default, which shows `Kapwa`, takes up to 60 characters, and is saved with the Save button; saving it empty shows `Kapwa` again. Anyone can read it, signed in or not, from `GET /api/site`.
 
 ## Editing in the browser
 

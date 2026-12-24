@@ -1,5 +1,4 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
-import { Title } from '@angular/platform-browser';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 
@@ -7,19 +6,15 @@ import { ApiService } from './api.service';
 export const defaultSiteName = 'Kapwa';
 
 /**
- * The site's name, which an admin sets on the System page: the sidebar, the start page and the browser tab show it.
+ * The site's name, which an admin sets on the System page: the sidebar and the start page show it, and the browser tab after
+ * the page's name.
  * The app asks for it once, before it first draws.
  */
 @Injectable({ providedIn: 'root' })
 export class Site {
   private readonly api = inject(ApiService);
-  private readonly title = inject(Title);
 
   readonly name = signal(defaultSiteName);
-
-  constructor() {
-    effect(() => this.title.setTitle(this.name()));
-  }
 
   /** Reads the name from the server. A failure keeps the name there is, so the app still starts. */
   async load(): Promise<void> {

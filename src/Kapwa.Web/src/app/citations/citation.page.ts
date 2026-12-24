@@ -25,6 +25,7 @@ import { formatDate } from '../core/dates';
 import { imageTypes, notAnImageMessage } from '../core/files';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
+import { citationLocator } from '../core/locator';
 import { MissingRecord } from '../core/missing-record';
 import { CitationHoldingView, CitationView, MediaView, PersonView, SearchHit } from '../core/models';
 import { isNotFound, loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
@@ -34,7 +35,7 @@ import { WebLink } from '../core/web-link';
 import { FactDialog, factContext } from '../edit/fact-dialog';
 import { openEditDialog, openReloadingDialog } from '../edit/open-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
-import { factTitle, personName } from '../persons/person-lines';
+import { factTitle, joinKnown, personName } from '../persons/person-lines';
 import { LinkedMemos } from '../memos/linked-memos';
 import { RowMenu } from '../edit/row-menu';
 import {
@@ -287,7 +288,13 @@ export class CitationPage {
       this.revokePreview();
     });
     scrollToFragmentWhenReady(this.state);
-    namePageWhenLoaded(this.state, 'citationId', (citation) => citation?.source.untrusted.title ?? '');
+    // Citations of one source share its title, so the tab puts where in the source before it.
+    namePageWhenLoaded(
+      this.state,
+      'citationId',
+      (citation) => citation?.source.untrusted.title ?? '',
+      (citation) => (citation ? joinKnown([citationLocator(citation), citation.source.untrusted.title], ', ') : ''),
+    );
     // Another citation opens with its image showing; the same one read again keeps it hidden.
     effect(() => {
       this.citationId();

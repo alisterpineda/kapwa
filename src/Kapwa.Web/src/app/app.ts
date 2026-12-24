@@ -1,5 +1,6 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, effect, inject, isDevMode, linkedSignal, signal, untracked } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { GuardsCheckEnd, NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers } from '@ng-icons/lucide';
@@ -28,6 +29,7 @@ import { SessionService } from './core/session.service';
 import { Site } from './core/site';
 import { AppTheme } from './core/theme';
 import { Trail } from './core/trail';
+import { joinKnown } from './persons/person-lines';
 import { CommandPalette } from './search/command-palette';
 import { ConfirmHost } from './edit/confirm-dialog';
 import { OpenEdits } from './edit/dialog-changes';
@@ -40,6 +42,12 @@ interface Crumb {
   /** What the step is called, or null while the page has not said. */
   label: string | null;
   /** Where the step leads. The last step, the page that is open, leads nowhere. */
+  link?: string;
+}
+
+/** The sidebar item a page is under. Admin has no page of its own, so it leads nowhere. */
+interface Section {
+  label: string;
   link?: string;
 }
 
@@ -90,13 +98,14 @@ export class App {
   protected readonly session = inject(SessionService);
   /** Whether a newer build of the app is being served, which the sidebar's footer says. */
   protected readonly appUpdate = inject(AppUpdate);
-  /** The site's name, which the sidebar and the bare header show. */
+  /** The site's name, which the sidebar, the bare header and the browser tab show. */
   protected readonly site = inject(Site);
   /** The theme shown, which the toaster follows. */
   protected readonly theme = inject(AppTheme);
   private readonly router = inject(Router);
   private readonly issueCounts = inject(OpenIssueCounts);
   private readonly pageNames = inject(PageNames);
+  private readonly title = inject(Title);
   private readonly dialogs = inject(HlmDialogService);
   private readonly location = inject(BrowserLocation);
   private readonly hub = inject(LiveHub);
@@ -166,34 +175,59 @@ export class App {
   });
 
   /**
+   * Where the open page is, which the header's trail and the browser tab both say: the sidebar item it is under, or null
+   * on a page under none, such as search; then the page's own name, or the record it shows and which view of it. A list
+   * page has neither.
+   */
+  private readonly place = computed<{ section: Section | null; page: string | null; record: { id: string; view: string | null } | null }>(() => {
+    const { params, section, trail } = this.page();
+    // A page the sidebar leaves out still says where it is, for whoever opens its address.
+    const kind = [...Object.values(recordKinds), issuesPage].find((k) => k.path === `/${section}`);
+    const id: string | undefined = trail && 'record' in trail ? params[trail.record] : undefined;
+    return {
+      section: section === 'admin' ? { label: 'Admin' } : kind ? { label: kind.label, link: kind.path } : null,
+      page: trail && 'page' in trail ? trail.page : null,
+      record: trail && 'record' in trail && id ? { id, view: trail.view ?? null } : null,
+    };
+  });
+
+  /**
    * The header's trail: the sidebar item the page is under, then the record the page shows, or the page's own name, then
    * the view of the record when the page is one. On a list page the trail is the sidebar item alone, and on a
    * page under no sidebar item, such as search, there is no trail.
    */
   protected readonly crumbs = computed<Crumb[]>(() => {
-    const { params, section, trail } = this.page();
-    if (section === 'admin') {
-      return [{ label: 'Admin' }, ...(trail && 'page' in trail ? [{ label: trail.page }] : [])];
-    }
-    // A page the sidebar leaves out still says where it is, for whoever opens its address.
-    const kind = [...Object.values(recordKinds), issuesPage].find((k) => k.path === `/${section}`);
-    if (!kind) {
+    const { section, page, record } = this.place();
+    if (!section) {
       return [];
     }
-    const root: Crumb = { label: kind.label, link: kind.path };
-    if (trail && 'page' in trail) {
-      return [root, { label: trail.page }];
+    if (page !== null) {
+      return [section, { label: page }];
     }
-    const id: string | undefined = trail ? params[trail.record] : undefined;
-    if (!trail || !id) {
-      return [{ label: root.label }];
+    if (!record) {
+      return [{ label: section.label }];
     }
-    const record: Crumb = { label: this.pageNames.of(id), link: `${kind.path}/${id}` };
-    return trail.view ? [root, record, { label: trail.view }] : [root, { label: record.label }];
+    const name = this.pageNames.of(record.id);
+    return record.view
+      ? [section, { label: name, link: `${section.link}/${record.id}` }, { label: record.view }]
+      : [section, { label: name }];
+  });
+
+  /**
+   * The browser tab's title: the page that is open, then the site's name, since a narrow tab cuts off the end. A record's
+   * page goes by the record's name, with the view after it when the page is one, and by its sidebar item until the page
+   * has said the name. The start page, and a page that says nothing of itself, goes by the site's name alone.
+   */
+  private readonly tabTitle = computed(() => {
+    const { section, page, record } = this.place();
+    const name = record && this.pageNames.tabOf(record.id);
+    const shown = page ?? (name ? joinKnown([name, record.view], ', ') : (section?.label ?? null));
+    return joinKnown([shown, this.site.name()]);
   });
 
   constructor() {
     this.readPage();
+    effect(() => this.title.setTitle(this.tabTitle()));
     // The hub takes only whoever may read the tree, so its connection is open for as long as they may. It decides what to
     // tell a connection when that opens, by whether the user may edit, so a change of either opens another.
     effect(() => {

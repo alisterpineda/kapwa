@@ -14,6 +14,7 @@ import { formatDate } from '../core/dates';
 import { EditService, writeMessage } from '../core/edit.service';
 import { kinWord, label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { MemoFactView, MemoRelationshipView, MemoView } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { SessionService } from '../core/session.service';
@@ -88,15 +89,15 @@ function railOf(memo: MemoView): RailSection[] {
 
 /** One memo: its text, the citations the text cites by number, and everything else it links to. */
 @Component({
-  imports: [IssueNotice, LoadFailed, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, MemoText, RowMenu],
+  imports: [IssueNotice, LoadFailed, MissingRecord, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, MemoText, RowMenu],
   providers: [provideIcons({ lucideEllipsis, lucideLink, lucidePencil })],
   template: `
     @switch (state().status) {
       @case ('missing') {
-        <p class="text-sm text-muted-foreground">No such memo.</p>
+        <app-missing-record kind="memos" />
       }
       @case ('failed') {
-        <app-load-failed />
+        <app-load-failed (again)="again.next()" />
       }
       @case ('ready') {
         @if (ready(); as memo) {
@@ -237,10 +238,10 @@ export class MemoPage {
   private readonly dialogs = inject(HlmDialogService);
   private readonly confirmations = inject(Confirmations);
   private readonly toasts = inject(Toasts);
-  /** Fires when a write has succeeded, so the page loads again. */
-  private readonly saved = new Subject<void>();
+  /** Fires when a write has succeeded, or the user asks after a failed load, so the page loads again. */
+  protected readonly again = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => this.api.memo(params.get('memoId') ?? ''), this.saved);
+  protected readonly state = loadByRoute((params) => this.api.memo(params.get('memoId') ?? ''), this.again);
   protected readonly ready = readyValue(this.state);
   protected readonly citations = computed(() => citationsByNumber(this.ready()));
   /** The rail's sections, each only when it has rows. */
@@ -257,17 +258,17 @@ export class MemoPage {
   }
 
   protected edit(memo: MemoView): void {
-    openEditDialog<string>(this.dialogs, MemoDialog, { memo }, () => this.saved.next());
+    openEditDialog<string>(this.dialogs, MemoDialog, { memo }, () => this.again.next());
   }
 
   protected addLink(memo: MemoView): void {
-    openReloadingDialog(this.dialogs, MemoLinkDialog, { memoId: memo.id }, () => this.saved.next());
+    openReloadingDialog(this.dialogs, MemoLinkDialog, { memoId: memo.id }, () => this.again.next());
   }
 
   /** Removes the link alone, leaving what it linked to; a refusal shows in a toast. */
   protected removeLink(linkId: string): void {
     this.edits.removeMemoLink(this.ready()!.id, linkId).subscribe({
-      next: () => this.saved.next(),
+      next: () => this.again.next(),
       error: (error: unknown) => this.toasts.error('Could not remove the link', writeMessage(error)),
     });
   }

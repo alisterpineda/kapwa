@@ -1,41 +1,33 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { forkJoin, map, of } from 'rxjs';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { forkJoin } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
 import { SessionService } from '../core/session.service';
 import { NewRecords } from '../edit/new-records';
 import { Site } from '../core/site';
-import { loadOn } from '../core/route-load';
-import { CitationListResult, SearchResult } from '../core/models';
+import { loadOnOpen } from '../core/route-load';
+import { ListFailed } from '../core/list-failed';
 import { CitationListItem } from '../citations/citation-list-item';
 import { PersonListItem } from '../persons/person-list-item';
 
 /** How many citations and persons the start page lists. */
 const recentCount = 10;
 
-type StartState =
-  | { status: 'loading' }
-  | { status: 'failed' }
-  | { status: 'ready'; persons: SearchResult; citations: CitationListResult };
-
 /** The start page: the citations and persons added last, so there is always a way back to them. */
 @Component({
-  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, CitationListItem, PersonListItem],
+  imports: [RouterLink, ListFailed, HlmButton, HlmCardImports, CitationListItem, PersonListItem],
   template: `
-    @let current = state();
+    @let current = added.state();
     @switch (current.status) {
       @case ('failed') {
         <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
-        <div hlmAlert variant="destructive" role="alert">
-          Could not load what was added last. Try again.
-        </div>
+        <app-list-failed what="what was added last" (again)="added.reload()" />
       }
       @case ('ready') {
         <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
-        @if (current.persons.results.length === 0 && current.citations.results.length === 0) {
+        @if (current.value.persons.results.length === 0 && current.value.citations.results.length === 0) {
           <section hlmCard class="start-here">
             <header hlmCardHeader>
               <h2 hlmCardTitle>Nothing here yet</h2>
@@ -65,11 +57,11 @@ type StartState =
                 }
               </header>
               <div hlmCardContent>
-                @if (current.persons.results.length === 0) {
+                @if (current.value.persons.results.length === 0) {
                   <p class="text-muted-foreground">No people yet.</p>
                 } @else {
                   <ul class="divide-y divide-border">
-                    @for (hit of current.persons.results; track hit.id) {
+                    @for (hit of current.value.persons.results; track hit.id) {
                       <li [appPersonListItem]="hit"></li>
                     }
                   </ul>
@@ -85,11 +77,11 @@ type StartState =
                 }
               </header>
               <div hlmCardContent>
-                @if (current.citations.results.length === 0) {
+                @if (current.value.citations.results.length === 0) {
                   <p class="text-muted-foreground">No citations yet.</p>
                 } @else {
                   <ul class="divide-y divide-border">
-                    @for (citation of current.citations.results; track citation.citationId) {
+                    @for (citation of current.value.citations.results; track citation.citationId) {
                       <li [appCitationListItem]="citation"></li>
                     }
                   </ul>
@@ -108,14 +100,10 @@ export class SearchPage {
   protected readonly newRecords = inject(NewRecords);
   private readonly api = inject(ApiService);
 
-  protected readonly state = loadOn<null, StartState>(
-    of(null),
-    () =>
-      forkJoin({
-        persons: this.api.recentPersons(recentCount),
-        citations: this.api.citations(null, recentCount),
-      }).pipe(map((found): StartState => ({ status: 'ready', ...found }))),
-    () => ({ status: 'failed' }),
-    { status: 'loading' },
+  protected readonly added = loadOnOpen(() =>
+    forkJoin({
+      persons: this.api.recentPersons(recentCount),
+      citations: this.api.citations(null, recentCount),
+    }),
   );
 }

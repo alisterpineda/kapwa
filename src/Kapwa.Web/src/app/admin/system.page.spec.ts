@@ -123,4 +123,24 @@ describe('SystemPage', () => {
     expect(await blocked).toBe(false);
     expect(router.url).toBe('/admin/system');
   });
+
+  it('loads the settings when Try again is pressed after a failure', async () => {
+    const navigation = harness.navigateByUrl('/admin/system');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+    (await pendingRequest(http, '/api/admin/system')).flush(null, { status: 500, statusText: 'Server Error' });
+    await navigation;
+    harness.detectChanges();
+    root = harness.routeNativeElement as HTMLElement;
+    expect(root.querySelector('h1')?.textContent).toBe('System');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not load the settings.');
+
+    findButton(root, 'Try again')!.click();
+    harness.detectChanges();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+
+    (await pendingRequest(http, '/api/admin/system')).flush({ siteName: 'Reyes', defaultSiteName: 'Kapwa', siteNameMax: 60 });
+    harness.detectChanges();
+    expect(field().value).toBe('Reyes');
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+  });
 });

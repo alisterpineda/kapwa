@@ -9,6 +9,7 @@ import { FactView, PersonMergePreview, PersonView, RelationshipView, SearchHit }
 import { findButton, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 import { associationView, personView, relationshipView } from '../testing/person';
+import { missingRecordNotice } from '../testing/missing-record';
 import { Role } from '../core/session.service';
 
 const previewUrl = '/api/persons/p1/merge-preview';
@@ -131,6 +132,25 @@ describe('MergePersonPage', () => {
   }
 
   const previewRequest = () => openRequest(http, (r) => r.url === previewUrl);
+
+  it('loads the person when Try again is pressed after a failure, and then compares', async () => {
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/persons/p1/merge?into=p2');
+    await answerSignIn('editor');
+    await navigation;
+    (await pendingRequest(http, '/api/persons/p1')).flush(null, { status: 500, statusText: 'Server Error' });
+    await draw();
+
+    findButton(root(), 'Try again')!.click();
+    harness.detectChanges();
+    const second = await pendingRequest(http, '/api/persons/p1');
+    expect(root().querySelector('[role="alert"]')).toBeNull();
+    second.flush(anna);
+    await draw();
+    (await previewRequest()).flush(preview());
+    await draw();
+    expect(findButton(root(), 'Merge')).toBeDefined();
+  });
 
   it('shows the two people side by side once one is picked', async () => {
     await open();
@@ -339,7 +359,12 @@ describe('MergePersonPage', () => {
     (await previewRequest()).flush(null, { status: 404, statusText: 'Not Found' });
     await draw();
 
-    expect(textOf(root())).toContain('No such person.');
+    expect(missingRecordNotice(root())).toEqual({
+      heading: 'No such person',
+      words: 'They may have been deleted or merged.',
+      link: ['See all people', '/persons'],
+    });
+    expect(root().querySelectorAll('[role="alert"]').length).toBe(1);
     expect(textOf(root().querySelector('[role="alert"]')!)).toBe('That person was deleted.');
     expect(findButton(root(), 'Merge')).toBeUndefined();
   });

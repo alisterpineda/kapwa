@@ -3,12 +3,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideChevronUp } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { ApiService } from '../core/api.service';
 import { label } from '../core/labels';
 import { ListPager } from '../core/list-chrome';
+import { ListFailed } from '../core/list-failed';
 import { ListParams, createListLoader } from '../core/list-loader';
 import { parsePage } from '../core/list-query';
 import { PlacePageView } from '../core/models';
@@ -27,7 +27,7 @@ export type PlaceScope = 'here' | 'within';
  */
 @Component({
   selector: 'app-place-facts',
-  imports: [RouterLink, NgIcon, HlmAlert, HlmButton, HlmToggleGroupImports, CitationChip, ListPager],
+  imports: [ListFailed, RouterLink, NgIcon, HlmButton, HlmToggleGroupImports, CitationChip, ListPager],
   providers: [provideIcons({ lucideChevronDown, lucideChevronUp })],
   host: { class: 'block min-w-0' },
   template: `
@@ -73,7 +73,7 @@ export type PlaceScope = 'here' | 'within';
 
       @let state = loaded();
       @if (state?.failed) {
-        <div hlmAlert variant="destructive">Could not load the facts. Try again.</div>
+        <app-list-failed what="the facts" (again)="list.reload()" />
       } @else if (state?.result; as list) {
         @if (sum() === 0) {
           @if (!typeIsMissing()) {
@@ -201,7 +201,7 @@ export class PlaceFacts {
     };
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: this.params,
     load: ({ placeId, ...query }) => this.api.placeFacts(placeId as string, query),
   });

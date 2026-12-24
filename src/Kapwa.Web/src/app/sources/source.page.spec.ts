@@ -26,7 +26,9 @@ import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
 import { answerLinkedMemos } from '../testing/memo';
 import { Toasts } from '../core/toasts';
+import { loadOnTryAgain } from '../testing/failed-load';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
+import { missingRecordNotice } from '../testing/missing-record';
 
 const url = '/api/sources/s1';
 
@@ -194,9 +196,19 @@ describe('SourcePage', () => {
     expect(findButton(section, 'Add')).toBeDefined();
   });
 
+  it('loads the source when Try again is pressed after a failure', async () => {
+    const harness = await RouterTestingHarness.create('/sources/s1');
+    const el = await loadOnTryAgain(harness, http, url, source());
+    expect(el.querySelector('h1')?.textContent).toContain('Maribojoc baptisms');
+  });
+
   it('says when the source does not exist', async () => {
     const el = await open(null);
-    expect(el.textContent).toContain('No such source.');
+    expect(missingRecordNotice(el)).toEqual({
+      heading: 'No such source',
+      words: 'It may have been deleted.',
+      link: ['See all sources', '/sources'],
+    });
   });
 
   it('names the source in the trail', async () => {

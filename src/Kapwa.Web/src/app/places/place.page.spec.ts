@@ -23,7 +23,9 @@ import {
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
+import { loadOnTryAgain } from '../testing/failed-load';
 import { openRequest, pendingRequest } from '../testing/http';
+import { missingRecordNotice } from '../testing/missing-record';
 
 const url = '/api/places/pl2';
 
@@ -301,7 +303,7 @@ describe('PlacePage', () => {
     request.flush(null, { status: 500, statusText: 'Server Error' });
     await harness.fixture.whenStable();
     harness.detectChanges();
-    expect(harness.routeNativeElement!.textContent).toContain('Could not load the facts. Try again.');
+    expect(harness.routeNativeElement!.textContent).toContain('Could not load the facts.');
   });
 
   it('shows the issues of the record', async () => {
@@ -766,9 +768,19 @@ describe('PlacePage', () => {
     (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7' }));
   });
 
+  it('loads the place when Try again is pressed after a failure', async () => {
+    const harness = await RouterTestingHarness.create('/places/pl2');
+    const el = await loadOnTryAgain(harness, http, url, place());
+    expect(el.querySelector('h1')?.textContent).toContain('Maribojoc');
+  });
+
   it('shows a message for an unknown place', async () => {
     const el = await open(null);
-    expect(el.textContent).toContain('No such place.');
+    expect(missingRecordNotice(el)).toEqual({
+      heading: 'No such place',
+      words: 'It may have been deleted or merged.',
+      link: ['See all places', '/places'],
+    });
     expect(findButton(el, 'Edit')).toBeUndefined();
   });
 });

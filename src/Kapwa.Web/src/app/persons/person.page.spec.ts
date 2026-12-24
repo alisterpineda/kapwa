@@ -8,12 +8,14 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, MemoTableItem, IssueView } from '../core/models';
 import { answerDiscardQuestion, cancelDialog, clickOutside, confirmDialog, dialogDrawn, dialogGone, findButton, hostConfirmations, menuItem, noContent, openMenuFrom, openRowMenu, pressEscape, typeInto } from '../testing/dialog';
+import { loadOnTryAgain } from '../testing/failed-load';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
 import { answerLinkedMemos, memoItem as memo } from '../testing/memo';
+import { missingRecordNotice } from '../testing/missing-record';
 import { Toasts } from '../core/toasts';
 
 const url = '/api/persons/p1';
@@ -1111,7 +1113,11 @@ describe('PersonPage', () => {
 
   it('shows a message for an unknown person', async () => {
     const el = await open(null);
-    expect(el.textContent).toContain('No such person.');
+    expect(missingRecordNotice(el)).toEqual({
+      heading: 'No such person',
+      words: 'They may have been deleted or merged.',
+      link: ['See all people', '/persons'],
+    });
   });
 
   it('links the spouse of a marriage fact and the other person of a relationship', async () => {
@@ -1135,13 +1141,19 @@ describe('PersonPage', () => {
     expect((harness.routeNativeElement as HTMLElement).textContent).toContain('Juan Cruz');
   });
 
+  it('loads the person when Try again is pressed after a failure', async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1');
+    const el = await loadOnTryAgain(harness, http, url, person());
+    expect(el.querySelector('h1')?.textContent).toContain('Juan Cruz');
+  });
+
   it('says the page could not be loaded when the server fails', async () => {
     const harness = await RouterTestingHarness.create('/persons/p1');
     (await pendingRequest(http, url)).flush('down', { status: 500, statusText: 'Server Error' });
     await harness.fixture.whenStable();
     harness.detectChanges();
     const alert = (harness.routeNativeElement as HTMLElement).querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Could not load this page. Try again.');
+    expect(alert?.textContent).toContain('Could not load this page');
   });
 
   it('says none yet in each section that has nothing to show', async () => {
@@ -1715,14 +1727,14 @@ describe('PersonPage', () => {
       expect(put.request.body).toEqual({ sex: 'female', notes: null });
       put.flush(null, { status: 204, statusText: 'No Content' });
       const reload = await pendingRequest(http, url);
-      expect(el.textContent).not.toContain('No such person.');
+      expect(el.textContent).not.toContain('No such person');
       expect(el.textContent).toContain('Male · Deceased · death recorded');
       reload.flush(person({ sex: 'female' }));
       await vi.waitFor(() => {
         TestBed.tick();
         expect(el.querySelector('app-person-header .meta')!.textContent).toContain('Female · Deceased · death recorded');
       });
-      expect(el.textContent).not.toContain('No such person.');
+      expect(el.textContent).not.toContain('No such person');
     });
 
     it("edits the person's notes, sending them trimmed and none when the box is emptied", async () => {

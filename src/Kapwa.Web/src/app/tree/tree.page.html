@@ -1,9 +1,9 @@
 @switch (state().status) {
   @case ('missing') {
-    <p class="p-4 md:p-6">No such person.</p>
+    <div class="p-4 md:p-6"><app-missing-record kind="persons" /></div>
   }
   @case ('failed') {
-    <div class="p-4 md:p-6"><app-load-failed /></div>
+    <div class="p-4 md:p-6"><app-load-failed (again)="retry.next()" /></div>
   }
   @case ('ready') {
     @if (ready(); as tree) {

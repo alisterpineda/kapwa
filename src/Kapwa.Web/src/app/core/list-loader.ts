@@ -1,6 +1,6 @@
 import { Signal, computed, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { EMPTY, Observable, catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { EMPTY, Observable, catchError, distinctUntilChanged, map, of, startWith, switchMap, tap } from 'rxjs';
 
 export type ListParams = Record<string, string | string[]>;
 
@@ -15,7 +15,10 @@ export interface ListLoaderConfig<R> {
 }
 
 export interface ListLoader<R> {
-  /** Undefined until the first read answers. After that the last list stays until the next one arrives. */
+  /**
+   * Undefined until the first read answers. After that the last list stays until the next one arrives, except after a
+   * failed read: the next one starts from undefined again.
+   */
   loaded: Signal<LoadedList<R> | undefined>;
   /** Whether the list on screen is the one the parameters ask for now. */
   current: Signal<boolean>;
@@ -26,15 +29,18 @@ export interface ListLoader<R> {
 /** Loads the list a page's parameters ask for, each time they change and when told to. A newer read drops an older one. */
 export function createListLoader<R>(config: ListLoaderConfig<R>): ListLoader<R> {
   const reloads = signal(0);
+  let failed = false;
   const loaded = toSignal(
     toObservable(computed(() => ({ params: config.params(), reload: reloads() }))).pipe(
       distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-      switchMap(({ params }) =>
-        config.load(params).pipe(
+      switchMap(({ params }) => {
+        const read = config.load(params).pipe(
           map((result): LoadedList<R> => ({ result, failed: false, params })),
           catchError((error: unknown) => (config.recover?.(error) ? EMPTY : of<LoadedList<R>>({ result: null, failed: true, params }))),
-        ),
-      ),
+        );
+        return failed ? read.pipe(startWith(undefined)) : read;
+      }),
+      tap((list) => (failed = list?.failed === true)),
     ),
   );
   return {

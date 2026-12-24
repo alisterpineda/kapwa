@@ -5,11 +5,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 import { TreePage } from './tree.page';
+import { PanZoom } from './pan-zoom';
 import { DescendantsView, PedigreeSlotView, PedigreeView, PersonView } from '../core/models';
-import { dialogDrawn, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 import { descendant, spouseCouple } from '../testing/tree';
+import { missingRecordNotice } from '../testing/missing-record';
 
 function slot(number: number, personId: string, name: string | null, extra: Partial<PedigreeSlotView> = {}): PedigreeSlotView {
   return { number, personId, sex: number % 2 === 0 ? 'male' : 'female', moreParents: 0, untrusted: { nameAsWritten: name }, ...extra };
@@ -680,7 +682,74 @@ describe('TreePage', () => {
     await harness.navigateByUrl('/persons/p9/tree');
     (await pendingRequest(http, '/api/persons/p9/pedigree?generations=3')).flush('down', { status: 500, statusText: 'Server Error' });
     await settle(harness);
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page. Try again.');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page');
+  });
+
+  it('loads the tree when Try again is pressed after a failure', async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1/tree');
+    (await pendingRequest(http, '/api/persons/p1/pedigree?generations=3')).flush('down', { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Could not load this page');
+    // Dropped with the failed one, and taken here so that the second load is the only one asking.
+    expect(http.expectOne('/api/persons/p1/descendants?generations=1').cancelled).toBe(true);
+
+    findButton(el, 'Try again')!.click();
+    harness.detectChanges();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    await answerRoot();
+    await settle(harness);
+    expect(el.querySelector('h1')?.textContent).toContain('Tree of Root Name');
+  });
+
+  it('centres the tree again when Try again loads it after a failed reload', async () => {
+    const { harness, el } = await open();
+    const centred = vi.spyOn(PanZoom.prototype, 'centreOn');
+    atSlot(el, '6')!.querySelector('button')!.click();
+    await dialogDrawn('app-relative-dialog');
+    typeInto('#person-picker-search', 'luis');
+    document.body.querySelector<HTMLButtonElement>('app-relative-dialog #person-picker-search + button')!.click();
+    http.expectOne('/api/search?q=luis&kind=person').flush({
+      kind: 'person',
+      truncated: false,
+      results: [{ id: 'p9', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
+    });
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(document.body.querySelectorAll('app-relative-dialog button.hit').length).toBe(1);
+    });
+    document.body.querySelector<HTMLButtonElement>('app-relative-dialog button.hit')!.click();
+    document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
+    http.expectOne('/api/persons/p3/relatives').flush({ relationshipId: 'r9', personId: 'p9' });
+    // The tree stays drawn while it is read again.
+    harness.detectChanges();
+    expect(el.querySelector('h1')?.textContent).toContain('Tree of Root Name');
+    (await pendingRequest(http, '/api/persons/p1/pedigree?generations=3')).flush('down', { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    expect(http.expectOne('/api/persons/p1/descendants?generations=1').cancelled).toBe(true);
+    closeCards();
+    centred.mockClear();
+
+    findButton(el, 'Try again')!.click();
+    harness.detectChanges();
+    await answerRoot();
+    await settle(harness);
+    await vi.waitFor(() => expect(centred).toHaveBeenCalledTimes(1));
+    centred.mockRestore();
+  });
+
+  it('says when the person does not exist', async () => {
+    const harness = await RouterTestingHarness.create('/persons/p9/tree');
+    (await pendingRequest(http, '/api/persons/p9/pedigree?generations=3')).flush(
+      { code: 'person_not_found', message: 'no' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await settle(harness);
+    expect(missingRecordNotice(harness.routeNativeElement!)).toEqual({
+      heading: 'No such person',
+      words: 'They may have been deleted or merged.',
+      link: ['See all people', '/persons'],
+    });
   });
 
   it('draws a person in a loop with everyone in it open', async () => {

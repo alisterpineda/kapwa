@@ -1,9 +1,9 @@
 @switch (state().status) {
   @case ('missing') {
-    <p>No such person.</p>
+    <app-missing-record kind="persons" />
   }
   @case ('failed') {
-    <app-load-failed />
+    <app-load-failed (again)="again.next()" />
   }
   @case ('ready') {
     @if (readyPerson(); as person) {
@@ -176,7 +176,7 @@
             </section>
           }
 
-          <app-linked-memos [record]="{ personId: person.id }" [inRail]="true" [again]="saved" (loaded)="keepMemos(person.id, $event)" />
+          <app-linked-memos [record]="{ personId: person.id }" [inRail]="true" [again]="again" (loaded)="keepMemos(person.id, $event)" />
 
           @if (person.untrusted.notes; as notes) {
             <hlm-separator class="my-5" />

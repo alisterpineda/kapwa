@@ -16,6 +16,7 @@ import { EditService } from '../core/edit.service';
 import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { RailNotes } from '../core/rail-notes';
 import { HoldingView, SourcePageView } from '../core/models';
 import { SessionService } from '../core/session.service';
@@ -32,15 +33,15 @@ import { IssueNotice } from '../issues/issue-notice';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
+  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
   providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
       @case ('missing') {
-        <p class="text-sm text-muted-foreground">No such source.</p>
+        <app-missing-record kind="sources" />
       }
       @case ('failed') {
-        <app-load-failed />
+        <app-load-failed (again)="again.next()" />
       }
       @case ('ready') {
         @if (ready(); as source) {
@@ -114,7 +115,7 @@ import { IssueNotice } from '../issues/issue-notice';
                 }
               </section>
 
-              <app-source-files class="source-files" [sourceId]="source.id" [files]="source.files" [holdings]="source.holdings" (changed)="saved.next()" />
+              <app-source-files class="source-files" [sourceId]="source.id" [files]="source.files" [holdings]="source.holdings" (changed)="again.next()" />
 
               <app-linked-memos [record]="{ sourceId: source.id }" />
             </div>
@@ -208,10 +209,10 @@ export class SourcePage {
   private readonly confirmations = inject(Confirmations);
   private readonly edits = inject(EditService);
   private readonly toasts = inject(Toasts);
-  /** Fires when a write has succeeded, so the page loads again. */
-  protected readonly saved = new Subject<void>();
+  /** Fires when a write has succeeded, or the user asks after a failed load, so the page loads again. */
+  protected readonly again = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => this.api.source(params.get('sourceId') ?? ''), this.saved);
+  protected readonly state = loadByRoute((params) => this.api.source(params.get('sourceId') ?? ''), this.again);
   protected readonly ready = readyValue(this.state);
   protected readonly citationLocator = citationLocator;
   protected readonly formatDate = formatDate;
@@ -251,7 +252,7 @@ export class SourcePage {
         isPrivate: source.isPrivate,
         ...sourceDateOf(source),
       },
-      () => this.saved.next(),
+      () => this.again.next(),
     );
   }
 
@@ -267,11 +268,11 @@ export class SourcePage {
   }
 
   protected addHolding(source: SourcePageView): void {
-    openEditDialog(this.dialogs, HoldingDialog, { sourceId: source.id }, () => this.saved.next(), 'sm:max-w-md');
+    openEditDialog(this.dialogs, HoldingDialog, { sourceId: source.id }, () => this.again.next(), 'sm:max-w-md');
   }
 
   protected editHolding(source: SourcePageView, holding: HoldingView): void {
-    openEditDialog(this.dialogs, HoldingDialog, { sourceId: source.id, holding }, () => this.saved.next(), 'sm:max-w-md');
+    openEditDialog(this.dialogs, HoldingDialog, { sourceId: source.id, holding }, () => this.again.next(), 'sm:max-w-md');
   }
 
   /**
@@ -284,7 +285,7 @@ export class SourcePage {
       this.confirmations,
       { title: 'Remove repository', text: `Remove ${name} from this source? Its files stay.`, confirmLabel: 'Remove' },
       () => this.edits.removeHolding(holding.id),
-      () => this.saved.next(),
+      () => this.again.next(),
       (message) => this.toasts.error(`Could not remove ${name}`, message),
     );
   }

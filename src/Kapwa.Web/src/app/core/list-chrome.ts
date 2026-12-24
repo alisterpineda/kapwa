@@ -13,9 +13,9 @@ import {
 } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
-import { HlmEmptyImports } from '@spartan-ng/helm/empty';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 import { ListColumnDef, SortDir } from './list-query';
+import { PageNotice } from './page-notice';
 
 /** The toolbar search box shared by every list page. */
 @Component({
@@ -177,20 +177,19 @@ export class ListPager {
 /** The empty state for a list: no matches (with Clear button) or no records yet. */
 @Component({
   selector: 'app-list-empty',
-  imports: [HlmButton, HlmEmptyImports, NgIcon],
+  imports: [HlmButton, PageNotice],
   providers: [provideIcons({ lucideSearchX })],
   template: `
     @if (narrowed()) {
-      <hlm-empty class="mt-4 border">
-        <hlm-empty-header>
-          <hlm-empty-media variant="icon"><ng-icon name="lucideSearchX" /></hlm-empty-media>
-          <div hlmEmptyTitle>No {{ plural() }} match</div>
-          <p hlmEmptyDescription>Try a shorter search or fewer filters.</p>
-        </hlm-empty-header>
-        <hlm-empty-content>
-          <button hlmBtn variant="outline" size="sm" type="button" (click)="reset.emit()">Clear search and filters</button>
-        </hlm-empty-content>
-      </hlm-empty>
+      <app-page-notice
+        class="mt-4"
+        icon="lucideSearchX"
+        [heading]="'No ' + plural() + ' match'"
+        text="Try a shorter search or fewer filters."
+        [inPage]="true"
+      >
+        <button hlmBtn variant="outline" size="sm" type="button" (click)="reset.emit()">Clear search and filters</button>
+      </app-page-notice>
     } @else {
       <p class="text-muted-foreground mt-4">{{ none() ?? 'No ' + plural() + ' yet.' }}</p>
     }

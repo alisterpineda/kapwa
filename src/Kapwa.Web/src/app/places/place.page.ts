@@ -15,6 +15,7 @@ import { EditService } from '../core/edit.service';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { RailNotes } from '../core/rail-notes';
 import { loadMergeableByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { Confirmations } from '../edit/confirm-dialog';
@@ -30,6 +31,7 @@ import { IssueNotice } from '../issues/issue-notice';
   imports: [
     IssueNotice,
     LoadFailed,
+    MissingRecord,
     RouterLink,
     NgIcon,
     HlmButton,
@@ -43,10 +45,10 @@ import { IssueNotice } from '../issues/issue-notice';
   template: `
     @switch (state().status) {
       @case ('missing') {
-        <p class="text-sm text-muted-foreground">No such place.</p>
+        <app-missing-record kind="places" />
       }
       @case ('failed') {
-        <app-load-failed />
+        <app-load-failed (again)="again.next()" />
       }
       @case ('ready') {
         @if (ready(); as place) {
@@ -153,14 +155,14 @@ export class PlacePage {
   private readonly confirmations = inject(Confirmations);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
-  /** Fires when a write has succeeded, so the page loads again. */
-  private readonly saved = new Subject<void>();
+  /** Fires when a write has succeeded, or the user asks after a failed load, so the page loads again. */
+  protected readonly again = new Subject<void>();
 
   protected readonly state = loadMergeableByRoute(
     'placeId',
     (id) => this.api.place(id),
     (keptId) => void this.router.navigate(['/places', keptId], { replaceUrl: true }),
-    this.saved,
+    this.again,
   );
   protected readonly ready = readyValue(this.state);
 
@@ -245,7 +247,7 @@ export class PlacePage {
           parent: parent ? { id: parent.id, name: parent.untrusted.name } : null,
         },
       },
-      () => this.saved.next(),
+      () => this.again.next(),
     );
   }
 }

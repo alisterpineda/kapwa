@@ -3,6 +3,7 @@ import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
 import { adminGuard, editGuard, readGuard } from './core/session.guard';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
+import { NotFoundPage } from './core/not-found.page';
 import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
 import { PersonPage } from './persons/person.page';
@@ -132,6 +133,8 @@ const pages: Routes = [
     data: { trail: { page: 'System' } satisfies Trail },
   },
   { path: 'admin/public-access', redirectTo: 'admin/access' },
+  // Matches every other address, so it stays last. The guard loads the session, without which there is no sidebar.
+  { path: '**', component: NotFoundPage, canActivate: [readGuard], data: { trail: { page: 'Page not found' } satisfies Trail } },
 ];
 
 /** The pages, each one asking before it is left with something unsaved. A redirect shows no page to leave. */

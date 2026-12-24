@@ -1,7 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck } from '@ng-icons/lucide';
-import { map, of } from 'rxjs';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -9,15 +8,14 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { LoadFailed } from '../core/load-failed';
-import { AdminSystemView } from '../core/models';
-import { Loaded, loadOn, readyValue } from '../core/route-load';
+import { ListFailed } from '../core/list-failed';
+import { loadOnOpen, readyValue } from '../core/route-load';
 import { Site, defaultSiteName } from '../core/site';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 
 /** The settings of the instance itself, which an admin sets: for now the site's name alone. */
 @Component({
-  imports: [NgIcon, HlmAlert, HlmButton, HlmCardImports, HlmFieldImports, HlmInput, LoadFailed],
+  imports: [NgIcon, HlmAlert, HlmButton, HlmCardImports, HlmFieldImports, HlmInput, ListFailed],
   providers: [provideIcons({ lucideCheck })],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
@@ -28,7 +26,7 @@ import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 
       @if (state(); as current) {
         @if (current.status === 'failed') {
-          <app-load-failed />
+          <app-list-failed what="the settings" (again)="settings.reload()" />
         } @else if (current.status === 'ready') {
           <form hlmCard aria-labelledby="general-heading" (submit)="$event.preventDefault(); save()">
             <div hlmCardHeader>
@@ -86,12 +84,8 @@ export class SystemPage implements HasUnsavedChanges {
   private readonly edit = inject(EditService);
   private readonly site = inject(Site);
 
-  protected readonly state = loadOn<null, Loaded<AdminSystemView>>(
-    of(null),
-    () => this.api.adminSystem().pipe(map((value): Loaded<AdminSystemView> => ({ status: 'ready', value }))),
-    () => ({ status: 'failed' }),
-    { status: 'loading' },
-  );
+  protected readonly settings = loadOnOpen(() => this.api.adminSystem());
+  protected readonly state = this.settings.state;
   private readonly loaded = readyValue(this.state);
   /** The site name the server last saved or sent, not the edits since; empty while it is unset. */
   protected readonly savedSiteName = linkedSignal(() => this.loaded()?.siteName ?? '');

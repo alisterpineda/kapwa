@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { AppUpdate } from './app-update';
+import { AppUpdate, updatedMessage } from './app-update';
 import { Toasts } from './toasts';
 
 /**
@@ -12,7 +12,7 @@ export async function navigationFailed(): Promise<void> {
   const toasts = inject(Toasts);
   await update.check();
   if (update.available()) {
-    toasts.error('Could not open the page', 'Kapwa has been updated. Reload to get the latest version.');
+    toasts.error('Could not open the page', updatedMessage);
   } else {
     toasts.error('Could not open the page. Try again.');
   }

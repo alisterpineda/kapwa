@@ -20,6 +20,7 @@ import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { loadMergeableByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { ConfirmContext, Confirmations } from '../edit/confirm-dialog';
 import type { EditDialog } from '../edit/dialog-changes';
 import { confirmThen, openReloadingDialog } from '../edit/open-dialog';
@@ -47,7 +48,7 @@ import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
+  imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous })],
   templateUrl: './person.page.html',
 })
@@ -60,14 +61,14 @@ export class PersonPage {
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  /** Fires when a write has succeeded, so the page loads again. */
-  protected readonly saved = new Subject<void>();
+  /** Fires when a write has succeeded, or the user asks after a failed load, so the page loads again. */
+  protected readonly again = new Subject<void>();
 
   protected readonly state = loadMergeableByRoute(
     'personId',
     (id) => this.api.person(id),
     (keptId) => void this.router.navigate(['/persons', keptId], { replaceUrl: true, queryParamsHandling: 'preserve', preserveFragment: true }),
-    this.saved,
+    this.again,
   );
   protected readonly readyPerson = readyValue(this.state);
 
@@ -131,7 +132,7 @@ export class PersonPage {
     this.confirm(
       { title: 'Remove name', text: `Remove the name "${name.untrusted.nameAsWritten ?? ''}" from this person?`, confirmLabel: 'Remove' },
       () => this.edits.deletePersonName(name.id),
-      () => this.saved.next(),
+      () => this.again.next(),
       'Could not remove the name',
     );
   }
@@ -148,7 +149,7 @@ export class PersonPage {
     this.confirm(
       { title: 'Remove external ID', text: `Remove the ${label(externalId.system)} ID ${externalId.untrusted.value} from this person?`, confirmLabel: 'Remove' },
       () => this.edits.deleteExternalId(externalId.id),
-      () => this.saved.next(),
+      () => this.again.next(),
       'Could not remove the external ID',
     );
   }
@@ -168,7 +169,7 @@ export class PersonPage {
   /** Sends a new order, reloading the page when it is taken and saying in a toast why when it is refused. */
   private sendOrder(request: Observable<void>): void {
     request.subscribe({
-      next: () => this.saved.next(),
+      next: () => this.again.next(),
       error: (error: unknown) => this.toasts.error('Could not change the order', writeMessage(error)),
     });
   }
@@ -206,7 +207,7 @@ export class PersonPage {
     this.confirm(
       { title: 'Delete association', text: 'Delete this association? Its citation links are deleted with it.', confirmLabel: 'Delete' },
       () => this.edits.deleteAssociation(associationId),
-      () => this.saved.next(),
+      () => this.again.next(),
       'Could not delete the association',
     );
   }
@@ -237,7 +238,7 @@ export class PersonPage {
   }
 
   private open(component: ComponentType<EditDialog>, context: object, width?: string): void {
-    openReloadingDialog(this.dialogs, component, context, () => this.saved.next(), width);
+    openReloadingDialog(this.dialogs, component, context, () => this.again.next(), width);
   }
 
   /** Asks, then runs the action; a refusal shows in a toast under `failedTitle`, since there is no dialog to say it in. */

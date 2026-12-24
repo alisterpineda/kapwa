@@ -2,7 +2,6 @@ import { Component, computed, inject, linkedSignal, signal } from '@angular/core
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideRotateCcw, lucideTriangleAlert } from '@ng-icons/lucide';
-import { map, of } from 'rxjs';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -12,10 +11,10 @@ import { HlmSwitch, HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { LoadFailed } from '../core/load-failed';
+import { ListFailed } from '../core/list-failed';
 import { AdminAccessView, AudienceSettingsView, LivingPeopleSettingsView } from '../core/models';
 import { OpenIssueCounts } from '../core/open-issue-counts';
-import { Loaded, loadOn } from '../core/route-load';
+import { loadOnOpen } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { askToConfirm } from '../edit/open-dialog';
@@ -76,7 +75,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
     HlmInputGroupImports,
     HlmSwitchImports,
     HlmTabsImports,
-    LoadFailed,
+    ListFailed,
     AudienceFields,
     AudiencePreview,
   ],
@@ -90,7 +89,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
       @if (state(); as current) {
         @if (current.status === 'failed') {
-          <app-load-failed />
+          <app-list-failed what="the settings" (again)="settings.reload()" />
         } @else if (current.status === 'ready') {
           @let on = publicAccess();
 
@@ -276,12 +275,8 @@ export class AccessPage implements HasUnsavedChanges {
   protected readonly openPrivacy = computed(() => this.issueCounts.counts()?.openPrivacy ?? 0);
   protected readonly activeTab = signal<'visitors' | 'viewers'>('visitors');
 
-  protected readonly state = loadOn<null, Loaded<AdminAccessView>>(
-    of(null),
-    () => this.api.adminAccess().pipe(map((value): Loaded<AdminAccessView> => ({ status: 'ready', value }))),
-    () => ({ status: 'failed' }),
-    { status: 'loading' },
-  );
+  protected readonly settings = loadOnOpen(() => this.api.adminAccess());
+  protected readonly state = this.settings.state;
   /** Whether public access is on, as loaded and as changed here since. */
   protected readonly publicAccess = linkedSignal(() => {
     const current = this.state();

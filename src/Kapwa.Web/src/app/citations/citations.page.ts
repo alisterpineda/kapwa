@@ -3,7 +3,6 @@ import { Component, effect, inject, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -14,6 +13,7 @@ import { formatDate } from '../core/dates';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { SessionService } from '../core/session.service';
 import { CitationFilterKind, CitationSortKey, citationQuerySpec } from './citations-query';
@@ -84,12 +84,12 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
     ColumnsMenu,
     DatePipe,
     FilterChip,
-    HlmAlert,
     HlmBadge,
     HlmButton,
     HlmDropdownMenuImports,
     HlmTableImports,
     ListEmpty,
+    ListFailed,
     ListPager,
     ListSearch,
     NgIcon,
@@ -156,7 +156,7 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the citations. Try again.</div>
+      <app-list-failed class="mt-4" what="the citations" (again)="list.reload()" />
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         <app-list-empty [narrowed]="ctrl.narrowed()" plural="citations" (reset)="ctrl.reset()" />
@@ -248,7 +248,7 @@ export class CitationsPage {
     },
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: this.ctrl.requestParams,
     load: (params) => this.api.listCitations(params),
   });

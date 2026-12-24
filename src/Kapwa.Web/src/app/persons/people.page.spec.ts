@@ -87,7 +87,21 @@ describe('PeoplePage', () => {
   it('says when the people could not be loaded', async () => {
     const { root, answer } = await openPeoplePage('/persons');
     await answer(null);
-    expect(root.textContent).toContain('Could not load the people. Try again.');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not load the people.');
+    expect(findButton(root, 'Try again')).toBeDefined();
+  });
+
+  it('loads the people when Try again is pressed after a failure', async () => {
+    const { root, answer, harness } = await openPeoplePage('/persons?q=jose');
+    await answer(null);
+
+    findButton(root, 'Try again')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+
+    expect((await answer(page([person('p1', 'José Alagón')])))['q']).toBe('jose');
+    expect(names(root)).toEqual(['José Alagón']);
   });
 
   it('searches as the address says, and puts a search from the box in the address', async () => {

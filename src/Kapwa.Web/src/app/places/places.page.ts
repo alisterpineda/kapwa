@@ -3,7 +3,6 @@ import { Component, effect, inject, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -12,6 +11,7 @@ import { ApiService } from '../core/api.service';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { SessionService } from '../core/session.service';
@@ -73,11 +73,11 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     ColumnsMenu,
     DatePipe,
     FilterChip,
-    HlmAlert,
     HlmButton,
     HlmDropdownMenuImports,
     HlmTableImports,
     ListEmpty,
+    ListFailed,
     ListPager,
     ListSearch,
     NgIcon,
@@ -144,7 +144,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the places. Try again.</div>
+      <app-list-failed class="mt-4" what="the places" (again)="list.reload()" />
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         <app-list-empty [narrowed]="ctrl.narrowed()" plural="places" (reset)="ctrl.reset()" />
@@ -234,7 +234,7 @@ export class PlacesPage {
       this.api.placeParents(params).pipe(map((r) => r.options.map((o) => ({ value: o.id, label: o.untrusted.label, count: o.count })))),
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: this.ctrl.requestParams,
     load: (params) => this.api.listPlaces(params),
   });

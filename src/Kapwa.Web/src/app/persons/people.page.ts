@@ -2,7 +2,6 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -15,6 +14,7 @@ import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { lifeStatusLooks, nameInitials, sexWord } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { LifeYearView, PersonListItem } from '../core/models';
@@ -106,13 +106,13 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     DatePipe,
     FacetFilter,
     FilterChip,
-    HlmAlert,
     HlmAvatarImports,
     HlmBadge,
     HlmButton,
     HlmDropdownMenuImports,
     HlmTableImports,
     ListEmpty,
+    ListFailed,
     ListPager,
     ListSearch,
     NgIcon,
@@ -182,7 +182,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the people. Try again.</div>
+      <app-list-failed class="mt-4" what="the people" (again)="list.reload()" />
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         <app-list-empty [narrowed]="ctrl.narrowed()" plural="people" (reset)="ctrl.reset()" />
@@ -303,7 +303,7 @@ export class PeoplePage {
       this.api.personSurnames(params).pipe(map((r) => r.surnames.map((s) => ({ value: s.untrusted.surname, label: s.untrusted.surname, count: s.count })))),
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: this.ctrl.requestParams,
     load: (params) => this.api.listPersons(params),
   });

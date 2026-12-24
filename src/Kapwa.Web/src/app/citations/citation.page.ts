@@ -25,6 +25,7 @@ import { formatDate } from '../core/dates';
 import { imageTypes, notAnImageMessage } from '../core/files';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { CitationHoldingView, CitationView, MediaView, PersonView, SearchHit } from '../core/models';
 import { isNotFound, loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
 import { SessionService } from '../core/session.service';
@@ -120,6 +121,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     DatePipe,
     DateInput,
     LoadFailed,
+    MissingRecord,
     RouterLink,
     CitationText,
     ImagePanel,
@@ -167,12 +169,12 @@ export class CitationPage {
   protected readonly imageFailed = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('imageFailed') === '1')), {
     initialValue: false,
   });
-  /** Fires when a save has succeeded, so the stored citation is read again. */
-  protected readonly saved = new Subject<void>();
+  /** Fires when a save has succeeded, or the user asks after a failed load, so the stored citation is read again. */
+  protected readonly again = new Subject<void>();
   protected readonly state = loadByRoute((params) => {
     const id = params.get('citationId');
     return id ? this.api.citation(id) : of(null);
-  }, this.saved);
+  }, this.again);
 
   protected readonly label = label;
   protected readonly formatDate = formatDate;
@@ -857,7 +859,7 @@ export class CitationPage {
           this.forgetDraft();
           this.savesDone++;
           this.reading = true;
-          this.saved.next();
+          this.again.next();
         },
         error: (error: unknown) => {
           this.saving.set(false);

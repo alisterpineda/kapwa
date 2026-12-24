@@ -7,10 +7,11 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroupImports } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
-import { Subject, filter, forkJoin, tap } from 'rxjs';
+import { Subject, filter, forkJoin, tap, merge } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { unnamedPersonName } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { SessionService } from '../core/session.service';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { openEditDialog } from '../edit/open-dialog';
@@ -66,7 +67,7 @@ type ToggleState = 'closed' | 'open' | 'loading' | 'failed';
  * card about the person, which re-roots the tree on them or on one of their relatives.
  */
 @Component({
-  imports: [LoadFailed, HlmButton, HlmButtonGroupImports, HlmTooltip, NgIcon, PanZoom, PanZoomContent, TreeBox],
+  imports: [LoadFailed, MissingRecord, HlmButton, HlmButtonGroupImports, HlmTooltip, NgIcon, PanZoom, PanZoomContent, TreeBox],
   providers: [
     provideIcons({ lucideChevronLeft, lucideChevronRight, lucidePlus, lucideMinus, lucideMaximize, lucideLocateFixed, lucideRotateCcw, lucideUserPlus }),
   ],
@@ -82,6 +83,8 @@ export class TreePage {
   private readonly injector = inject(Injector);
   /** Fires when a parent has been added, so every part of the tree loads again. */
   private readonly saved = new Subject<void>();
+  /** Fires when the user asks after a failed load. */
+  protected readonly retry = new Subject<void>();
 
   protected readonly state = loadByRoute(
     (params) => {
@@ -101,7 +104,7 @@ export class TreePage {
         filter(({ pedigree }) => pedigree.rootPersonId === id),
       );
     },
-    this.saved,
+    merge(this.saved, this.retry),
   );
   protected readonly ready = readyValue(this.state);
 
@@ -203,6 +206,8 @@ export class TreePage {
       const before = this.drawn;
       this.drawn = layout;
       if (!layout || !panZoom || !rootId) {
+        // A tree that stops being drawn is centred again when it next is, on a view of its own.
+        this.centred = null;
         this.held = ancestorKey(1);
         return;
       }

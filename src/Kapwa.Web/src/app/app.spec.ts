@@ -645,7 +645,7 @@ describe('App', () => {
     it('opens the file sheet again when the page asked for cannot be loaded', async () => {
       const fixture = await openFileSheet();
       const gone = () => Promise.reject(new Error('The page has been replaced by a newer build.'));
-      router().resetConfig([...routes, { path: 'gone', loadComponent: gone }]);
+      router().resetConfig([{ path: 'gone', loadComponent: gone }, ...routes]);
 
       await expect(router().navigateByUrl('/gone')).rejects.toThrow('newer build');
       await fixture.whenStable();
@@ -872,6 +872,66 @@ describe('App', () => {
     user.set({ userId: 'u1', userName: 'ana', role: 'viewer' });
     await fixture.whenStable();
     expect([hub.open, hub.connections]).toEqual([true, 3]);
+  });
+
+  /** The trail's links, each with where it leads, in order. */
+  const trailLinks = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('nav[aria-label="Breadcrumb"] a')).map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
+
+  /** Opens an address through the app's own outlet, so that the page it shows is drawn inside the frame. */
+  async function openInFrame(url: string, fixture: ComponentFixture<App>): Promise<HTMLElement> {
+    fixture.detectChanges();
+    await signedIn(TestBed.inject(Router).navigateByUrl(url), fixture);
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const startLink = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('#content a')).find((a) => a.textContent?.trim() === 'Go to the start page');
+
+  it('shows Page not found in the normal layout for an unknown address', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = await openInFrame('/nonsense', fixture);
+    (await pendingRequest(http, '/')).flush('<html><head></head></html>');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(TestBed.inject(Router).url).toBe('/nonsense');
+    expect(root.querySelector('hlm-sidebar')).not.toBeNull();
+    expect(root.querySelector('#content h1')?.textContent?.trim()).toBe('Page not found');
+    expect(root.querySelector('#content')?.textContent).toContain('Nothing is at this address.');
+    expect(startLink(root)?.getAttribute('href')).toBe('/');
+
+    await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1/nonsense'), fixture);
+    expect(trailLinks(root)).toEqual([['People', '/persons']]);
+    expect(root.querySelector('[hlmBreadcrumbPage]')?.textContent?.trim()).toBe('Page not found');
+  });
+
+  it('offers a reload on Page not found when a newer build is served', async () => {
+    const reload = vi.spyOn(TestBed.inject(AppUpdate), 'reload').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(App);
+    const root = await openInFrame('/nonsense', fixture);
+    (await pendingRequest(http, '/')).flush('<html><head><script src="main-BBBB.js" type="module"></script></head></html>');
+    await vi.waitFor(() => expect(TestBed.inject(AppUpdate).available()).toBe(true));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector('#content')?.textContent).toContain('Kapwa has been updated. Reload to get the latest version.');
+    expect(startLink(root)).toBeUndefined();
+    Array.from(root.querySelectorAll<HTMLButtonElement>('#content button'))
+      .find((b) => b.textContent?.trim() === 'Reload')!
+      .click();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('sends a user with no role from an unknown address to wait for access', async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/nonsense');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u3', userName: 'newcomer', role: 'none' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
+    await navigation;
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/waiting');
   });
 
   it('keeps the page in a centred column', async () => {

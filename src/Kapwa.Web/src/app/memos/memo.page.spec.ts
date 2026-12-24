@@ -3,13 +3,16 @@ import { ApplicationRef } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { dateFormsMessage } from '../core/dates';
 import { RelatedPersonView, MemoCitationView, MemoView } from '../core/models';
 import { clearOverlays, confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, typeInto } from '../testing/dialog';
+import { loadOnTryAgain } from '../testing/failed-load';
 import { pendingRequest } from '../testing/http';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { openMemo, memo } from '../testing/memo';
+import { missingRecordNotice } from '../testing/missing-record';
 
 const url = '/api/memos/n1';
 
@@ -69,9 +72,21 @@ describe('MemoPage', () => {
     ]);
   });
 
+  it('loads the memo when Try again is pressed after a failure', async () => {
+    const created = RouterTestingHarness.create('/memos/n1');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
+    const harness = await created;
+    const el = await loadOnTryAgain(harness, http, url, memo());
+    expect(el.querySelector('h1')?.textContent).toContain(memo().untrusted.title);
+  });
+
   it('says when the memo does not exist', async () => {
     const el = await open(null);
-    expect(el.textContent).toContain('No such memo.');
+    expect(missingRecordNotice(el)).toEqual({
+      heading: 'No such memo',
+      words: 'It may have been deleted.',
+      link: ['See all memos', '/memos'],
+    });
   });
 
   it("shows a memo's title, state, date and a link to everything it links to", async () => {

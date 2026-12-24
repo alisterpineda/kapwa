@@ -1,9 +1,9 @@
 @switch (state().status) {
   @case ('missing') {
-    <p class="p-4 text-sm md:p-6">No such citation.</p>
+    <div class="p-4 md:p-6"><app-missing-record kind="citations" /></div>
   }
   @case ('failed') {
-    <div class="p-4 md:p-6"><app-load-failed /></div>
+    <div class="p-4 md:p-6"><app-load-failed (again)="again.next()" /></div>
   }
   @case ('ready') {
 <!-- When the split is open on wide screens the page fills the window under the app's header and the image and form scroll

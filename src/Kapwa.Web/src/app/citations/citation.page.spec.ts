@@ -11,9 +11,11 @@ import { CitationView, IssueView } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, confirmDialog, dialogDrawn, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
+import { loadOnTryAgain } from '../testing/failed-load';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 import { answerLinkedMemos } from '../testing/memo';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
+import { missingRecordNotice } from '../testing/missing-record';
 
 let http: HttpTestingController;
 let root: HTMLElement;
@@ -1656,6 +1658,33 @@ describe('CitationPage on an existing citation', () => {
   function editDetails(): void {
     press('Edit details');
   }
+
+  it('loads the citation when Try again is pressed after a failure', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/citations/c1');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
+    await navigation;
+    const el = await loadOnTryAgain(harness, http, '/api/citations/c1', stored());
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe(stored().untrusted.locator);
+  });
+
+  it('says when the citation does not exist', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)] });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/citations/c1');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
+    (await pendingRequest(http, '/api/citations/c1')).flush({ code: 'citation_not_found', message: 'no' }, { status: 404, statusText: 'Not Found' });
+    await navigation;
+    await settle();
+    expect(missingRecordNotice(harness.routeNativeElement!)).toEqual({
+      heading: 'No such citation',
+      words: 'It may have been deleted.',
+      link: ['See all citations', '/citations'],
+    });
+  });
 
   it('shows the issues of the record', async () => {
     const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'citation', id: 'c1' }), kind: 'citation_about_living' });

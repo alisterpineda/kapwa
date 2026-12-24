@@ -13,6 +13,7 @@ import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { kinWord, label, sexLabel, valueText } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import {
   CoupleView,
   NameView,
@@ -120,6 +121,7 @@ function failedComparison(error: unknown): Comparison {
     HlmFieldImports,
     HlmRadioGroupImports,
     LoadFailed,
+    MissingRecord,
     NameWithParts,
     NgTemplateOutlet,
     PersonHeader,
@@ -131,13 +133,13 @@ function failedComparison(error: unknown): Comparison {
     @switch (state().status) {
       @case ('missing') {
         <div class="space-y-3">
-          <p>No such person.</p>
+          <app-missing-record kind="persons" />
           <ng-container [ngTemplateOutlet]="refusal" />
         </div>
       }
       @case ('failed') {
         <div class="space-y-3">
-          <app-load-failed />
+          <app-load-failed (again)="again.next()" />
           <ng-container [ngTemplateOutlet]="refusal" />
         </div>
       }
@@ -284,8 +286,11 @@ export class MergePersonPage {
   private readonly edits = inject(EditService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  /** Fires when a merge was refused because one of the two changed, so both are read again while what shows stays. */
-  private readonly again = new Subject<void>();
+  /**
+   * Fires when a merge was refused because one of the two changed, so both are read again while what shows stays, and
+   * when the user asks after the person failed to load.
+   */
+  protected readonly again = new Subject<void>();
 
   // A person merged already is not the one this page was opened to merge, so it goes to the page of the person kept.
   protected readonly state = loadMergeableByRoute(

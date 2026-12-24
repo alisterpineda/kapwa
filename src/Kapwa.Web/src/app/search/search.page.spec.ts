@@ -85,7 +85,25 @@ describe('SearchPage', () => {
 
     expect(page.querySelector('h1')?.textContent?.trim()).toBe('Kapwa');
     const alert = page.querySelector('[hlmAlert][role="alert"]');
-    expect(alert?.textContent).toContain('Could not load what was added last. Try again.');
+    expect(alert?.textContent).toContain('Could not load what was added last.');
+    expect(findButton(page, 'Try again')).toBeDefined();
+  });
+
+  it('loads what was added last when Try again is pressed after a failure', async () => {
+    const harness = await RouterTestingHarness.create('/');
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(null, { status: 500, statusText: 'Server Error' });
+    const page = await settle(harness);
+    // The citations request of the failed load is dropped with it.
+    http.match('/api/citations?limit=10');
+
+    findButton(page, 'Try again')!.click();
+    await settle(harness);
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')] }));
+    await answerCitations();
+    await settle(harness);
+    expect(page.querySelector('.persons')?.textContent).toContain('Juan Alagon');
   });
 
   it('lists what was added last even when the address names a search', async () => {

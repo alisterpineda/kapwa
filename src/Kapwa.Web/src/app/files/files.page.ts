@@ -4,7 +4,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -15,6 +14,7 @@ import { fileTypeLabel, formatBytes, shownFileName } from '../core/files';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { FileTableItem, SourcePageView } from '../core/models';
@@ -95,11 +95,11 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     FacetFilter,
     FileSheet,
     FilterChip,
-    HlmAlert,
     HlmButton,
     HlmDropdownMenuImports,
     HlmTableImports,
     ListEmpty,
+    ListFailed,
     ListPager,
     ListSearch,
     NgIcon,
@@ -164,7 +164,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the files. Try again.</div>
+      <app-list-failed class="mt-4" what="the files" (again)="list.reload()" />
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         <app-list-empty [narrowed]="ctrl.narrowed()" plural="files" (reset)="ctrl.reset()" />
@@ -281,7 +281,7 @@ export class FilesPage {
     },
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: this.ctrl.requestParams,
     load: (params) => this.api.listFiles(params),
   });

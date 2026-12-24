@@ -3,7 +3,6 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus, lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -13,6 +12,7 @@ import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { label } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
+import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { SessionService } from '../core/session.service';
@@ -48,7 +48,7 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
 
 /** Lists the memos in the tree as a filterable, sortable, paged table. */
 @Component({
-  imports: [ColumnsMenu, DatePipe, FacetFilter, HlmAlert, HlmBadge, HlmButton, HlmTableImports, ListEmpty, ListPager, ListSearch, NgIcon, RouterLink, SortHeader],
+  imports: [ListFailed, ColumnsMenu, DatePipe, FacetFilter, HlmBadge, HlmButton, HlmTableImports, ListEmpty, ListPager, ListSearch, NgIcon, RouterLink, SortHeader],
   providers: [provideIcons({ lucidePlus, lucideX })],
   template: `
     @let q = ctrl.query();
@@ -84,7 +84,7 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the memos. Try again.</div>
+      <app-list-failed class="mt-4" what="the memos" (again)="list.reload()" />
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         <app-list-empty [narrowed]="ctrl.narrowed()" plural="memos" (reset)="ctrl.reset()" />
@@ -167,7 +167,7 @@ export class MemosPage {
     pageSize: memosPageSize,
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: this.ctrl.requestParams,
     load: (params) => this.api.listMemos(params),
   });

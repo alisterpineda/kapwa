@@ -7,9 +7,11 @@ import { routes } from '../app.routes';
 import { RepositoryPageView, IssueView } from '../core/models';
 import { PageNames } from '../core/page-names';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import { loadOnTryAgain } from '../testing/failed-load';
 import { pendingRequest } from '../testing/http';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { answerLinkedMemos } from '../testing/memo';
+import { missingRecordNotice } from '../testing/missing-record';
 
 const url = '/api/repositories/r1';
 
@@ -94,9 +96,21 @@ describe('RepositoryPage', () => {
     expect(el.querySelector('.rail')).toBeNull();
   });
 
+  it('loads the repository when Try again is pressed after a failure', async () => {
+    const created = RouterTestingHarness.create('/repositories/r1');
+    await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
+    const harness = await created;
+    const el = await loadOnTryAgain(harness, http, url, repository());
+    expect(el.querySelector('h1')?.textContent).toContain('Archivo de Bohol');
+  });
+
   it('says when the repository does not exist', async () => {
     const el = await open(null);
-    expect(el.textContent).toContain('No such repository.');
+    expect(missingRecordNotice(el)).toEqual({
+      heading: 'No such repository',
+      words: 'It may have been deleted.',
+      link: ['See all repositories', '/repositories'],
+    });
   });
 
   it('names the repository in the trail', async () => {

@@ -445,4 +445,32 @@ describe('AccessPage', () => {
     expect(document.body.querySelector(confirmDialog)).toBeNull();
     (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
   });
+
+  it('loads the settings when Try again is pressed after a failure', async () => {
+    const navigation = harness.navigateByUrl('/admin/access');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
+    (await pendingRequest(http, '/api/admin/access')).flush(null, { status: 500, statusText: 'Server Error' });
+    await navigation;
+    harness.detectChanges();
+    root = harness.routeNativeElement as HTMLElement;
+    expect(root.querySelector('h1')?.textContent).toBe('Access');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not load the settings.');
+
+    findButton(root, 'Try again')!.click();
+    harness.detectChanges();
+    expect(publicSwitch()).toBeNull();
+    expect(root.textContent).not.toContain('Could not load the settings.');
+
+    (await pendingRequest(http, '/api/admin/access')).flush({
+      publicAccess: true,
+      visitors: visitorsDefault,
+      viewers: viewersDefault,
+      recentDeathYears: 20,
+      defaults: { visitors: visitorsDefault, viewers: viewersDefault },
+    });
+    harness.detectChanges();
+    expect(publicSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(recentDeathField().value).toBe('20');
+    expect(findButton(root, 'Save')!.disabled).toBe(true);
+  });
 });

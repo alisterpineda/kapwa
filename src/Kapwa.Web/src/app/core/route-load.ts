@@ -2,7 +2,7 @@ import { ElementRef, Signal, computed, effect, inject, signal } from '@angular/c
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
-import { EMPTY, Observable, catchError, map, merge, of, startWith, switchMap, tap } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, catchError, map, merge, of, startWith, switchMap, tap } from 'rxjs';
 import { PageNames } from './page-names';
 
 export type Loaded<T> =
@@ -24,22 +24,22 @@ export function failedLoad(error: unknown): { status: 'missing' } | { status: 'f
 /**
  * Fetches again whenever `inputs` emits, dropping the answer to an earlier fetch. The state is
  * `loading` until a fetch answers, and `onError` turns a failed fetch into a state, so a later
- * emission still loads. An input that `quiet` says yes to keeps the state it had until its fetch
- * answers, with no `loading` in between. Call it while the page is being constructed.
+ * emission still loads. An input that `quiet` says yes to, given the state there is, keeps that state until its
+ * fetch answers, with no `loading` in between. Call it while the page is being constructed.
  */
 export function loadOn<I, S>(
   inputs: Observable<I>,
   fetch: (input: I) => Observable<S>,
   onError: (error: unknown) => S,
   loading: S,
-  quiet?: (input: I) => boolean,
+  quiet?: (input: I, current: S) => boolean,
 ): Signal<S> {
   const state = signal<S>(loading);
   inputs
     .pipe(
       switchMap((input) => {
         const load = fetch(input).pipe(catchError((error: unknown) => of(onError(error))));
-        return quiet?.(input) ? load : load.pipe(startWith(loading));
+        return quiet?.(input, state()) ? load : load.pipe(startWith(loading));
       }),
       takeUntilDestroyed(),
     )
@@ -50,8 +50,9 @@ export function loadOn<I, S>(
 /**
  * Loads a page's record again whenever the route's parameters change. A 404 gives `missing` and
  * any other failure gives `failed`; a later navigation still loads.
- * Each emission of `again` fetches once more with the current route parameters and replaces the state only when the
- * answer arrives, with no `loading` state in between, so the page stays drawn.
+ * Each emission of `again` fetches once more with the current route parameters. A record that is showing is replaced
+ * only when the answer arrives, with no `loading` state in between, so the page stays drawn; otherwise, as after a
+ * failure, the state is `loading` until then.
  * Call it while the page is being constructed.
  */
 export function loadByRoute<T>(
@@ -67,8 +68,23 @@ export function loadByRoute<T>(
     ({ params }) => fetch(params).pipe(map((value): Loaded<T> => ({ status: 'ready', value }))),
     failedLoad,
     { status: 'loading' },
-    ({ quiet }) => quiet,
+    ({ quiet }, current) => quiet && current.status === 'ready',
   );
+}
+
+/**
+ * Loads what a page without a record shows, as the page opens and each time `reload` is called, with `loading` in
+ * between. Call it while the page is being constructed.
+ */
+export function loadOnOpen<T>(fetch: () => Observable<T>): { state: Signal<Loaded<T>>; reload: () => void } {
+  const asked = new BehaviorSubject<void>(undefined);
+  const state = loadOn<void, Loaded<T>>(
+    asked,
+    () => fetch().pipe(map((value): Loaded<T> => ({ status: 'ready', value }))),
+    () => ({ status: 'failed' }),
+    { status: 'loading' },
+  );
+  return { state, reload: () => asked.next() };
 }
 
 /**

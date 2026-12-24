@@ -5,7 +5,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
@@ -20,6 +19,7 @@ import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { IssueUpdates } from '../core/issue-updates';
 import { ListEmpty, ListPager, ListSearch } from '../core/list-chrome';
 import { createListController } from '../core/list-controller';
+import { ListFailed } from '../core/list-failed';
 import { LoadedList, createListLoader } from '../core/list-loader';
 import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
@@ -89,7 +89,6 @@ function counted(count: number, sent: number): string {
   imports: [
     DatePipe,
     FacetFilter,
-    HlmAlert,
     HlmBadge,
     HlmButton,
     HlmCheckbox,
@@ -97,6 +96,7 @@ function counted(count: number, sent: number): string {
     HlmTableImports,
     HlmToggleGroupImports,
     ListEmpty,
+    ListFailed,
     ListPager,
     ListSearch,
     NgIcon,
@@ -156,7 +156,7 @@ function counted(count: number, sent: number): string {
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the issues. Try again.</div>
+      <app-list-failed class="mt-4" what="the issues" (again)="list.reload()" />
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
         <app-list-empty
@@ -286,7 +286,7 @@ export class IssuesPage {
     extraParams: () => stateParams(this.issueState()),
   });
 
-  private readonly list = createListLoader({
+  protected readonly list = createListLoader({
     params: () => ({ ...this.ctrl.requestParams(), ...stateParams(this.issueState()) }),
     load: (params) => this.api.listIssues(params),
   });

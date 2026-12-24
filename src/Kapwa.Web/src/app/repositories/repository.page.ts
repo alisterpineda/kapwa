@@ -11,6 +11,7 @@ import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
 import { EditService } from '../core/edit.service';
 import { LoadFailed } from '../core/load-failed';
+import { MissingRecord } from '../core/missing-record';
 import { RailNotes } from '../core/rail-notes';
 import { LinkedMemos } from '../memos/linked-memos';
 import { RepositoryPageView } from '../core/models';
@@ -25,15 +26,15 @@ import { IssueNotice } from '../issues/issue-notice';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedMemos],
+  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedMemos],
   providers: [provideIcons({ lucideEllipsis, lucidePencil })],
   template: `
     @switch (state().status) {
       @case ('missing') {
-        <p class="text-sm text-muted-foreground">No such repository.</p>
+        <app-missing-record kind="repositories" />
       }
       @case ('failed') {
-        <app-load-failed />
+        <app-load-failed (again)="again.next()" />
       }
       @case ('ready') {
         @if (ready(); as repository) {
@@ -137,10 +138,10 @@ export class RepositoryPage {
   private readonly dialogs = inject(HlmDialogService);
   private readonly confirmations = inject(Confirmations);
   private readonly toasts = inject(Toasts);
-  /** Fires when a write has succeeded, so the page loads again. */
-  private readonly saved = new Subject<void>();
+  /** Fires when a write has succeeded, or the user asks after a failed load, so the page loads again. */
+  protected readonly again = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => this.api.repository(params.get('repositoryId') ?? ''), this.saved);
+  protected readonly state = loadByRoute((params) => this.api.repository(params.get('repositoryId') ?? ''), this.again);
   protected readonly ready = readyValue(this.state);
   protected readonly countText = countText;
   protected readonly webHostLabel = webHostLabel;
@@ -158,7 +159,7 @@ export class RepositoryPage {
       this.dialogs,
       RepositoryDialog,
       { repository: { id: repository.id, name: repository.untrusted.name, notes: repository.untrusted.notes, url: repository.untrusted.url } },
-      () => this.saved.next(),
+      () => this.again.next(),
     );
   }
 

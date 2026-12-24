@@ -1,6 +1,6 @@
 import '../testing/layout';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
@@ -161,11 +161,22 @@ describe('MemoLinkDialog', () => {
     TestBed.tick();
   }
 
-  /** Types into the autocomplete of the dialog and gives the request the search sends. */
-  async function search(text: string, matching: string) {
-    typeInto('app-memo-link-dialog input[role="combobox"]', text);
-    TestBed.tick();
-    return vi.waitFor(() => http.expectOne(matching));
+  /** Types into the autocomplete of the dialog, skips its pause for more typing, and gives the request the search sends. */
+  function search(text: string, matching: string): TestRequest {
+    vi.useFakeTimers();
+    try {
+      typeInto('app-memo-link-dialog input[role="combobox"]', text);
+      TestBed.tick();
+      vi.advanceTimersByTime(250);
+    } finally {
+      vi.useRealTimers();
+    }
+    return http.expectOne(matching);
+  }
+
+  /** Searches for a source with the dialog's autocomplete and answers with the one hit, Loay baptisms. */
+  function searchSource(): void {
+    search('loay', '/api/search?q=loay&kind=source').flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
   }
 
   const options = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
@@ -189,63 +200,66 @@ describe('MemoLinkDialog', () => {
     });
   }
 
-  it('asks once something to link is chosen, not after a change of kind or a search', async () => {
-    hostConfirmations();
-    const el = await open();
-    const closed = () => dialogGone('app-memo-link-dialog');
-    const cancel = () => cancelDialog('app-memo-link-dialog');
-    for (const kind of ['citationId', 'personId', 'factOrRelationship', 'sourceId', 'repositoryId', 'memoId']) {
-      await openDialog(el, kind);
-      cancel();
-      await closed();
-    }
-    await openDialog(el, 'sourceId');
-    (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
-    cancel();
-    await closed();
+  const memoItem = { id: 'n2', state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title: 'Searched the burials' } };
+  const citation = { citationId: 'c1', sourceId: 's1', createdAt: '2026-01-01T00:00:00Z', date: null, personIds: [], untrusted: { sourceTitle: 'Loay book', locator: null, names: [] } };
 
-    const memoItem = { id: 'n2', state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title: 'Searched the burials' } };
-    const citation = { citationId: 'c1', sourceId: 's1', createdAt: '2026-01-01T00:00:00Z', date: null, personIds: [], untrusted: { sourceTitle: 'Loay book', locator: null, names: [] } };
-    const choices: [string, () => Promise<void>][] = [
-      ['personId', () => choosePerson('p1', 'Ana Cruz')],
-      [
-        'sourceId',
-        async () => {
-          (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
-          await chooseOption('Loay baptisms');
-        },
-      ],
-      [
-        'repositoryId',
-        async () => {
-          (await search('bohol', '/api/search?q=bohol&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
-          await chooseOption('Archivo de Bohol');
-        },
-      ],
-      [
-        'memoId',
-        async () => {
-          (await search('bur', '/api/memos/list?q=bur&pageSize=8')).flush({ results: [memoItem], total: 1, page: 1, pageSize: 8 });
-          await chooseOption('Searched the burials');
-        },
-      ],
-      [
-        'citationId',
-        async () => {
-          const citations = await search('Loay', '/api/citations?q=Loay&limit=8');
-          (await vi.waitFor(() => http.expectOne('/api/search?q=Loay&kind=source&limit=3'))).flush({ kind: 'source', truncated: false, results: [] });
-          citations.flush({ truncated: false, results: [citation] });
-          await chooseOption('Loay book');
-        },
-      ],
-    ];
-    for (const [kind, choose] of choices) {
-      await openDialog(el, kind);
-      await choose();
-      cancel();
-      await answerDiscardQuestion('Discard');
-      await closed();
-    }
+  it.each(['citationId', 'personId', 'factOrRelationship', 'sourceId', 'repositoryId', 'memoId'])(
+    'closes without asking after a change of kind to %s',
+    async (kind) => {
+      hostConfirmations();
+      await openDialog(await open(), kind);
+      cancelDialog('app-memo-link-dialog');
+      await dialogGone('app-memo-link-dialog');
+    },
+  );
+
+  it('closes without asking after a search with nothing chosen', async () => {
+    hostConfirmations();
+    await openDialog(await open(), 'sourceId');
+    searchSource();
+    cancelDialog('app-memo-link-dialog');
+    await dialogGone('app-memo-link-dialog');
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['personId', () => choosePerson('p1', 'Ana Cruz')],
+    [
+      'sourceId',
+      async () => {
+        searchSource();
+        await chooseOption('Loay baptisms');
+      },
+    ],
+    [
+      'repositoryId',
+      async () => {
+        search('bohol', '/api/search?q=bohol&kind=repository').flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
+        await chooseOption('Archivo de Bohol');
+      },
+    ],
+    [
+      'memoId',
+      async () => {
+        search('bur', '/api/memos/list?q=bur&pageSize=8').flush({ results: [memoItem], total: 1, page: 1, pageSize: 8 });
+        await chooseOption('Searched the burials');
+      },
+    ],
+    [
+      'citationId',
+      async () => {
+        const citations = search('Loay', '/api/citations?q=Loay&limit=8');
+        (await vi.waitFor(() => http.expectOne('/api/search?q=Loay&kind=source&limit=3'))).flush({ kind: 'source', truncated: false, results: [] });
+        citations.flush({ truncated: false, results: [citation] });
+        await chooseOption('Loay book');
+      },
+    ],
+  ])('asks before closing once something is chosen under %s', async (kind, choose) => {
+    hostConfirmations();
+    await openDialog(await open(), kind);
+    await choose();
+    cancelDialog('app-memo-link-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-memo-link-dialog');
     http.expectNone(linksUrl);
   });
 
@@ -363,7 +377,7 @@ describe('MemoLinkDialog', () => {
       ['Loay', 'c2'],
       ['Baclayon', 'c1'],
     ]) {
-      const citations = await search(text, `/api/citations?q=${text}&limit=8`);
+      const citations = search(text, `/api/citations?q=${text}&limit=8`);
       (await vi.waitFor(() => http.expectOne(`/api/search?q=${text}&kind=source&limit=3`))).flush({ kind: 'source', truncated: false, results: [] });
       citations.flush({
         truncated: false,
@@ -377,7 +391,7 @@ describe('MemoLinkDialog', () => {
   it('links a source, and keeps the dialog open with the message when the server refuses it', async () => {
     const el = await open();
     await openDialog(el, 'sourceId');
-    (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
+    searchSource();
     await chooseOption('Loay baptisms');
     save();
     const post = http.expectOne(linksUrl);
@@ -391,14 +405,14 @@ describe('MemoLinkDialog', () => {
   it('links a repository, and nothing chosen under another kind or since typed over', async () => {
     const el = await open();
     await openDialog(el, 'sourceId');
-    (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
+    searchSource();
     await chooseOption('Loay baptisms');
     chooseKind('repositoryId');
     save();
     TestBed.tick();
     expect(alert()).toBe('Choose a repository.');
 
-    (await search('bohol', '/api/search?q=bohol&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
+    search('bohol', '/api/search?q=bohol&kind=repository').flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
     await chooseOption('Archivo de Bohol');
     typeInto('app-memo-link-dialog input[role="combobox"]', 'x');
     TestBed.tick();
@@ -407,7 +421,7 @@ describe('MemoLinkDialog', () => {
     http.expectNone(linksUrl);
     expect(alert()).toBe('Choose a repository.');
 
-    (await search('archivo', '/api/search?q=archivo&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
+    search('archivo', '/api/search?q=archivo&kind=repository').flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
     await chooseOption('Archivo de Bohol');
     await saved([{ repositoryId: 'a1' }]);
   });
@@ -420,7 +434,7 @@ describe('MemoLinkDialog', () => {
     expect(alert()).toBe('Choose a memo.');
 
     const item = (id: string, title: string) => ({ id, state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title } });
-    (await search('bur', '/api/memos/list?q=bur&pageSize=8')).flush({
+    search('bur', '/api/memos/list?q=bur&pageSize=8').flush({
       results: [item('n1', 'When was Ana born?'), item('n2', 'Searched the burials')],
       total: 2,
       page: 1,

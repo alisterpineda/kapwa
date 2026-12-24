@@ -48,7 +48,7 @@ export class EvidenceToggle {
 @Component({
   selector: 'app-evidence-panel',
   imports: [LinkChips],
-  host: { class: 'block' },
+  host: { class: '@container block' },
   template: `
     <div class="evidence mt-1.5 text-xs">
       @if (links().length > 0) {

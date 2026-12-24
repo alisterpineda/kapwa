@@ -7,12 +7,11 @@ import { NotFoundPage } from './core/not-found.page';
 import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
 import { PersonPage } from './persons/person.page';
-import { PlacePage } from './places/place.page';
 import { RepositoryPage } from './repositories/repository.page';
 import { MemoPage } from './memos/memo.page';
 import { SourcePage } from './sources/source.page';
 
-// The citation screen and the list pages, which carry the table, load when first opened. The citation screen is a
+// The citation screen, a place's page and the list pages, which carry the table, load when first opened. The citation screen is a
 // workspace, the scan beside the form, so it takes the whole width.
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
@@ -67,7 +66,7 @@ const pages: Routes = [
   },
   {
     path: 'places/:placeId',
-    component: PlacePage,
+    loadComponent: () => import('./places/place.page').then((m) => m.PlacePage),
     canActivate: [readGuard],
     data: { trail: { record: 'placeId' } satisfies Trail },
   },

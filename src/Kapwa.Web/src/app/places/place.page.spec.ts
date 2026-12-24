@@ -51,7 +51,6 @@ function link(id: string, citationId: string, recordDate?: string): CitationLink
     sourceId: 's1',
     recordDate: recordDate ? { normalized: recordDate, sortDate: recordDate, qualifier: 'exact', calendar: 'gregorian' } : null,
     locator: null,
-    recordEvent: null,
     untrusted: { sourceTitle: 'Maribojoc registro' },
   };
 }

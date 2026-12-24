@@ -242,48 +242,40 @@ export function compareSortText(x: string | null | undefined, y: string | null |
   return x ? -1 : y ? 1 : 0;
 }
 
-/** Where a citation is in its source: its "where in the source" text, else "citation". */
-export function shortLocator(locator: CitationLocatorView | null | undefined): string {
-  return longLocator(locator) || 'citation';
-}
-
 /** Where a citation is in its source, as written: its "where in the source" text, or an empty string when it has none. */
 export function longLocator(locator: CitationLocatorView | null | undefined): string {
   return locator?.untrusted.locator?.trim() ?? '';
 }
 
-/**
- * What a citation chip says: "<Event> <year> · <where>", as "Marriage 1914 · f. 153, no. 85". Where is the citation's
- * "where in the source", else "citation". The year is left out when there is no record date, and the event when there
- * is none; with neither, the chip is the where alone.
- */
-export function chipText(
-  recordDate: DateView | null | undefined,
-  locator: CitationLocatorView | null | undefined,
-  recordEvent?: string | null,
-): string {
-  const where = shortLocator(locator);
-  const when = [recordEvent ? label(recordEvent) : null, recordDate ? yearOf(recordDate) : null]
-    .filter((p): p is string => p !== null)
-    .join(' ');
-  return when ? `${when} · ${where}` : where;
+/** What a citation chip says, in parts, each null when it is left out. */
+export interface ChipParts {
+  year: string | null;
+  title: string | null;
+  where: string | null;
 }
 
-/** A chip's accessible name: its text, then "<record date>, <source title>, <long locator>", leaving out what is missing. */
+/**
+ * The parts of a citation chip: the record date's year, the source title, and the citation's "where in the source",
+ * which reads "citation" when there is neither a title nor a where.
+ */
+export function chipParts(
+  recordDate: DateView | null | undefined,
+  sourceTitle: string | null | undefined,
+  locator: CitationLocatorView | null | undefined,
+): ChipParts {
+  const title = sourceTitle?.trim() || null;
+  const where = longLocator(locator) || null;
+  return { year: recordDate ? yearOf(recordDate) : null, title, where: where ?? (title ? null : 'citation') };
+}
+
+/** A chip's accessible name: the words it shows, as "1921 · Census of Calderwick · Book 4", then the record date in words. */
 export function chipName(
   recordDate: DateView | null | undefined,
   sourceTitle: string | null | undefined,
   locator: CitationLocatorView | null | undefined,
-  recordEvent?: string | null,
 ): string {
-  return [
-    chipText(recordDate, locator, recordEvent),
-    recordDate ? formatDate(recordDate.normalized) : null,
-    sourceTitle || null,
-    longLocator(locator) || null,
-  ]
-    .filter((p): p is string => p !== null)
-    .join(', ');
+  const { year, title, where } = chipParts(recordDate, sourceTitle, locator);
+  return joinKnown([joinKnown([year, title, where]), recordDate ? formatDate(recordDate.normalized) : null], ', ');
 }
 
 /** One run of a fact's line: plain text, or a place's name that links to its page. */

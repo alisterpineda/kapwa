@@ -10,6 +10,7 @@ import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { normalizeText, sameText } from './dates';
 import { ListFilter, isListFilterFilled, parseFilterYear } from './list-query';
+import { segmentedItem, segmentedTrack } from './segmented';
 
 /** One selectable option inside a pick-list filter chip. */
 export interface FilterPickOption {
@@ -102,19 +103,20 @@ let nextChipId = 0;
       >
         <ng-icon name="lucideX" />
       </button>
-      <hlm-popover-content class="w-64 gap-2.5 p-3" *hlmPopoverPortal="let ctx">
+      <hlm-popover-content class="w-72 gap-2.5 p-3" *hlmPopoverPortal="let ctx">
         <hlm-toggle-group
           class="w-full"
+          [class]="segmentedTrack"
           type="single"
-          variant="outline"
           size="sm"
+          spacing="0.5"
           [nullable]="false"
           [value]="f.op"
           (valueChange)="setOp($any($event))"
           [attr.aria-label]="cfg.title + ' matches'"
         >
           @for (op of opList(); track op.value) {
-            <button hlmToggleGroupItem class="flex-1" type="button" [value]="op.value">{{ op.label }}</button>
+            <button hlmToggleGroupItem class="flex-1" [class]="segmentedItem" type="button" [value]="op.value">{{ op.label }}</button>
           }
         </hlm-toggle-group>
         @if (f.mode === 'pick') {
@@ -194,6 +196,8 @@ export class FilterChip {
   readonly find = model('');
 
   protected readonly id = `chip-${nextChipId++}`;
+  protected readonly segmentedTrack = segmentedTrack;
+  protected readonly segmentedItem = segmentedItem;
   protected readonly isFilled = isListFilterFilled;
 
   protected readonly opList = computed(() => ops[this.filter().mode]);

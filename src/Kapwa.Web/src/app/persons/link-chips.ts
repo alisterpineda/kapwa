@@ -18,7 +18,6 @@ import { CitationChip } from './citation-chip';
             [recordDate]="c.recordDate"
             [locator]="c.locator"
             [sourceTitle]="c.untrusted.sourceTitle"
-            [recordEvent]="c.recordEvent"
             [backs]="backing()?.get(c.citationId) ?? null"
           />
         </li>

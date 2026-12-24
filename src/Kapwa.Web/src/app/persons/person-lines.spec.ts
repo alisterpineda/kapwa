@@ -1,5 +1,5 @@
 import { CitationLocatorView, DateView } from '../core/models';
-import { chipName, chipText, longLocator } from './person-lines';
+import { chipName, chipParts, longLocator } from './person-lines';
 
 function date(normalized: string): DateView {
   return { normalized, sortDate: normalized, qualifier: 'exact', calendar: 'gregorian' };
@@ -13,22 +13,24 @@ function locator(where: string | null): CitationLocatorView {
 }
 
 describe('person lines', () => {
-  it('writes a chip as event, year and the place in the source', () => {
+  it('splits a chip into its year, its source title and the place in the source, each left out when missing', () => {
+    const recorded = date('1917-03-02');
     const place = locator('f. 84, no. 461');
-    expect(chipText(date('1917-03-02'), place, 'baptism')).toBe('Baptism 1917 · f. 84, no. 461');
+    expect(chipParts(recorded, 'Libro b', place)).toEqual({ year: '1917', title: 'Libro b', where: 'f. 84, no. 461' });
     expect(longLocator(place)).toBe('f. 84, no. 461');
-    expect(chipText(date('1917-03-02'), place)).toBe('1917 · f. 84, no. 461');
-    expect(chipText(null, place)).toBe('f. 84, no. 461');
-    expect(chipText(null, locator(null))).toBe('citation');
-    expect(chipText(null, null)).toBe('citation');
-    expect(chipText(date('1917-03-02'), locator(null), 'baptism')).toBe('Baptism 1917 · citation');
+    expect(chipParts(null, 'Libro b', place)).toEqual({ year: null, title: 'Libro b', where: 'f. 84, no. 461' });
+    expect(chipParts(recorded, null, place)).toEqual({ year: '1917', title: null, where: 'f. 84, no. 461' });
+    expect(chipParts(recorded, 'Libro b', locator(null))).toEqual({ year: '1917', title: 'Libro b', where: null });
+    expect(chipParts(recorded, '  ', locator(' '))).toEqual({ year: '1917', title: null, where: 'citation' });
+    expect(chipParts(null, null, null)).toEqual({ year: null, title: null, where: 'citation' });
     expect(longLocator(locator(null))).toBe('');
   });
 
-  it('names a chip by its text first, then the date, source title and place in the source', () => {
+  it('names a chip by the words it shows, then the record date in words', () => {
     const place = locator('f. 153, no. 85');
-    expect(chipName(date('1914-11-17'), 'Libro m', place, 'marriage')).toBe(
-      'Marriage 1914 · f. 153, no. 85, 17 November 1914, Libro m, f. 153, no. 85',
-    );
+    expect(chipName(date('1914-11-17'), 'Libro m', place)).toBe('1914 · Libro m · f. 153, no. 85, 17 November 1914');
+    expect(chipName(date('1914-11-17'), null, null)).toBe('1914 · citation, 17 November 1914');
+    expect(chipName(null, 'Libro m', null)).toBe('Libro m');
+    expect(chipName(null, null, null)).toBe('citation');
   });
 });

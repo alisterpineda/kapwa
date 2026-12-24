@@ -4,6 +4,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { AudienceSettingsView } from '../core/models';
+import { segmentedItem, segmentedTrack } from '../core/segmented';
 
 type Level = AudienceSettingsView['level'];
 
@@ -25,9 +26,10 @@ const levels: { value: Level; label: string; hint: string }[] = [
         <span hlmFieldTitle [id]="id('level-label')">Visibility</span>
         <hlm-toggle-group
           class="w-full max-w-xs"
+          [class]="segmentedTrack"
           type="single"
-          variant="outline"
           size="sm"
+          spacing="0.5"
           [nullable]="false"
           [value]="value().level"
           (valueChange)="changeLevel($any($event))"
@@ -36,6 +38,7 @@ const levels: { value: Level; label: string; hint: string }[] = [
             <button
               hlmToggleGroupItem
               class="flex-1"
+              [class]="segmentedItem"
               type="button"
               [id]="id('level-' + level.value)"
               [value]="level.value"
@@ -75,6 +78,8 @@ export class AudienceFields {
   readonly value = model.required<AudienceSettingsView>();
 
   protected readonly levels = levels;
+  protected readonly segmentedTrack = segmentedTrack;
+  protected readonly segmentedItem = segmentedItem;
   protected readonly levelHint = computed(() => levels.find((l) => l.value === this.value().level)?.hint ?? '');
 
   protected id(part: string): string {

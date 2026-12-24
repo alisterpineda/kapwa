@@ -438,20 +438,19 @@ describe('PersonPage', () => {
     expect(sectionTitled(el, 'External IDs')).toBeUndefined();
   });
 
-  it('names each citation chip by its record event and the place in the source', async () => {
-    const marriage: CitationLinkView = {
-      ...link('l1', 'c1', { sourceTitle: 'Libro m' }),
-      recordEvent: 'marriage',
-      recordDate: dated('1914-11-17', '1914-11-17'),
+  it('names each citation chip by its year, its source and the place in the source', async () => {
+    const census: CitationLinkView = {
+      ...link('l1', 'c1', { sourceTitle: 'Census of Calderwick, 1921: Ashmere' }),
+      recordDate: dated('1921-06-19', '1921-06-19'),
       locator: {
-        untrusted: { locator: 'f. 153, no. 85' },
+        untrusted: { locator: 'Book 4, schedule 112' },
         repositories: [],
       },
     };
-    const el = await open(person({ facts: [fact('f1', 'marriage', 'event', { citations: [marriage] })], relationships: [] }));
+    const el = await open(person({ facts: [fact('f1', 'residence', 'state', { citations: [census] })], relationships: [] }));
     const chip = el.querySelector('app-life-list app-citation-chip a')!;
-    expect(textOf(chip)).toBe('Marriage 1914 · f. 153, no. 85');
-    expect(chip.getAttribute('aria-label')!.startsWith('Marriage 1914 · f. 153, no. 85, ')).toBe(true);
+    expect(textOf(chip)).toBe('1921 · Census of Calderwick, 1921: Ashmere · Book 4, schedule 112');
+    expect(chip.getAttribute('aria-label')).toBe('1921 · Census of Calderwick, 1921: Ashmere · Book 4, schedule 112, 19 June 1921');
     expect(chip.querySelector('svg')).not.toBeNull();
     expect(chip.getAttribute('href')).toBe('/citations/c1#link-l1');
   });
@@ -459,7 +458,6 @@ describe('PersonPage', () => {
   it("opens a card with the citation's details when a chip is focused", async () => {
     const marriage: CitationLinkView = {
       ...link('l1', 'c1', { sourceTitle: 'Libro m' }),
-      recordEvent: 'marriage',
       recordDate: dated('1914-11-17', '1914-11-17'),
       locator: {
         untrusted: { locator: 'f. 153, no. 85' },
@@ -552,8 +550,8 @@ describe('PersonPage', () => {
     expect(hrefs(fact)).toContain('/citations/cit1#link-l1');
     expect(hrefs(fact)).toContain('/citations/cit4#link-l2');
     expect(Array.from(fact.querySelectorAll('app-citation-chip a')).map((a) => a.getAttribute('aria-label'))).toEqual([
-      'citation, Libro cit1',
-      'citation, Libro cit4',
+      'Libro cit1',
+      'Libro cit4',
     ]);
     expect(fact.textContent).not.toContain('unsourced');
     openEvidence(el.querySelector('#relationship-r1')!);
@@ -673,7 +671,7 @@ describe('PersonPage', () => {
     const row = el.querySelector('#fact-f1')!;
     const chips = () => Array.from(row.querySelectorAll('ul.citations > li[data-link] > app-citation-chip'));
     expect(chips().length).toBe(3);
-    expect(textOf(chips()[0])).toBe('1914 · f. 153, no. 85');
+    expect(textOf(chips()[0])).toBe('1914 · Libro 1 · f. 153, no. 85');
     const more = findButton(row, '+2 more')!;
     expect(more).toBeDefined();
     more.click();

@@ -58,7 +58,7 @@ const linksShown = 3;
               }
             </div>
             @if (row.kind === 'own') {
-                <div class="min-w-0">
+                <div class="@container min-w-0">
                   <ng-container *ngTemplateOutlet="factBody; context: { $implicit: row }" />
                   @if (row.alternatives.length > 0) {
                     <button
@@ -110,7 +110,7 @@ const linksShown = 3;
                                 }
                                 <td hlmTd class="align-top whitespace-normal">
                                   @if (version.fact.citations.length > 0) {
-                                    <app-link-chips [links]="version.fact.citations" [backing]="backing()" />
+                                    <app-link-chips class="@container w-56" [links]="version.fact.citations" [backing]="backing()" />
                                   } @else if (version.fact.unsourced) {
                                     <span class="uncited italic text-muted-foreground">no citation</span>
                                   }

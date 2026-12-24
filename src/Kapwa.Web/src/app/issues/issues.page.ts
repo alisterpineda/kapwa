@@ -23,6 +23,7 @@ import { ListFailed } from '../core/list-failed';
 import { LoadedList, createListLoader } from '../core/list-loader';
 import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
+import { segmentedItem, segmentedTrack } from '../core/segmented';
 import { Toasts } from '../core/toasts';
 import { RowMenu } from '../edit/row-menu';
 import { issueCategoryLabels, issueKindLabels, issueProblem, issueRecord } from './issue-words';
@@ -141,16 +142,17 @@ function counted(count: number, sent: number): string {
       }
       <hlm-toggle-group
         class="ms-auto"
+        [class]="segmentedTrack"
         type="single"
-        variant="outline"
         size="sm"
+        spacing="0.5"
         [nullable]="false"
         [value]="issueState()"
         (valueChange)="show($any($event))"
         aria-label="Which issues to show"
       >
-        <button hlmToggleGroupItem type="button" value="open">Open</button>
-        <button hlmToggleGroupItem type="button" value="dismissed">Dismissed</button>
+        <button hlmToggleGroupItem [class]="segmentedItem" type="button" value="open">Open</button>
+        <button hlmToggleGroupItem [class]="segmentedItem" type="button" value="dismissed">Dismissed</button>
       </hlm-toggle-group>
     </div>
 
@@ -267,6 +269,8 @@ export class IssuesPage {
   protected readonly categoryLabels = issueCategoryLabels;
   protected readonly problemOf = issueProblem;
   protected readonly recordOf = issueRecord;
+  protected readonly segmentedTrack = segmentedTrack;
+  protected readonly segmentedItem = segmentedItem;
 
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,

@@ -116,7 +116,7 @@ public class IssueToolTests(PostgresFixture postgres)
         // The check reads this table and the writes below do not, so they finish while the check waits. Disposing the
         // transaction releases the lock, also when an assertion below fails.
         await using NpgsqlTransaction transaction = await holder.BeginTransactionAsync(ct);
-        await using NpgsqlCommand hold = new("""LOCK TABLE "Relationships" IN ACCESS EXCLUSIVE MODE""", holder, transaction);
+        await using NpgsqlCommand hold = new("""LOCK TABLE "CitationHoldings" IN ACCESS EXCLUSIVE MODE""", holder, transaction);
         await hold.ExecuteNonQueryAsync(ct);
         await ContradictionAsync(client, "Juan Cruz", ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
 

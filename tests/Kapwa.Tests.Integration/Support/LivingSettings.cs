@@ -7,8 +7,8 @@ namespace Kapwa.Tests.Integration.Support;
 // The living-people settings an admin sends to PUT /api/admin/access/living.
 public static class LivingSettings
 {
-    // One audience's settings: the level, with source files on unless a test says otherwise.
-    public static object Audience(string level, bool sourceFiles = true) => new { level, sourceFiles };
+    // One audience's settings: the level, with source files and memos on unless a test says otherwise.
+    public static object Audience(string level, bool sourceFiles = true, bool memos = true) => new { level, sourceFiles, memos };
 
     public static Task<HttpResponseMessage> PutLivingAsync(
         HttpClient admin, object visitors, object viewers, CancellationToken ct, int? recentDeathYears = null) =>

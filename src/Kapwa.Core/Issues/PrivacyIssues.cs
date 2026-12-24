@@ -73,6 +73,9 @@ internal static class PrivacyIssues
     // Whether the issue is about a source file, so that it is found only when source files are looked at.
     public static bool IsOfSourceFile(Issue issue) => issue.Records.Any(r => r.Type == RecordTypes.Media);
 
+    // Whether the issue is about a memo, which an audience that reads no memos never sees.
+    public static bool IsOfMemo(Issue issue) => issue.Record.Type == RecordTypes.Memo;
+
     private static async Task<Ties> TiesAsync(KapwaDbContext db, Guid[] livingIds, CancellationToken ct)
     {
         var participants = await db.FactParticipants.AsNoTracking()

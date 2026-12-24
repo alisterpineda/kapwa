@@ -1070,6 +1070,8 @@ export interface AdminSystemView {
 export interface AudienceSettingsView {
   level: 'visible' | 'masked';
   sourceFiles: boolean;
+  /** Whether the audience reads memos at all; a private one stays hidden either way. */
+  memos: boolean;
 }
 
 /** Default living-people settings for each audience, as defined by the server. */

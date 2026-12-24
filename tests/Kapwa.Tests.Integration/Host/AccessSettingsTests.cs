@@ -38,24 +38,24 @@ public class AccessSettingsTests(PostgresFixture postgres)
         // Nothing stored yet: the defaults.
         JsonElement defaults = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(defaults.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(defaults.GetProperty("viewers"), "visible", sourceFiles: true);
-        AssertAudience(defaults.GetProperty("visitors"), "masked", sourceFiles: false);
+        AssertAudience(defaults.GetProperty("viewers"), "visible", sourceFiles: true, memos: true);
+        AssertAudience(defaults.GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
 
         // Visitors sent as hidden are saved masked, a field the settings do not have is ignored, and public access on keeps them.
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = hiddenVisitors, viewers }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         JsonElement afterPublic = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.True(afterPublic.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(afterPublic.GetProperty("visitors"), "masked", sourceFiles: false);
+        AssertAudience(afterPublic.GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
 
         // Public access off, then masked visitors: public access stays off, and defaults stay unchanged.
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = false }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = maskedVisitors, viewers }, ct)).StatusCode);
         JsonElement afterLiving = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(afterLiving.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(afterLiving.GetProperty("visitors"), "masked", sourceFiles: true);
-        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", sourceFiles: false);
-        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", sourceFiles: true);
+        AssertAudience(afterLiving.GetProperty("visitors"), "masked", sourceFiles: true, memos: true);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", sourceFiles: true, memos: true);
 
         // Anyone still reads only whether public access is on.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);
@@ -235,16 +235,21 @@ public class AccessSettingsTests(PostgresFixture postgres)
 
         JsonElement read = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.Equal("masked", read.GetProperty("viewers").GetProperty("level").GetString());
+
+        // The row was stored before memos had a setting, so each audience has its own default.
+        Assert.False(read.GetProperty("visitors").GetProperty("memos").GetBoolean());
+        Assert.True(read.GetProperty("viewers").GetProperty("memos").GetBoolean());
     }
 
     private static Task<HttpResponseMessage> Put(HttpClient web, string url, object body, CancellationToken ct) =>
         WebTestClient.SendJsonAsync(web, HttpMethod.Put, url, body, ct);
 
-    // An audience reads back as its level and whether it has source files, and nothing else.
-    private static void AssertAudience(JsonElement audience, string level, bool sourceFiles)
+    // An audience reads back as its level and whether it has source files and memos, and nothing else.
+    private static void AssertAudience(JsonElement audience, string level, bool sourceFiles, bool memos)
     {
-        Assert.Equal(["level", "sourceFiles"], audience.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["level", "sourceFiles", "memos"], audience.EnumerateObject().Select(p => p.Name));
         Assert.Equal(level, audience.GetProperty("level").GetString());
         Assert.Equal(sourceFiles, audience.GetProperty("sourceFiles").GetBoolean());
+        Assert.Equal(memos, audience.GetProperty("memos").GetBoolean());
     }
 }

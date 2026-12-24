@@ -275,6 +275,10 @@ public class IssueTests(PostgresFixture postgres)
         // Nothing but the source files switch lets a masked audience open the original of a photo.
         await SetLivingAsync(Audience("masked", sourceFiles: false), Audience("visible"));
         Assert.Equal(expected[..5], (await IssuesAsync(factory, web, ct)).Select(Row));
+
+        // Memos no masked audience reads are not listed, though an audience that sees everyone in full reads them.
+        await SetLivingAsync(Audience("masked", memos: false), Audience("visible"));
+        Assert.Equal([.. expected[..3], expected[5]], (await IssuesAsync(factory, web, ct)).Select(Row));
         await SetLivingAsync(Audience("masked"), Audience("visible"));
 
         // A private citation has no issue, while the memo that links to it still shows its own text.
@@ -866,6 +870,12 @@ public class IssueTests(PostgresFixture postgres)
         // Source files switched off take their names and notes with them; a citation's images do not depend on the switch.
         await SetVisitorsMaskedAsync(false);
         Assert.Equal(Sorted(otherRows), Sorted((await IssuesAsync(factory, web, ct)).Select(Row)));
+
+        // Memos switched off take their titles and texts with them.
+        await SetVisitorsAsync(adminWeb, Audience("masked", memos: false), ct);
+        Assert.Equal(
+            Sorted([.. otherRows.Where(r => !r.Contains(" | memo | ", StringComparison.Ordinal)), .. fileRows]),
+            Sorted((await IssuesAsync(factory, web, ct)).Select(Row)));
     }
 
     [Fact]
@@ -1256,8 +1266,13 @@ public class IssueTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
+
+        // Visitors do not read memos by default, and a memo no masked audience reads has no issue.
+        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
 
         Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);

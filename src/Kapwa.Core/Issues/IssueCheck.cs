@@ -59,8 +59,8 @@ public sealed class IssueCheck(
         return await db.SaveChangesAsync(ct) > 0;
     }
 
-    // Nothing leaks while every audience sees living people in full, and no source file does while no masked audience opens
-    // them, so neither is then listed. What is dismissed is looked for all the same: only a change to the data ends a dismissal,
+    // Nothing leaks while every audience sees living people in full, and no source file or memo does while no masked audience
+    // reads them, so none is then listed. What is dismissed is looked for all the same: only a change to the data ends a dismissal,
     // and not the settings that hide its issue.
     private async Task<Findings> FindAsync(CancellationToken ct)
     {
@@ -70,6 +70,7 @@ public sealed class IssueCheck(
             [.. new[] { access.Visitors, access.Viewers }.Where(a => a.Level != AudienceSettings.Visible)];
         bool listsPrivacy = masked.Length > 0;
         bool listsFiles = masked.Any(a => a.SourceFiles);
+        bool listsMemos = masked.Any(a => a.Memos);
         bool dismissesPrivacy = dismissed.Any(d => IssueKinds.CategoryOf(d.Kind) == IssueKinds.Privacy);
 
         List<Issue> data = await DataIssues.FindAsync(db, ct);
@@ -79,7 +80,12 @@ public sealed class IssueCheck(
 
         HashSet<(string Key, string Fingerprint)> standing = [.. data.Concat(privacy).Select(i => (i.Key, i.Fingerprint))];
         return new Findings(
-            [.. data, .. privacy.Where(i => listsPrivacy && (listsFiles || !PrivacyIssues.IsOfSourceFile(i)))],
+            [
+                .. data,
+                .. privacy.Where(i => listsPrivacy
+                    && (listsFiles || !PrivacyIssues.IsOfSourceFile(i))
+                    && (listsMemos || !PrivacyIssues.IsOfMemo(i))),
+            ],
             [.. dismissed.Where(d => !standing.Contains((d.Key, d.Fingerprint)))]);
     }
 

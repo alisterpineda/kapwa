@@ -43,28 +43,12 @@ import { AudienceSettingsView } from '../core/models';
         <hlm-separator />
 
         <dl class="space-y-2 p-3.5 text-xs">
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-muted-foreground">Sex and family ties</dt>
-            <dd>Shown</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-muted-foreground">Notes</dt>
-            <dd [class]="visible ? '' : 'text-muted-foreground'">{{ visible ? 'Shown' : 'Hidden' }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-muted-foreground">External IDs</dt>
-            <dd [class]="visible ? '' : 'text-muted-foreground'">{{ visible ? 'Shown' : 'Hidden' }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-muted-foreground">Citations on their page</dt>
-            <dd [class]="visible ? '' : 'text-muted-foreground'">{{ visible ? 'Shown' : 'Hidden' }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <dt class="text-muted-foreground">Source files</dt>
-            <dd [class]="value().sourceFiles ? '' : 'text-muted-foreground'">
-              {{ value().sourceFiles ? 'Shown' : 'Hidden' }}
-            </dd>
-          </div>
+          @for (row of rows(); track row.label) {
+            <div class="flex items-center justify-between gap-2">
+              <dt class="text-muted-foreground">{{ row.label }}</dt>
+              <dd [class]="row.shown ? '' : 'text-muted-foreground'">{{ row.shown ? 'Shown' : 'Hidden' }}</dd>
+            </div>
+          }
         </dl>
       </div>
     </div>
@@ -72,6 +56,20 @@ import { AudienceSettingsView } from '../core/models';
 })
 export class AudiencePreview {
   readonly value = input.required<AudienceSettingsView>();
+
+  /** What of the sample person, and of the records about people, the audience is shown. */
+  protected readonly rows = computed(() => {
+    const { level, sourceFiles, memos } = this.value();
+    const visible = level === 'visible';
+    return [
+      { label: 'Sex and family ties', shown: true },
+      { label: 'Notes', shown: visible },
+      { label: 'External IDs', shown: visible },
+      { label: 'Citations on their page', shown: visible },
+      { label: 'Source files', shown: sourceFiles },
+      { label: 'Memos', shown: memos },
+    ];
+  });
 
   /** A sample living person, Elena Reyes, as the level names them. */
   protected readonly sampleName = computed(() => (this.value().level === 'visible' ? 'Elena Reyes' : 'Living Reyes'));

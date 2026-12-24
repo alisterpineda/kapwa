@@ -5,15 +5,15 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
-import { copiesPersist } from './access-summary';
+import { copiesPersist, memosNotListed } from './access-summary';
 import { IssueUpdates } from '../core/issue-updates';
 import { AudienceSettingsView, IssueCounts } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 
-const visitorsDefault: AudienceSettingsView = { level: 'masked', sourceFiles: false };
-const viewersDefault: AudienceSettingsView = { level: 'visible', sourceFiles: true };
+const visitorsDefault: AudienceSettingsView = { level: 'masked', sourceFiles: false, memos: false };
+const viewersDefault: AudienceSettingsView = { level: 'visible', sourceFiles: true, memos: true };
 
 describe('AccessPage', () => {
   let http: HttpTestingController;
@@ -146,7 +146,7 @@ describe('AccessPage', () => {
     expect(text).not.toContain('No source files will show.');
   });
 
-  it('offers Visible or Masked and source files for each audience and saves both', async () => {
+  it('offers Visible or Masked and source files and memos for each audience and saves both', async () => {
     await open(false, visitorsDefault);
 
     const audiences = Array.from(root.querySelectorAll('app-audience-fields'));
@@ -154,22 +154,25 @@ describe('AccessPage', () => {
     for (const fields of audiences) {
       const options = Array.from(fields.querySelectorAll('button[aria-pressed]')).map((button) => button.textContent!.trim());
       expect(options).toEqual(['Visible', 'Masked']);
-      expect(fields.querySelectorAll('button[role="switch"]')).toHaveLength(1);
+      expect(fields.querySelectorAll('button[role="switch"]')).toHaveLength(2);
       expect(fields.textContent).toContain('Source files');
+      expect(fields.textContent).toContain('Memos');
     }
     expect(root.querySelector('[role="checkbox"]')).toBeNull();
     expect(root.textContent).not.toContain('Preset');
     expect(root.textContent).not.toContain('Customize details');
 
     click('#visitors-source-files');
+    click('#visitors-memos');
     click('button[hlmTabsTrigger="viewers"]');
     click('#viewers-level-masked');
+    click('#viewers-memos');
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toStrictEqual({
-      visitors: { level: 'masked', sourceFiles: true },
-      viewers: { level: 'masked', sourceFiles: true },
+      visitors: { level: 'masked', sourceFiles: true, memos: true },
+      viewers: { level: 'masked', sourceFiles: true, memos: false },
       recentDeathYears: null,
     });
     put.flush({ code: 'invalid_value', message: 'Unknown level.' }, { status: 400, statusText: 'Bad Request' });
@@ -182,6 +185,7 @@ describe('AccessPage', () => {
     expect(findButton(root, 'Discard')).toBeUndefined();
     expect(root.querySelector('#viewers-level-visible')!.getAttribute('aria-pressed')).toBe('true');
     expect(root.querySelector('#visitors-source-files')!.getAttribute('aria-checked')).toBe('false');
+    expect(root.querySelector('#visitors-memos')!.getAttribute('aria-checked')).toBe('false');
   });
 
   it('shows how a masked person reads and links to Issues, only for a masked audience', async () => {
@@ -189,9 +193,17 @@ describe('AccessPage', () => {
     const visitors = root.querySelector('app-audience-fields')!;
     const link = visitors.querySelector<HTMLAnchorElement>('a[href="/issues"]')!;
     expect(link.textContent!.trim()).toBe('Issues');
-    expect(visitors.textContent).toContain('Citations and memos about living people show unless they are private.');
+    expect(visitors.textContent).toContain('Citations about living people show unless they are private.');
     expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
     expect(root.querySelectorAll('app-audience-fields')[1].querySelector('a[href="/issues"]')).toBeNull();
+
+    click('#visitors-memos');
+    expect(visitors.textContent).toContain('Citations and memos about living people show unless they are private.');
+    const memoRow = () =>
+      Array.from(root.querySelectorAll('app-audience-preview dl > div')).find((row) => row.textContent!.includes('Memos'))!.textContent;
+    expect(memoRow()).toContain('Shown');
+    click('#visitors-memos');
+    expect(memoRow()).toContain('Hidden');
 
     click('#visitors-level-visible');
     expect(visitors.querySelector('a[href="/issues"]')).toBeNull();
@@ -199,7 +211,7 @@ describe('AccessPage', () => {
   });
 
   it('reads a stored level it does not know as Masked', async () => {
-    const stored = { level: 'obscured', sourceFiles: false } as unknown as AudienceSettingsView;
+    const stored = { level: 'obscured', sourceFiles: false, memos: false } as unknown as AudienceSettingsView;
     await open(false, stored);
     expect(root.querySelector('#visitors-level-masked')!.getAttribute('aria-pressed')).toBe('true');
     expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
@@ -208,7 +220,7 @@ describe('AccessPage', () => {
     click('#visitors-source-files');
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect((put.request.body as { visitors: AudienceSettingsView }).visitors).toStrictEqual({ level: 'masked', sourceFiles: true });
+    expect((put.request.body as { visitors: AudienceSettingsView }).visitors).toStrictEqual({ level: 'masked', sourceFiles: true, memos: false });
     put.flush(null, noContent);
   });
 
@@ -392,6 +404,33 @@ describe('AccessPage', () => {
       expect(await confirmText()).not.toContain('issue');
     },
   );
+
+  it('says that Issues lists memos only once they are saved as shown, until they are', async () => {
+    await open(true, visitorsDefault);
+    const hint = () => root.querySelector('app-audience-fields')!.textContent;
+    expect(hint()).not.toContain('once you save');
+    click('#visitors-memos');
+    expect(hint()).toContain('Issues, which lists the memos once you save.');
+
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
+    expect(dialog.textContent).toContain(memosNotListed);
+    findButton(dialog, 'Save')!.click();
+    (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
+    harness.detectChanges();
+    expect(hint()).toContain('Citations and memos about living people');
+    expect(hint()).not.toContain('once you save');
+  });
+
+  it('does not say that memos are unlisted when a masked viewer already reads them', async () => {
+    await open(true, visitorsDefault, { ...viewersDefault, level: 'masked' });
+    click('#visitors-memos');
+    expect(root.querySelector('app-audience-fields')!.textContent).not.toContain('once you save');
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    expect(document.body.querySelector(confirmDialog)!.textContent).not.toContain(memosNotListed);
+  });
 
   it('asks before saving a looser visitor level while public access is on and saves nothing on Cancel', async () => {
     await open(true, visitorsDefault);

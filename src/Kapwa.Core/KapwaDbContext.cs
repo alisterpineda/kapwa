@@ -14,6 +14,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
     // citation, a file or an image checks that its source is there too.
     public bool HidesPrivate { get; set; }
 
+    // Whether this context's reads leave out every memo, for an audience that reads none; ReadAudience sets it.
+    public bool HidesMemos { get; set; }
+
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
 
@@ -232,6 +235,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             memo.Property(m => m.State).HasMaxLength(16);
             memo.Property(m => m.IsPrivate).HasDefaultValue(false);
             memo.HasQueryFilter(QueryFilterNames.Private, m => !HidesPrivate || !m.IsPrivate);
+            memo.HasQueryFilter(QueryFilterNames.Memos, m => !HidesMemos);
             ConfigureDated(memo);
         });
 

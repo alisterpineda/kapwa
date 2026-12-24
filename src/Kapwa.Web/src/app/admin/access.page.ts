@@ -18,14 +18,14 @@ import { loadOnOpen } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { askToConfirm } from '../edit/open-dialog';
-import { privacyIssuesWarning, showsVisitorsMore, visitorAccessSummary } from './access-summary';
+import { issuesListMemos, privacyIssuesWarning, showsVisitorsMore, visitorAccessSummary } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
 import { Confirmations } from '../edit/confirm-dialog';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 
-const defaultVisitorsFallback: AudienceSettingsView = { level: 'masked', sourceFiles: false };
-const defaultViewersFallback: AudienceSettingsView = { level: 'visible', sourceFiles: true };
+const defaultVisitorsFallback: AudienceSettingsView = { level: 'masked', sourceFiles: false, memos: false };
+const defaultViewersFallback: AudienceSettingsView = { level: 'visible', sourceFiles: true, memos: true };
 /** What the signals hold while nothing has loaded. */
 const fallback: AdminAccessView = {
   publicAccess: false,
@@ -36,12 +36,12 @@ const fallback: AdminAccessView = {
 };
 
 function sameAudience(a: AudienceSettingsView, b: AudienceSettingsView): boolean {
-  return a.level === b.level && a.sourceFiles === b.sourceFiles;
+  return a.level === b.level && a.sourceFiles === b.sourceFiles && a.memos === b.memos;
 }
 
 /** The settings as the page holds them: any level the server sends but visible is masked. */
-function asAudience({ level, sourceFiles }: AudienceSettingsView): AudienceSettingsView {
-  return { level: level === 'visible' ? 'visible' : 'masked', sourceFiles };
+function asAudience({ level, sourceFiles, memos }: AudienceSettingsView): AudienceSettingsView {
+  return { level: level === 'visible' ? 'visible' : 'masked', sourceFiles, memos };
 }
 
 /** What the recent-deaths field's text means: unset when empty, a whole number from 1 to 110, or not valid. */
@@ -216,7 +216,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
               <div hlmTabsContent="visitors" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div class="p-4 lg:col-span-7">
-                  <app-audience-fields audience="Visitors" [(value)]="visitors" />
+                  <app-audience-fields audience="Visitors" [memosListed]="memosListed()" [(value)]="visitors" />
                 </div>
                 <div class="bg-muted/20 p-4 lg:col-span-5">
                   <app-audience-preview [value]="visitors()" />
@@ -225,7 +225,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
               <div hlmTabsContent="viewers" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div class="p-4 lg:col-span-7">
-                  <app-audience-fields audience="Viewers" [(value)]="viewers" />
+                  <app-audience-fields audience="Viewers" [memosListed]="memosListed()" [(value)]="viewers" />
                 </div>
                 <div class="bg-muted/20 p-4 lg:col-span-5">
                   <app-audience-preview [value]="viewers()" />
@@ -299,6 +299,8 @@ export class AccessPage implements HasUnsavedChanges {
   /** Server-defined defaults for both audiences. */
   protected readonly defaultVisitors = computed(() => this.loaded().defaults?.visitors ?? defaultVisitorsFallback);
   protected readonly defaultViewers = computed(() => this.loaded().defaults?.viewers ?? defaultViewersFallback);
+  /** Whether Issues lists memos about living people under the saved settings. */
+  protected readonly memosListed = computed(() => issuesListMemos(this.savedVisitors(), this.savedViewers()));
   /** Whether either audience has edits not yet saved. */
   protected readonly dirty = computed(
     () =>
@@ -395,7 +397,11 @@ export class AccessPage implements HasUnsavedChanges {
     if (this.publicAccess() && showsVisitorsMore(saved, settings)) {
       askToConfirm(
         this.confirmations,
-        { title: 'Show visitors more?', text: visitorAccessSummary(settings.visitors), confirmLabel: 'Save' },
+        {
+          title: 'Show visitors more?',
+          text: visitorAccessSummary(settings.visitors, 0, issuesListMemos(settings.visitors) && !this.memosListed()),
+          confirmLabel: 'Save',
+        },
         () => this.putLiving(settings),
       );
     } else {

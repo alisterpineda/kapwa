@@ -54,6 +54,10 @@ The Access settings change too:
 
 If you want visitors to see less than this, turn public access off on Admin › Access first. That does not change what signed-in viewers see.
 
+## Memos and visitors
+
+Visitors no longer read memos until an admin turns Memos on for them on Admin › Access. An install that already has public access on hides its memos from visitors when it takes this version. Viewers read memos as before.
+
 ## Upgrade
 
 Make a backup first: the database and the media folder, taken together, as the README's "Self-hosting with

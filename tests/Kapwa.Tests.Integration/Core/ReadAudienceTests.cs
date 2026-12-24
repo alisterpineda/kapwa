@@ -50,11 +50,13 @@ public class ReadAudienceTests(PostgresFixture postgres)
         Assert.False(viewers.Masks);
         Assert.False(viewers.IsMasked(ana));
         Assert.True(viewers.ShowsSourceFiles);
+        Assert.True(viewers.ShowsMemos);
 
         AudienceRules visitors = await audience.ForAsync(visitor, ct);
         Assert.True(visitors.IsMasked(ana));
         Assert.False(visitors.IsMasked(dead));
         Assert.False(visitors.ShowsSourceFiles);
+        Assert.False(visitors.ShowsMemos);
         Assert.Equal("Living Reyes", visitors.MaskedName(ana)!.Display);
         Assert.Equal("reyes", visitors.MaskedName(ana)!.SortKey);
         Assert.Null(visitors.MaskedName(dead));

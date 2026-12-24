@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Kapwa.Core.Settings;
 
 public sealed class AccessSettings : ISettingsArea
@@ -6,11 +8,22 @@ public sealed class AccessSettings : ISettingsArea
 
     public bool PublicAccess { get; set; }
 
-    // A row stored before these existed has neither, so they read as these defaults.
+    // A stored row is read onto these defaults, so an audience, or a setting of one, that the row was stored without keeps the
+    // default of that audience.
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public AudienceSettings Visitors { get; set; } = new() { Level = AudienceSettings.Masked, SourceFiles = false };
 
-    public AudienceSettings Viewers { get; set; } = new();
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public AudienceSettings Viewers { get; set; } = new() { Memos = true };
 
     // People who died within this many years count as living. Unset by default, and by a row stored before it existed.
     public int? RecentDeathYears { get; set; }
+
+    // The settings of one audience; null for the one that reads everything.
+    public AudienceSettings? For(Audience audience) => audience switch
+    {
+        Audience.Full => null,
+        Audience.Viewer => Viewers,
+        _ => Visitors,
+    };
 }

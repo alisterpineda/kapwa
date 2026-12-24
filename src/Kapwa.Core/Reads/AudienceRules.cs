@@ -37,7 +37,9 @@ public sealed class AudienceRules
     // Whether living people are masked for this audience at all.
     public bool Masks { get; }
 
-    public bool ShowsSourceFiles => settings?.SourceFiles ?? true;
+    public bool ShowsSourceFiles => AudienceReads.Of(settings).SourceFiles;
+
+    public bool ShowsMemos => AudienceReads.Of(settings).Memos;
 
     // The living and recently dead people when the audience masks them, otherwise none.
     public IReadOnlySet<Guid> LivingIds => Masks ? living : [];

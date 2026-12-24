@@ -8,6 +8,8 @@ using Kapwa.Core.Writes;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using ModelContextProtocol.Client;
+
 using Xunit;
 
 using static Kapwa.Tests.Integration.Support.LivingSettings;
@@ -124,6 +126,61 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
         Assert.Equal([byPerson, byFact, byRelationship, byMarriage], await ListedAsync(editorWeb, $"personId={maria}"));
         Assert.Equal([marriage], await ListedFactsAsync(anonymous));
         Assert.Equal([birth, marriage], await ListedFactsAsync(editorWeb));
+    }
+
+    [Fact]
+    public async Task An_audience_with_memos_off_gets_none_anywhere()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        await using McpClient editorMcp = await McpTestClient.ConnectAsync(factory, editorToken);
+        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
+
+        Guid person = await McpTestClient.CreatePersonAsync(editorMcp, "Pedro Reyes", ct);
+        await McpTestClient.AddFactAsync(editorMcp, "death", "subject", person, "1900", ct);
+        Guid memo = await WebTestClient.CreateAsync(
+            editorWeb, "/api/memos", new { title = "Wombat theory", links = new[] { new { personId = person } } }, ct);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+
+        async Task AssertReadsAsync(HttpClient web, bool reads)
+        {
+            Assert.Equal(reads ? HttpStatusCode.OK : HttpStatusCode.NotFound, (await web.GetAsync($"/api/memos/{memo}", ct)).StatusCode);
+            foreach (string url in new[] { "/api/memos/list", $"/api/memos/list?personId={person}" })
+            {
+                Assert.Equal(reads ? 1 : 0, (await WebTestClient.GetOkAsync(web, url, ct)).GetProperty("total").GetInt32());
+            }
+
+            JsonElement found = (await WebTestClient.GetOkAsync(web, "/api/search/all?q=wombat", ct)).GetProperty("memos");
+            Assert.Equal(reads ? 1 : 0, found.GetProperty("results").GetArrayLength());
+        }
+
+        // The defaults: viewers read memos and visitors do not.
+        await AssertReadsAsync(visitor, false);
+        await AssertReadsAsync(viewerWeb, true);
+
+        // The switch is its own, also where living people are Visible.
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(adminWeb, Audience("visible"), Audience("visible", memos: false), ct)).StatusCode);
+        await AssertReadsAsync(visitor, true);
+        await AssertReadsAsync(viewerWeb, false);
+        await McpTestClient.AssertRefusedAsync(viewerMcp, "get_memo", $$$"""{"memoId": "{{{memo}}}"}""", "memo_not_found", ct);
+        Assert.Equal(0, (await McpTestClient.CallOkAsync(viewerMcp, "find_memos", "{}", ct)).GetProperty("total").GetInt32());
+
+        // Settings sent without it open no memos.
+        object without = new { level = "visible", sourceFiles = true };
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, without, without, ct)).StatusCode);
+        await AssertReadsAsync(visitor, false);
+        await AssertReadsAsync(editorWeb, true);
     }
 
     [Fact]

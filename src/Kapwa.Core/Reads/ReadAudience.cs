@@ -6,15 +6,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Reads;
 
 // Turns an actor into the rules for its audience, loading them once per audience for the scope. A read asks before its first
-// query on a source, citation or memo, since this also sets whether the context leaves out the private ones.
+// query on a source, citation or memo, since this also sets whether the context leaves out the private ones, and every memo
+// for an audience that reads none.
 public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, TimeProvider clock)
 {
     private readonly Dictionary<Audience, Task<AudienceRules>> loaded = [];
 
     public async Task<AudienceRules> ForAsync(Actor actor, CancellationToken ct)
     {
-        // Set on every call, since the rules below are cached and the flag is the context's.
+        // Set on every call, since the rules below are cached and the flags are the context's.
         db.HidesPrivate = actor.Audience != Audience.Full;
+        db.HidesMemos = false;
         if (actor.Audience == Audience.Full)
         {
             return AudienceRules.FullFor(actor);
@@ -27,6 +29,7 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
         }
 
         AudienceRules result = await rules;
+        db.HidesMemos = !result.ShowsMemos;
         return result.Actor == actor ? result : result.With(actor);
     }
 
@@ -41,7 +44,7 @@ public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, T
     private async Task<AudienceRules> LoadAsync(Actor actor, CancellationToken ct)
     {
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
-        AudienceSettings audience = actor.Audience == Audience.Viewer ? access.Viewers : access.Visitors;
+        AudienceSettings audience = access.For(actor.Audience)!;
         if (audience.Level == AudienceSettings.Visible)
         {
             return new AudienceRules(actor, audience, [], []);

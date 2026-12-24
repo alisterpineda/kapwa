@@ -13,7 +13,7 @@ const levels: { value: Level; label: string; hint: string }[] = [
   { value: 'masked', label: 'Masked', hint: "'Living' and their surname, with their sex and family ties." },
 ];
 
-/** How living people show to one audience: in full or masked, and whether it reads source files. */
+/** How living people show to one audience: in full or masked, and whether it reads source files and memos. */
 @Component({
   selector: 'app-audience-fields',
   imports: [HlmFieldImports, HlmSwitchImports, HlmToggleGroupImports, RouterLink],
@@ -50,8 +50,8 @@ const levels: { value: Level; label: string; hint: string }[] = [
         <hlm-field-description>{{ levelHint() }}</hlm-field-description>
         @if (value().level === 'masked') {
           <hlm-field-description>
-            Citations and memos about living people show unless they are private. Check them in
-            <a routerLink="/issues">Issues</a>.
+            {{ value().memos ? 'Citations and memos' : 'Citations' }} about living people show unless they are private. Check them in
+            <a routerLink="/issues">Issues</a>{{ value().memos && !memosListed() ? ', which lists the memos once you save' : '' }}.
           </hlm-field-description>
         }
       </hlm-field>
@@ -68,12 +68,23 @@ const levels: { value: Level; label: string; hint: string }[] = [
           (checkedChange)="change({ sourceFiles: $event })"
         />
       </hlm-field>
+
+      <!-- Memos -->
+      <hlm-field orientation="horizontal" class="border-border border-t pt-5">
+        <hlm-field-content>
+          <label hlmFieldLabel class="cursor-pointer" [for]="id('memos')">Memos</label>
+          <hlm-field-description>Show memos that are not private.</hlm-field-description>
+        </hlm-field-content>
+        <hlm-switch [inputId]="id('memos')" [checked]="value().memos" (checkedChange)="change({ memos: $event })" />
+      </hlm-field>
     </section>
   `,
 })
 export class AudienceFields {
   /** Who the settings are for, as the heading says: Visitors or Viewers. */
   readonly audience = input.required<string>();
+  /** Whether Issues lists memos about living people under the settings as saved. */
+  readonly memosListed = input.required<boolean>();
   /** The settings, as loaded and as changed here since. */
   readonly value = model.required<AudienceSettingsView>();
 

@@ -84,6 +84,12 @@ export function newListFilter<K extends string>(kind: K, mode: FilterMode): List
   }
 }
 
+/** The page number in an address: 1 when it has none, or one that is not a whole number above 1. */
+export function parsePage(params: ParamMap): number {
+  const page = Number(params.get('page'));
+  return Number.isInteger(page) && page > 1 ? page : 1;
+}
+
 export function parseListQuery<S extends string, K extends string>(params: ParamMap, spec: ListQuerySpec<S, K>): ListQueryState<S, K> {
   const facets: Record<string, string[]> = {};
   for (const [key, allowed] of Object.entries(spec.facets ?? {})) {
@@ -118,14 +124,13 @@ export function parseListQuery<S extends string, K extends string>(params: Param
   const sortParam = params.get('sort');
   const sort: S = spec.sorts.includes(sortParam as S) ? (sortParam as S) : spec.defaultSort;
   const dirParam = params.get('dir');
-  const page = Number(params.get('page'));
   return {
     q: (params.get('q') ?? '').trim(),
     facets,
     filters,
     sort,
     dir: dirParam === 'asc' || dirParam === 'desc' ? dirParam : defaultSortDir(sort, spec.defaultSort, defaultDir),
-    page: Number.isInteger(page) && page > 1 ? page : 1,
+    page: parsePage(params),
   };
 }
 

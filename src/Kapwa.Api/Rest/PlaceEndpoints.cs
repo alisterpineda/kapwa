@@ -11,6 +11,7 @@ public static class PlaceEndpoints
     public static IEndpointRouteBuilder MapPlaces(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/places/{placeId:guid}", GetAsync).RequireTreeRead();
+        app.MapGet("/api/places/{placeId:guid}/facts", ListFactsAsync).RequireTreeRead();
         app.MapPost("/api/places", CreateAsync).RequireTreeWrite();
         app.MapPut("/api/places/{placeId:guid}", UpdateAsync).RequireTreeWrite();
         app.MapDelete("/api/places/{placeId:guid}", DeleteAsync).RequireTreeWrite();
@@ -29,7 +30,7 @@ public static class PlaceEndpoints
 
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, CancellationToken ct)
     {
-        PlacePageView? view = await places.GetAsync(ActorClaims.ToReadActor(user), placeId, ct);
+        PlacePageView? view = await places.GetPageAsync(ActorClaims.ToReadActor(user), placeId, ct);
         if (view is not null)
         {
             return Results.Ok(view);
@@ -38,6 +39,20 @@ public static class PlaceEndpoints
         // Not permanent: a merge may be reverted.
         return await places.MergedIntoAsync(placeId, ct) is { } keptId
             ? Results.Redirect($"/api/places/{keptId}")
+            : RestResults.NotFound("place_not_found", "No such place.");
+    }
+
+    private static async Task<IResult> ListFactsAsync(ClaimsPrincipal user, PlaceFactsService facts, PlaceService places, Guid placeId, HttpRequest request, CancellationToken ct)
+    {
+        PlaceFactsResult? result = await facts.ListAsync(ActorClaims.ToReadActor(user), placeId, PlaceFactsQuery.Parse(ListParameters.Of(request)), ct);
+        if (result is not null)
+        {
+            return Results.Ok(result);
+        }
+
+        // Not permanent: a merge may be reverted.
+        return await places.MergedIntoAsync(placeId, ct) is { } keptId
+            ? Results.Redirect($"/api/places/{keptId}/facts{request.QueryString}")
             : RestResults.NotFound("place_not_found", "No such place.");
     }
 

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, MemoTableResult, MemoView, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlaceFactsResult, PlacePathMatches, PlaceTableResult, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, MemoTableResult, MemoView, SearchAllResult, SearchResult, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -144,6 +144,11 @@ export class ApiService {
   /** One page of the places list. */
   listPlaces(params: Record<string, string | string[]>): Observable<PlaceTableResult> {
     return this.http.get<PlaceTableResult>('/api/places/list', { params });
+  }
+
+  /** One page of the facts at a place; `params` are those of the endpoint, none of them required. */
+  placeFacts(placeId: string, params: Record<string, string | string[]>): Observable<PlaceFactsResult> {
+    return this.http.get<PlaceFactsResult>(`/api/places/${placeId}/facts`, { params });
   }
 
   /** Parent places offered by the places list's In filter. */

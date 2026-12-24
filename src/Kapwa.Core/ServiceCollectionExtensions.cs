@@ -39,6 +39,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PersonService>();
         services.AddScoped<PersonPhotoService>();
         services.AddScoped<PlaceService>();
+        services.AddScoped<PlaceFactsService>();
         services.AddScoped<RepositoryService>();
         services.AddScoped<CitationService>();
         services.AddScoped<MemoService>();

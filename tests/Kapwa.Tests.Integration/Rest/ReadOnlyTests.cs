@@ -30,6 +30,7 @@ public partial class ReadOnlyTests(PostgresFixture postgres)
         "api/persons/{personId:guid}/photo-choices",
         "api/citations/{citationId:guid}",
         "api/places/{placeId:guid}",
+        "api/places/{placeId:guid}/facts",
         "api/sources/{sourceId:guid}",
         "api/search",
         "api/citations",

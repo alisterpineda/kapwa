@@ -848,7 +848,7 @@ export interface FactEdit {
 /** What changes to a fact's or relationship's citation links: those added, and the IDs of those removed. */
 export type CitationChanges = Required<Pick<FactEdit, 'addCitations' | 'removeCitationLinkIds'>>;
 
-/** A place directly under another, with how many facts are at it and how many people (in a role other than parent) those facts name. */
+/** A place directly under another, with how many facts are at it or at any place inside it and how many people (in a role other than parent) those facts name. */
 export interface PlaceChildView extends PlaceView {
   factCount?: number;
   personCount?: number;
@@ -856,7 +856,8 @@ export interface PlaceChildView extends PlaceView {
 
 /**
  * A place's own page: the place, the places above it from its parent to the root, the places directly under it with their counts,
- * the facts at exactly this place (dated first, undated last) and how many facts, people and citations they come to.
+ * how many facts, people and citations the facts at exactly this place come to, and the same counted over this place and every
+ * place inside it. The facts themselves are read apart.
  */
 export interface PlacePageView {
   id: string;
@@ -865,9 +866,33 @@ export interface PlacePageView {
   ancestors: PlaceView[];
   children: PlaceChildView[];
   factCount: number;
-  facts?: FactView[];
   personCount?: number;
   citationCount?: number;
+  withPlacesWithin: { factCount: number; personCount: number; citationCount: number };
+}
+
+/** One page of the facts listed on a place's page. */
+export interface PlaceFactsResult {
+  results: FactView[];
+  /** How many facts the type filter keeps. */
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Every type and how many facts have it, whatever the filter, in the order of each type's earliest date. */
+  types: PlaceFactTypeCount[];
+  /** The places below the one asked about that facts on this page are at. */
+  places: PlaceWithinView[];
+}
+
+export interface PlaceFactTypeCount {
+  type: string;
+  count: number;
+}
+
+/** A place below another, with its name and those above it, up to but not including that one. */
+export interface PlaceWithinView {
+  id: string;
+  untrusted: { names: string[] };
 }
 
 /** What a place is created with, or replaced by: its name and, when it sits under another place, that place. */

@@ -17,7 +17,8 @@ public class MaskingReadProjection : IReadProjection
             PedigreeView pedigree => pedigree with { Slots = [.. pedigree.Slots.Select(s => MaskSlot(rules, s))] },
             DescendantsView descendants => descendants with { Root = MaskDescendant(rules, descendants.Root) },
             TreeSiblingsView siblings => siblings with { Children = [.. siblings.Children.Select(c => MaskTree(rules, c))] },
-            PlacePageView place => MaskPlacePage(rules, place),
+            PlaceWithFactsView place => MaskPlaceWithFacts(rules, place),
+            PlaceFactsResult facts => facts with { Results = MaskPlaceFacts(rules, facts.Results) },
             CitationView citation => MaskCitation(rules, citation),
             SourcePageView source => source with { Files = rules.ShowsSourceFiles ? source.Files : [] },
             MediaView media => MaskMedia(rules, media),
@@ -181,15 +182,15 @@ public class MaskingReadProjection : IReadProjection
             _ => couple,
         };
 
+    private static PlaceWithFactsView MaskPlaceWithFacts(AudienceRules rules, PlaceWithFactsView place) =>
+        place with { Facts = MaskPlaceFacts(rules, place.Facts) };
+
     // A place page lists no fact with a masked own participant, since the fact's place would give theirs away.
-    private static PlacePageView MaskPlacePage(AudienceRules rules, PlacePageView place) =>
-        place with
-        {
-            Facts = [.. place.Facts
-                .Where(f => Classify(rules, f.Participants) == FactShare.Whole)
-                .Select(f => ShareFact(rules, f))
-                .OfType<FactView>()],
-        };
+    private static IReadOnlyList<FactView> MaskPlaceFacts(AudienceRules rules, IReadOnlyList<FactView> facts) =>
+        [.. facts
+            .Where(f => Classify(rules, f.Participants) == FactShare.Whole)
+            .Select(f => ShareFact(rules, f))
+            .OfType<FactView>()];
 
     // A citation reads as written. What it shows from a person's record is masked: the person a name is linked to by their
     // masked name, and the facts and relationships it cites as on a person's page.

@@ -149,6 +149,23 @@ internal static class ReadQueries
             ? facts
             : facts.Where(f => !db.FactParticipants.Any(p => p.FactId == f.Id && p.Role != Vocabulary.Parent && maskedIds.Contains(p.PersonId)));
 
+    // The order a place's facts are listed in: by date, either way, with the undated last.
+    public static IOrderedQueryable<Fact> InPlaceOrder(IQueryable<Fact> facts, bool descending)
+    {
+        IOrderedQueryable<Fact> dated = facts.OrderBy(f => f.SortDate == null);
+        return (descending ? dated.ThenByDescending(f => f.SortDate) : dated.ThenBy(f => f.SortDate))
+            .ThenBy(f => f.Type)
+            .ThenBy(f => f.Order)
+            .ThenBy(f => f.Id);
+    }
+
+    // The facts at a place and at every place below it.
+    public static IQueryable<Fact> FactsWithin(KapwaDbContext db, Guid placeId)
+    {
+        IQueryable<PlaceBelow> below = PlaceBranches.Below(db, placeId);
+        return db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId || below.Any(b => (Guid?)b.PlaceId == f.PlaceId));
+    }
+
     // Distinct non-parent participants per place across the given visible facts.
     public static IQueryable<PlacePersonCount> PlacePersonCounts(KapwaDbContext db, IQueryable<Fact> visibleFacts) =>
         db.FactParticipants.AsNoTracking()
@@ -558,6 +575,12 @@ internal static class ReadQueries
     // The names of the places above each of these parents, the parent itself first and the root last, keyed by the parent's ID.
     public static async Task<Dictionary<Guid, IReadOnlyList<string>>> NamesUpFromAsync(KapwaDbContext db, IEnumerable<Guid?> parentIds, CancellationToken ct) =>
         (await PlaceChainsUpFromAsync(db, parentIds, ct)).ToDictionary(c => c.Key, c => (IReadOnlyList<string>)c.Value.Select(p => p.Name).ToList());
+
+    // The names of each of these places and those above it, up to but not including the one they are within, keyed by
+    // the place's ID.
+    public static async Task<Dictionary<Guid, IReadOnlyList<string>>> PathsWithinAsync(KapwaDbContext db, IEnumerable<Guid> placeIds, Guid withinPlaceId, CancellationToken ct) =>
+        (await PlaceChainsUpFromAsync(db, placeIds.Select(id => (Guid?)id), ct))
+            .ToDictionary(c => c.Key, c => (IReadOnlyList<string>)c.Value.TakeWhile(p => p.Id != withinPlaceId).Select(p => p.Name).ToList());
 
     // The places above each of these parents, the parent itself first and the root last, keyed by the parent's ID. Loads
     // one level of the hierarchy per query, so many places cost as many queries as the deepest is deep. The visited set

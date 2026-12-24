@@ -44,15 +44,18 @@ public static class ListQuery
             throw Refused($"The sort must be one of: {string.Join(", ", allowed)}.");
         }
 
-        descending = One(parameters, "dir") switch
+        descending = Descending(parameters, sort == defaultSort && defaultDescending);
+        return sort;
+    }
+
+    public static bool Descending(IReadOnlyDictionary<string, string[]> parameters, bool defaultDescending) =>
+        One(parameters, "dir") switch
         {
-            null => sort == defaultSort && defaultDescending,
+            null => defaultDescending,
             "asc" => false,
             "desc" => true,
             _ => throw Refused("The dir must be asc or desc."),
         };
-        return sort;
-    }
 
     public static int Page(IReadOnlyDictionary<string, string[]> parameters) =>
         Number(One(parameters, "page"), "page", 1, int.MaxValue) ?? 1;

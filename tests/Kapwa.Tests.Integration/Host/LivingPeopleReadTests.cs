@@ -268,7 +268,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
 
         // The place: only the child's birth is listed, and only the child is counted.
         JsonElement townPage = await WebTestClient.GetOkAsync(anonymous, $"/api/places/{town}", ct);
-        Assert.Equal([childBirth], townPage.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToArray());
+        Assert.Equal([childBirth], (await WebTestClient.GetOkAsync(anonymous, $"/api/places/{town}/facts", ct)).GetProperty("results").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToArray());
         Assert.Equal(1, townPage.GetProperty("personCount").GetInt32());
         Assert.Equal(1, townPage.GetProperty("factCount").GetInt32());
 
@@ -281,6 +281,27 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.Equal(1, row.GetProperty("factCount").GetInt32());
         JsonElement editorRow = Assert.Single((await WebTestClient.GetOkAsync(editorWeb, $"/api/places/{region}", ct)).GetProperty("children").EnumerateArray());
         Assert.Equal(3, editorRow.GetProperty("personCount").GetInt32());
+
+        // So do the region's counts that include the places within.
+        static (int Facts, int People, int Citations) WithinCounts(JsonElement page)
+        {
+            JsonElement counted = page.GetProperty("withPlacesWithin");
+            return (counted.GetProperty("factCount").GetInt32(), counted.GetProperty("personCount").GetInt32(), counted.GetProperty("citationCount").GetInt32());
+        }
+
+        Assert.Equal((1, 1, 1), WithinCounts(regionPage));
+        Assert.Equal((3, 3, 3), WithinCounts(await WebTestClient.GetOkAsync(editorWeb, $"/api/places/{region}", ct)));
+
+        // The facts within the region leave out the same ones.
+        string withinUrl = $"/api/places/{region}/facts?scope=within";
+        JsonElement within = await WebTestClient.GetOkAsync(anonymous, withinUrl, ct);
+        Assert.Equal(1, within.GetProperty("total").GetInt32());
+        JsonElement only = Assert.Single(within.GetProperty("results").EnumerateArray());
+        Assert.Equal(childBirth, only.GetProperty("id").GetGuid());
+        Assert.Contains(
+            only.GetProperty("participants").EnumerateArray(),
+            p => p.GetProperty("untrusted").GetProperty("nameAsWritten").GetString() == "Living Reyes");
+        Assert.Equal(3, (await WebTestClient.GetOkAsync(editorWeb, withinUrl, ct)).GetProperty("results").GetArrayLength());
 
         // An editor sees the marriage in full.
         JsonElement full = FactOf(await WebTestClient.GetOkAsync(editorWeb, $"/api/persons/{husband}", ct), marriage);

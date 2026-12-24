@@ -116,6 +116,8 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
         [
             $"/api/persons/{person}",
             $"/api/places/{place}",
+            $"/api/places/{place}/facts",
+            $"/api/places/{place}/facts?scope=within",
             $"/api/repositories/{repository}",
             $"/api/sources/{openSource}",
             $"/api/citations/{openCitation}",
@@ -225,8 +227,16 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
                     .GetProperty("citedByCount").GetInt32());
         }
 
+        async Task<(int Here, int WithPlacesWithin)> PlaceCitationsAsync(HttpClient web)
+        {
+            JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/places/{place}", ct);
+            return (page.GetProperty("citationCount").GetInt32(), page.GetProperty("withPlacesWithin").GetProperty("citationCount").GetInt32());
+        }
+
         await AssertReadsAllAsync(visitor, null);
         await AssertReadsAllAsync(viewerWeb, viewerMcp);
+        Assert.Equal((3, 3), await PlaceCitationsAsync(visitor));
+        Assert.Equal((3, 3), await PlaceCitationsAsync(viewerWeb));
         Assert.Equal((2, 2, 3, 3), await CountsAsync(visitor));
         Assert.Equal((2, 2, 3, 3), await CountsAsync(viewerWeb));
 
@@ -263,6 +273,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             Assert.False(shownPhoto.GetProperty("originalRemoved").GetBoolean());
             Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/persons/{person}/photo/{shownPhoto.GetProperty("key").GetString()}", ct)).StatusCode);
             Assert.Equal((1, 1, 1, 1), await CountsAsync(web));
+            Assert.Equal((1, 1), await PlaceCitationsAsync(web));
         }
 
         foreach (string filter in new[] { $$$"""{"citationId": "{{{hiddenCitation}}}"}""", $$$"""{"sourceId": "{{{hiddenSource}}}"}""" })
@@ -272,6 +283,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
 
         await AssertReadsAllAsync(editorWeb, editorMcp);
         Assert.Equal((2, 2, 3, 3), await CountsAsync(editorWeb));
+        Assert.Equal((3, 3), await PlaceCitationsAsync(editorWeb));
     }
 
     [Fact]

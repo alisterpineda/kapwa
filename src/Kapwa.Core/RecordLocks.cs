@@ -3,8 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core;
 
 // Locks that make writers which check before they write run one at a time. Each is a Postgres advisory lock held to the
-// end of the caller's transaction, so it must be taken inside one. A lock writes nothing: this is the one file outside
-// the migrations that sends raw SQL.
+// end of the caller's transaction, so it must be taken inside one. The locks are raw SQL, and a lock writes nothing.
 public static class RecordLocks
 {
     private const long UserCreationKey = 7_261_130_001;

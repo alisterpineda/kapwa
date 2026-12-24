@@ -12,7 +12,36 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     public const int MaxPathLength = 12;
     private const int MaxPathMatches = 20;
 
-    public async Task<PlacePageView?> GetAsync(Actor actor, Guid placeId, CancellationToken ct)
+    // The place with every fact at exactly it. Null when there is no such live place.
+    public async Task<PlaceWithFactsView?> GetAsync(Actor actor, Guid placeId, CancellationToken ct)
+    {
+        if (await ReadAsync(actor, placeId, ct) is not { } read)
+        {
+            return null;
+        }
+
+        List<Fact> facts = await ReadQueries.InPlaceOrder(db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId), descending: false).ToListAsync(ct);
+        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
+
+        return projection.Project(read.Rules, new PlaceWithFactsView(read.Place.Id, read.Place.Version, read.Text, read.Ancestors, read.Children, read.Totals.FactCount, factViews, read.Totals.PersonCount, read.Totals.CitationCount));
+    }
+
+    // The place as its page reads it, without its facts and with the totals that include the places inside it. Null when
+    // there is no such live place.
+    public async Task<PlacePageView?> GetPageAsync(Actor actor, Guid placeId, CancellationToken ct)
+    {
+        if (await ReadAsync(actor, placeId, ct) is not { } read)
+        {
+            return null;
+        }
+
+        PlaceTotals withPlacesWithin = await CountAsync(VisibleFacts(ReadQueries.FactsWithin(db, placeId), read.MaskedIds), ct);
+
+        return projection.Project(read.Rules, new PlacePageView(read.Place.Id, read.Place.Version, read.Text, read.Ancestors, read.Children, read.Totals.FactCount, read.Totals.PersonCount, read.Totals.CitationCount, withPlacesWithin));
+    }
+
+    // What both reads of a place share: its names, the places above and directly inside it, and the counts at exactly it.
+    private async Task<PlaceRead?> ReadAsync(Actor actor, Guid placeId, CancellationToken ct)
     {
         Place? place = await db.Places.AsNoTracking().FirstOrDefaultAsync(p => p.Id == placeId, ct);
         if (place is null)
@@ -34,30 +63,24 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
-        Guid[] childIds = childPlaces.Select(p => p.Id).ToArray();
-        Dictionary<Guid, int> childFactCounts = await VisibleFacts(db.Facts.AsNoTracking(), maskedIds)
-            .Where(f => f.PlaceId != null && childIds.Contains(f.PlaceId.Value))
-            .GroupBy(f => f.PlaceId!.Value)
-            .Select(g => new { PlaceId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
-        Dictionary<Guid, int> personCounts = await PersonCountsAsync([placeId, .. childIds], maskedIds, ct);
+        var withinChildren = VisibleFacts(db.Facts.AsNoTracking(), maskedIds)
+            .Join(PlaceBranches.Below(db, placeId), f => f.PlaceId, b => (Guid?)b.PlaceId, (f, b) => new { f.Id, b.ChildId });
+        Dictionary<Guid, int> childFactCounts = await withinChildren
+            .GroupBy(f => f.ChildId)
+            .Select(g => new { ChildId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.ChildId, g => g.Count, ct);
+        Dictionary<Guid, int> childPersonCounts = await db.FactParticipants.AsNoTracking()
+            .Where(p => p.Role != Vocabulary.Parent)
+            .Join(withinChildren, p => p.FactId, f => f.Id, (p, f) => new { f.ChildId, p.PersonId })
+            .GroupBy(x => x.ChildId)
+            .Select(g => new { ChildId = g.Key, Count = g.Select(x => x.PersonId).Distinct().Count() })
+            .ToDictionaryAsync(g => g.ChildId, g => g.Count, ct);
         List<PlaceChildView> children = childPlaces
-            .Select(p => new PlaceChildView(p.Id, p.ParentPlaceId, new UntrustedPlaceName(p.Name), childFactCounts.GetValueOrDefault(p.Id), personCounts.GetValueOrDefault(p.Id)))
+            .Select(p => new PlaceChildView(p.Id, p.ParentPlaceId, new UntrustedPlaceName(p.Name), childFactCounts.GetValueOrDefault(p.Id), childPersonCounts.GetValueOrDefault(p.Id)))
             .ToList();
+        PlaceTotals totals = await CountAsync(VisibleFacts(db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId), maskedIds), ct);
 
-        List<Fact> facts = await db.Facts.AsNoTracking()
-            .Where(f => f.PlaceId == placeId)
-            .OrderBy(f => f.SortDate == null)
-            .ThenBy(f => f.SortDate)
-            .ThenBy(f => f.Type)
-            .ThenBy(f => f.Order)
-            .ThenBy(f => f.Id)
-            .ToListAsync(ct);
-        IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
-        HashSet<Guid> visibleFactIds = [.. await VisibleFacts(db.Facts.AsNoTracking(), maskedIds).Where(f => f.PlaceId == placeId).Select(f => f.Id).ToListAsync(ct)];
-        int citationCount = factViews.Where(f => visibleFactIds.Contains(f.Id)).SelectMany(f => f.Citations).Select(c => c.CitationId).Distinct().Count();
-
-        return projection.Project(rules, new PlacePageView(place.Id, place.Version, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, visibleFactIds.Count, factViews, personCounts.GetValueOrDefault(placeId), citationCount));
+        return new PlaceRead(place, rules, maskedIds, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, totals);
     }
 
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
@@ -66,10 +89,31 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     private IQueryable<Fact> VisibleFacts(IQueryable<Fact> facts, Guid[] maskedIds) =>
         ReadQueries.VisiblePlaceFacts(db, facts, maskedIds);
 
-    // How many people the facts at each place name in a role other than parent; a place with none has no item.
-    private async Task<Dictionary<Guid, int>> PersonCountsAsync(Guid[] placeIds, Guid[] maskedIds, CancellationToken ct) =>
-        await ReadQueries.PlacePersonCounts(db, VisibleFacts(db.Facts, maskedIds).Where(f => f.PlaceId != null && placeIds.Contains(f.PlaceId.Value)))
-            .ToDictionaryAsync(g => g.PlaceId, g => g.Count, ct);
+    // The counts over the facts given, which must be the visible ones. Only the citations the reader can see are counted.
+    private async Task<PlaceTotals> CountAsync(IQueryable<Fact> visibleFacts, CancellationToken ct)
+    {
+        int factCount = await visibleFacts.CountAsync(ct);
+        int personCount = await db.FactParticipants.AsNoTracking()
+            .Where(p => p.Role != Vocabulary.Parent && visibleFacts.Any(f => f.Id == p.FactId))
+            .Select(p => p.PersonId)
+            .Distinct()
+            .CountAsync(ct);
+        int citationCount = await ReadQueries.ShownCitationLinks(db)
+            .Where(l => visibleFacts.Any(f => (Guid?)f.Id == l.FactId))
+            .Select(l => l.CitationId)
+            .Distinct()
+            .CountAsync(ct);
+        return new PlaceTotals(factCount, personCount, citationCount);
+    }
+
+    private sealed record PlaceRead(
+        Place Place,
+        AudienceRules Rules,
+        Guid[] MaskedIds,
+        UntrustedPlaceText Text,
+        IReadOnlyList<PlaceView> Ancestors,
+        IReadOnlyList<PlaceChildView> Children,
+        PlaceTotals Totals);
 
     // Writes one place, inside its parent or at the top, with its other names and notes.
     public async Task<CreatePlaceResult> CreateAsync(Actor actor, NewPlace place, CancellationToken ct)

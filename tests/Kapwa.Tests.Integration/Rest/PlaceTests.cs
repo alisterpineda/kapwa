@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -137,8 +138,11 @@ public class PlaceTests(PostgresFixture postgres)
             onlyParent = parentId;
         }
 
+        async Task<JsonElement[]> FactsAsync(Guid id) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/places/{id}/facts", ct)).GetProperty("results").EnumerateArray().ToArray();
+
         JsonElement page = await PlaceAsync(maribojoc);
-        JsonElement[] facts = page.GetProperty("facts").EnumerateArray().ToArray();
+        JsonElement[] facts = await FactsAsync(maribojoc);
         Assert.Equal(facts.Length, page.GetProperty("factCount").GetInt32());
 
         static string? DateOf(JsonElement fact) => fact.TryGetProperty("date", out JsonElement d) && d.ValueKind == JsonValueKind.Object ? d.GetProperty("sortDate").GetString() : null;
@@ -175,12 +179,61 @@ public class PlaceTests(PostgresFixture postgres)
 
         // A child place counts its own facts and people.
         JsonElement jandigPage = await PlaceAsync(jandig);
-        JsonElement[] jandigFacts = jandigPage.GetProperty("facts").EnumerateArray().ToArray();
+        JsonElement[] jandigFacts = await FactsAsync(jandig);
         Assert.Equal(jandigFacts.Length, jandigPage.GetProperty("factCount").GetInt32());
         Assert.NotEmpty(jandigFacts);
         JsonElement child = page.GetProperty("children").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == jandig);
         Assert.Equal(jandigFacts.Length, child.GetProperty("factCount").GetInt32());
         Assert.Equal(jandigPage.GetProperty("personCount").GetInt32(), child.GetProperty("personCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_child_place_counts_the_facts_and_people_at_every_level_below_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<Guid> CreateAsync(string name, Guid? parent = null) => WebTestClient.CreateAsync(web, "/api/places", new { name, parentPlaceId = parent }, ct);
+        Guid bohol = await CreateAsync("Bohol");
+        Guid maribojoc = await CreateAsync("Maribojoc", bohol);
+        Guid jandig = await CreateAsync("Jandig", maribojoc);
+        Guid tinago = await CreateAsync("Tinago", jandig);
+        Guid loon = await CreateAsync("Loon", bohol);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, "Pedro", ct);
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
+            TestCreates creates = new(scope.ServiceProvider);
+            foreach ((Guid person, Guid place) in new[] { (ana, maribojoc), (ana, jandig), (pedro, tinago) })
+            {
+                await creates.FactAsync(actor, new NewFact("residence", [new NewFactParticipant(person, "subject")], PlaceId: place), ct);
+            }
+        }
+
+        static (int Facts, int People) Counts(JsonElement place) => (place.GetProperty("factCount").GetInt32(), place.GetProperty("personCount").GetInt32());
+        static Dictionary<Guid, (int Facts, int People)> Children(JsonElement page) =>
+            page.GetProperty("children").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetGuid(), Counts);
+
+        JsonElement boholPage = await WebTestClient.GetOkAsync(web, $"/api/places/{bohol}", ct);
+        Assert.Equal((3, 2), Children(boholPage)[maribojoc]);
+        Assert.Equal((0, 0), Children(boholPage)[loon]);
+        Assert.Equal(0, boholPage.GetProperty("factCount").GetInt32());
+        Assert.Equal((2, 2), Children(await WebTestClient.GetOkAsync(web, $"/api/places/{maribojoc}", ct))[jandig]);
+
+        JsonElement read = await McpTestClient.CallOkAsync(client, "get_place", $$$"""{"placeId": "{{{bohol}}}"}""", ct);
+        Assert.Equal((3, 2), Children(read)[maribojoc]);
+        Assert.Equal((0, 0), Children(read)[loon]);
+        Assert.Empty(read.GetProperty("facts").EnumerateArray());
+
+        // The Places list counts each place's own.
+        JsonElement listed = (await WebTestClient.GetOkAsync(web, "/api/places/list", ct)).GetProperty("results").EnumerateArray()
+            .Single(r => r.GetProperty("id").GetGuid() == maribojoc);
+        Assert.Equal((1, 1), Counts(listed));
     }
 
     [Fact]
@@ -329,6 +382,53 @@ public class PlaceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_place_page_counts_the_place_itself_and_everything_within_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Task<Guid> CreateAsync(string name, Guid? parent = null) => WebTestClient.CreateAsync(web, "/api/places", new { name, parentPlaceId = parent }, ct);
+        Guid bohol = await CreateAsync("Bohol");
+        Guid maribojoc = await CreateAsync("Maribojoc", bohol);
+        Guid jandig = await CreateAsync("Jandig", maribojoc);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid pedro = await McpTestClient.CreatePersonAsync(client, "Pedro", ct);
+        List<Guid> facts = [];
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Actor actor = await TestActors.ForUserAsync(scope.ServiceProvider, user.UserName!, ct);
+            TestCreates creates = new(scope.ServiceProvider);
+            foreach ((Guid person, Guid place) in new[] { (ana, bohol), (ana, maribojoc), (ana, jandig), (pedro, jandig) })
+            {
+                facts.Add((await creates.FactAsync(actor, new NewFact("residence", [new NewFactParticipant(person, "subject")], PlaceId: place), ct)).FactId);
+            }
+        }
+
+        // One citation for two of the facts within, so it counts once.
+        (Guid citation, _) = await WebTestClient.SaveCitationAsync(web, new { title = "Register" }, new { }, ct);
+        foreach (Guid fact in new[] { facts[1], facts[2] })
+        {
+            Assert.True((await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/citations/{citation}/facts", new { factId = fact }, ct)).IsSuccessStatusCode);
+        }
+
+        static (int Facts, int People, int Citations) Counts(JsonElement counted) =>
+            (counted.GetProperty("factCount").GetInt32(), counted.GetProperty("personCount").GetInt32(), counted.GetProperty("citationCount").GetInt32());
+
+        JsonElement page = await WebTestClient.GetOkAsync(web, $"/api/places/{bohol}", ct);
+        Assert.Equal((1, 1, 0), Counts(page));
+        Assert.Equal((4, 2, 1), Counts(page.GetProperty("withPlacesWithin")));
+        Assert.False(page.TryGetProperty("facts", out _));
+
+        JsonElement read = await McpTestClient.CallOkAsync(client, "get_place", $$$"""{"placeId": "{{{bohol}}}"}""", ct);
+        Assert.Equal(facts[0], Assert.Single(read.GetProperty("facts").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.False(read.TryGetProperty("withPlacesWithin", out _));
+    }
+
+    [Fact]
     public async Task A_place_is_deleted_with_its_other_names_only_while_nothing_is_in_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -364,7 +464,7 @@ public class PlaceTests(PostgresFixture postgres)
         await AssertInUseAsync(jandig);
 
         // Once the fact is elsewhere the place goes, then the one it was inside with its other name.
-        Guid fact = (await WebTestClient.GetOkAsync(web, $"/api/places/{jandig}", ct)).GetProperty("facts")[0].GetProperty("id").GetGuid();
+        Guid fact = (await WebTestClient.GetOkAsync(web, $"/api/places/{jandig}/facts", ct)).GetProperty("results")[0].GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, $"/api/facts/{fact}", new { placeId = bohol })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/places/{jandig}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/places/{maribojoc}")).StatusCode);
@@ -410,7 +510,7 @@ public class PlaceTests(PostgresFixture postgres)
             {"type": "residence", "placeId": "{{{b}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
             """,
             ct);
-        Guid fact = (await PlaceAsync(b)).GetProperty("facts")[0].GetProperty("id").GetGuid();
+        Guid fact = (await WebTestClient.GetOkAsync(web, $"/api/places/{b}/facts", ct)).GetProperty("results")[0].GetProperty("id").GetGuid();
 
         // Merging a place into itself or into one below it is refused and changes nothing.
         string before = (await PlaceAsync(a)).GetRawText();
@@ -425,7 +525,7 @@ public class PlaceTests(PostgresFixture postgres)
         Assert.Equal(["Mariboxoc", "Maribojok", "Malabojoc"], page.GetProperty("untrusted").GetProperty("alternativeNames").EnumerateArray().Select(n => n.GetString()!).ToArray());
         Assert.Equal(["Bohol"], page.GetProperty("ancestors").EnumerateArray().Select(p => p.GetProperty("untrusted").GetProperty("name").GetString()!).ToArray());
         Assert.Equal([jandig], page.GetProperty("children").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
-        Assert.Equal([fact], page.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToArray());
+        Assert.Equal([fact], (await WebTestClient.GetOkAsync(web, $"/api/places/{a}/facts", ct)).GetProperty("results").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToArray());
     }
 
     [Fact]

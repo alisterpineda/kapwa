@@ -28,31 +28,6 @@ export function childCountsText(facts: number, people: number): string {
   return `${countText(facts, 'fact')} · ${countText(people, 'person', 'people')}`;
 }
 
-/** One fact type present at the place, with how many facts have it. */
-export interface TypeCount {
-  type: string;
-  count: number;
-}
-
-/** The fact types present, in order of first appearance in the given facts, each with its count. */
-export function typeCounts(facts: FactView[]): TypeCount[] {
-  const counts = new Map<string, number>();
-  for (const fact of facts) {
-    counts.set(fact.type, (counts.get(fact.type) ?? 0) + 1);
-  }
-  return [...counts].map(([type, count]) => ({ type, count }));
-}
-
-/**
- * The facts of one type (all when the type is null), by date: ascending or descending on the sort date. A fact with no
- * date stays last in either order, in the order given.
- */
-export function visibleFacts(facts: FactView[], type: string | null, ascending: boolean): FactView[] {
-  const shown = type === null ? facts : facts.filter((f) => f.type === type);
-  const dated = shown.filter((f) => f.date).sort((a, b) => compareSortText(a.date!.sortDate, b.date!.sortDate) * (ascending ? 1 : -1));
-  return [...dated, ...shown.filter((f) => !f.date)];
-}
-
 /**
  * A fact's date text: its date in words; for a state with no date, "as of" the earliest record date of its links; else
  * null when undated.

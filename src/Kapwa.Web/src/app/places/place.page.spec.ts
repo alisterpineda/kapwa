@@ -6,12 +6,12 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
-import { CitationLinkView, FactView, PlacePageView, IssueView } from '../core/models';
+import { CitationLinkView, FactView, PlacePageView, PlaceFactsResult, IssueView } from '../core/models';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
-import { pendingRequest } from '../testing/http';
+import { openRequest, pendingRequest } from '../testing/http';
 
 const url = '/api/places/pl2';
 
@@ -23,9 +23,9 @@ function place(overrides: Partial<PlacePageView> = {}): PlacePageView {
     ancestors: [{ id: 'pl1', parentPlaceId: null, untrusted: { name: 'Bohol' } }],
     children: [{ id: 'pl3', parentPlaceId: 'pl2', untrusted: { name: 'Jandig' }, factCount: 6, personCount: 6 }],
     factCount: 2,
-    facts: [],
     personCount: 3,
     citationCount: 1,
+    withPlacesWithin: { factCount: 8, personCount: 9, citationCount: 1 },
     ...overrides,
   };
 }
@@ -54,6 +54,20 @@ function fact(id: string, type: string, kind: 'event' | 'state', who: [string, s
     unsourced: citations.length === 0,
     citations,
   };
+}
+
+/** An answer to the read of a place's facts: one page of them, with the types counted from those given unless said otherwise. */
+function factsPage(results: FactView[], overrides: Partial<PlaceFactsResult> = {}): PlaceFactsResult {
+  const counts = new Map<string, number>();
+  for (const f of results) {
+    counts.set(f.type, (counts.get(f.type) ?? 0) + 1);
+  }
+  return { results, total: results.length, page: 1, pageSize: 50, types: [...counts].map(([type, count]) => ({ type, count })), places: [], ...overrides };
+}
+
+/** The parameters a request was sent with. */
+function asked(request: TestRequest): Record<string, string | null> {
+  return Object.fromEntries(request.request.params.keys().map((key) => [key, request.request.params.get(key)]));
 }
 
 @Component({ template: 'Places list' })
@@ -86,10 +100,14 @@ describe('PlacePage', () => {
     return Array.from(root.querySelectorAll<HTMLButtonElement>('.fact-filters button')).find((b) => filterText(b) === label)!;
   }
 
+  function findScope(root: ParentNode, label: string): HTMLButtonElement {
+    return Array.from(root.querySelectorAll<HTMLButtonElement>('.facts-scope button')).find((b) => filterText(b) === label)!;
+  }
+
   /** The page's read of the issues that show on the record, from the last `open`. */
   let issuesRead: TestRequest;
 
-  async function open(body: PlacePageView | null, issues: IssueView[] = []): Promise<HTMLElement> {
+  async function open(body: PlacePageView | null, issues: IssueView[] = [], facts = factsPage([])): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create('/places/pl2');
     const request = await pendingRequest(http, url);
     if (body) {
@@ -99,6 +117,12 @@ describe('PlacePage', () => {
     }
     await harness.fixture.whenStable();
     harness.detectChanges();
+    // A place merged into another is left at once for that one's page, so its facts are not answered here.
+    if (body?.id === 'pl2') {
+      (await factsRequest()).flush(facts);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
     // A place merged into another is left at once for that one's page, so its issues are never read.
     if (body?.id === 'pl2' && TestBed.inject(SessionService).canEdit()) {
       issuesRead = await answerRecordIssues(http, issues);
@@ -107,6 +131,166 @@ describe('PlacePage', () => {
     }
     return harness.routeNativeElement as HTMLElement;
   }
+
+  /** Waits for the open read of the facts of a place. */
+  function factsRequest(placeId = 'pl2'): Promise<TestRequest> {
+    return openRequest(http, (r) => r.url === `/api/places/${placeId}/facts`);
+  }
+
+  it('keeps the type, the order and the page of the facts in the address', async () => {
+    const harness = await RouterTestingHarness.create('/places/pl2');
+    (await pendingRequest(http, url)).flush(place());
+    const router = TestBed.inject(Router);
+    const address = () => router.parseUrl(router.url).queryParams;
+    const births = [fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [])];
+    const types = [
+      { type: 'birth', count: 70 },
+      { type: 'marriage', count: 50 },
+    ];
+
+    const first = await factsRequest();
+    expect(asked(first)).toEqual({ scope: 'here', pageSize: '50' });
+    first.flush(factsPage(births, { total: 120, types }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('app-list-pager .range')!.textContent!.trim()).toBe('1\u201350 of 120 facts');
+
+    el.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
+    const second = await factsRequest();
+    expect(asked(second)).toEqual({ scope: 'here', page: '2', pageSize: '50' });
+    expect(address()).toEqual({ page: '2' });
+    second.flush(factsPage(births, { total: 120, page: 2, types }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    findFilter(el, 'Marriage 50').click();
+    const filtered = await factsRequest();
+    expect(asked(filtered)).toEqual({ scope: 'here', type: 'marriage', pageSize: '50' });
+    expect(address()).toEqual({ type: 'marriage' });
+    filtered.flush(factsPage(births, { total: 50, types }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(el.querySelector('app-list-pager .range')!.textContent!.trim()).toBe('1\u201350 of 50 facts');
+
+    el.querySelector<HTMLButtonElement>('button.sort-date')!.click();
+    const newestFirst = await factsRequest();
+    expect(asked(newestFirst)).toEqual({ scope: 'here', type: 'marriage', dir: 'desc', pageSize: '50' });
+    expect(address()).toEqual({ type: 'marriage', dir: 'desc' });
+
+    newestFirst.flush(factsPage(births, { total: 120, types }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
+    (await factsRequest()).flush(factsPage(births, { total: 120, page: 2, types }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    findScope(el, 'Including places within 8').click();
+    const within = await factsRequest();
+    expect(asked(within)).toEqual({ scope: 'within', type: 'marriage', dir: 'desc', pageSize: '50' });
+    expect(address()).toEqual({ scope: 'within', type: 'marriage', dir: 'desc' });
+
+    await harness.navigateByUrl('/places');
+    await harness.navigateByUrl('/places/pl2?scope=within&type=marriage&dir=desc&page=2');
+    (await pendingRequest(http, url)).flush(place());
+    expect(asked(await factsRequest())).toEqual({ scope: 'within', type: 'marriage', dir: 'desc', page: '2', pageSize: '50' });
+  });
+
+  it('drops a type the place has no fact of', async () => {
+    const harness = await RouterTestingHarness.create('/places/pl2?type=burial');
+    (await pendingRequest(http, url)).flush(place());
+
+    const first = await factsRequest();
+    expect(asked(first)).toEqual({ scope: 'here', type: 'burial', pageSize: '50' });
+    first.flush(factsPage([], { types: [{ type: 'birth', count: 1 }] }));
+
+    const second = await factsRequest();
+    expect(asked(second)).toEqual({ scope: 'here', pageSize: '50' });
+    expect(TestBed.inject(Router).url).toBe('/places/pl2');
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('No facts are recorded here.');
+    second.flush(factsPage([fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [])]));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(Array.from(el.querySelectorAll('.fact-type')).map((e) => e.textContent!.trim())).toEqual(['Birth']);
+  });
+
+  it('switches between the facts here and those of places within', async () => {
+    const harness = await RouterTestingHarness.create('/places/pl2');
+    (await pendingRequest(http, url)).flush(place({ withPlacesWithin: { factCount: 9, personCount: 7, citationCount: 4 } }));
+    const here = { ...fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', []), place: { id: 'pl2', parentPlaceId: 'pl1', untrusted: { name: 'Maribojoc' } } };
+    const below = { ...fact('f2', 'death', 'event', [['p2', 'deceased', 'Aleja']], '1950', []), place: { id: 'pl9', parentPlaceId: 'pl3', untrusted: { name: 'Tinago' } } };
+
+    const first = await factsRequest();
+    expect(asked(first)).toEqual({ scope: 'here', pageSize: '50' });
+    first.flush(factsPage([here]));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    const counts = () => el.querySelector('.counts')!.textContent!.trim();
+    expect(el.querySelector('#facts-here-heading')!.textContent!.trim()).toBe('Facts');
+    expect(Array.from(el.querySelectorAll('.facts-scope button')).map(filterText)).toEqual(['Here 2', 'Including places within 9']);
+    expect(findScope(el, 'Here 2').getAttribute('data-state')).toBe('on');
+    expect(counts()).toBe('2 facts \u00b7 3 people \u00b7 1 citation \u00b7 1 place within');
+
+    findScope(el, 'Including places within 9').click();
+    const within = await factsRequest();
+    expect(asked(within)).toEqual({ scope: 'within', pageSize: '50' });
+    expect(TestBed.inject(Router).url).toBe('/places/pl2?scope=within');
+    within.flush(factsPage([here, below], { places: [{ id: 'pl9', untrusted: { names: ['Tinago', 'Jandig'] } }] }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(counts()).toBe('9 facts \u00b7 7 people \u00b7 4 citations \u00b7 1 place within');
+    const rows = Array.from(el.querySelectorAll('.fact-row'));
+    expect(rows[0].querySelector('.fact-place')).toBeNull();
+    const link = rows[1].querySelector('a.fact-place')!;
+    expect(link.textContent!.trim()).toBe('Tinago, Jandig');
+    expect(link.getAttribute('href')).toBe('/places/pl9');
+    expect(el.querySelector('.rail')!.textContent).toContain('Counts include the places inside each.');
+  });
+
+  it('opens on the places within when nothing is recorded here', async () => {
+    const nothingHere = () => place({ factCount: 0, withPlacesWithin: { factCount: 6, personCount: 6, citationCount: 1 } });
+    const harness = await RouterTestingHarness.create('/places/pl2');
+    (await pendingRequest(http, url)).flush(nothingHere());
+    const first = await factsRequest();
+    expect(asked(first)).toEqual({ scope: 'within', pageSize: '50' });
+    first.flush(factsPage([]));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(findScope(harness.routeNativeElement!, 'Including places within 6').getAttribute('data-state')).toBe('on');
+
+    await harness.navigateByUrl('/places');
+    await harness.navigateByUrl('/places/pl2?scope=here');
+    (await pendingRequest(http, url)).flush(nothingHere());
+    expect(asked(await factsRequest())).toEqual({ scope: 'here', pageSize: '50' });
+  });
+
+  it('shows no switch when no place within has a fact', async () => {
+    const harness = await RouterTestingHarness.create('/places/pl2?scope=within');
+    (await pendingRequest(http, url)).flush(place({ withPlacesWithin: { factCount: 2, personCount: 3, citationCount: 1 } }));
+    const request = await factsRequest();
+    expect(asked(request)).toEqual({ scope: 'here', pageSize: '50' });
+    request.flush(factsPage([]));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('.facts-scope')).toBeNull();
+    expect(el.querySelector('#facts-here-heading')!.textContent!.trim()).toBe('Facts here');
+  });
+
+  it('ignores address values it does not know and says when the facts cannot be read', async () => {
+    const harness = await RouterTestingHarness.create('/places/pl2?scope=all&dir=up&page=x');
+    (await pendingRequest(http, url)).flush(place());
+    const request = await factsRequest();
+    expect(asked(request)).toEqual({ scope: 'here', pageSize: '50' });
+    request.flush(null, { status: 500, statusText: 'Server Error' });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.textContent).toContain('Could not load the facts. Try again.');
+  });
 
   it('shows the issues of the record', async () => {
     const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'place', id: 'pl2' }), kind: 'living_name_in_text', detail: 'notes' });
@@ -136,17 +320,30 @@ describe('PlacePage', () => {
   });
 
   it('lists the facts at a place with filters by type and a date order that flips', async () => {
+    const listed = [
+      fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1'), link('l2', 'c2')]),
+      fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l3', 'c1')]),
+      fact('f3', 'residence', 'state', [['p2', 'subject', 'Aleja']], null, [link('l4', 'c1', '1920-05-01')]),
+    ];
+    const types = factsPage(listed).types;
+    /** Answers the read the last choice asked for, and draws the answer. */
+    async function answer(results: FactView[], params: Record<string, string>): Promise<void> {
+      const request = await factsRequest();
+      expect(asked(request)).toEqual({ scope: 'here', ...params, pageSize: '50' });
+      request.flush(factsPage(results, { types }));
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(el.querySelectorAll('.fact-row').length).toBe(results.length);
+      });
+    }
     const el = await open(
       place({
         factCount: 3,
         personCount: 2,
         citationCount: 2,
-        facts: [
-          fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1'), link('l2', 'c2')]),
-          fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l3', 'c1')]),
-          fact('f3', 'residence', 'state', [['p2', 'subject', 'Aleja']], null, [link('l4', 'c1', '1920-05-01')]),
-        ],
       }),
+      [],
+      factsPage(listed),
     );
     expect(el.querySelector('header')!.contains(findButton(el, 'Edit')!)).toBe(true);
     expect(el.querySelector('.counts')!.textContent!.trim()).toBe('3 facts · 2 people · 2 citations · 1 place within');
@@ -158,11 +355,11 @@ describe('PlacePage', () => {
     expect(rows()[2].querySelector('.fact-date')!.textContent).toContain('as of');
 
     el.querySelector<HTMLButtonElement>('button.sort-date')!.click();
-    TestBed.tick();
+    await answer([listed[1], listed[0], listed[2]], { dir: 'desc' });
     expect(kinds()).toEqual(['Marriage', 'Birth', 'Residence']);
 
     findFilter(el, 'Marriage 1').click();
-    TestBed.tick();
+    await answer([listed[1]], { type: 'marriage', dir: 'desc' });
     expect(kinds()).toEqual(['Marriage']);
     const who = rows()[0].querySelector('.fact-who')!;
     expect(Array.from(who.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual(['/persons/p1', '/persons/p2']);
@@ -170,7 +367,7 @@ describe('PlacePage', () => {
     expect(rows()[0].querySelectorAll('.citation-chip').length).toBe(1);
 
     findFilter(el, 'All 3').click();
-    TestBed.tick();
+    await answer([listed[1], listed[0], listed[2]], { dir: 'desc' });
     const birth = rows().find((r) => r.textContent!.includes('Birth'))!;
     expect(birth.querySelectorAll('.citation-chip').length).toBe(0);
     findButton(birth as HTMLElement, '2 citations')!.click();
@@ -184,12 +381,12 @@ describe('PlacePage', () => {
 
   it('says no citation only of an unsourced fact', async () => {
     const el = await open(
-      place({
-        facts: [
-          { ...fact('f1', 'residence', 'state', [['p1', 'subject', 'María']], null, []), unsourced: false },
-          fact('f2', 'residence', 'state', [['p2', 'subject', 'Juan']], null, []),
-        ],
-      }),
+      place(),
+      [],
+      factsPage([
+        { ...fact('f1', 'residence', 'state', [['p1', 'subject', 'María']], null, []), unsourced: false },
+        fact('f2', 'residence', 'state', [['p2', 'subject', 'Juan']], null, []),
+      ]),
     );
     const said = Array.from(el.querySelectorAll('.fact-row')).map((row) => [
       row.querySelector('.fact-who')!.textContent!.trim(),
@@ -208,63 +405,65 @@ describe('PlacePage', () => {
         personCount: 1,
         citationCount: 0,
         children: [],
-        facts: [fact('f1', 'residence', 'state', [['p1', 'subject', 'María']], null, [])],
+        withPlacesWithin: { factCount: 1, personCount: 1, citationCount: 0 },
       }),
+      [],
+      factsPage([fact('f1', 'residence', 'state', [['p1', 'subject', 'María']], null, [])]),
     );
     expect(el.querySelector('.fact-filters')).toBeNull();
     expect(el.querySelector('.fact-citations')!.textContent).toContain('no citation');
     expect(el.querySelector('.counts')!.textContent!.trim()).toBe('1 fact · 1 person · 0 citations');
     expect(el.querySelector('.rail')!.textContent).toContain('No places inside Maribojoc.');
+    expect(el.querySelector('.rail')!.textContent).not.toContain('Counts include');
   });
 
   it('falls back to showing remaining facts if a filtered type disappears after reload', async () => {
-    const el = await open(
-      place({
-        factCount: 2,
-        facts: [
-          fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1')]),
-          fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l2', 'c1')]),
-        ],
-      }),
-    );
+    const birth = fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1')]);
+    const marriage = fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l2', 'c1')]);
+    const el = await open(place({ factCount: 2 }), [], factsPage([birth, marriage]));
+    const kinds = () => Array.from(el.querySelectorAll('.fact-type')).map((e) => e.textContent!.trim());
     findFilter(el, 'Marriage 1').click();
-    TestBed.tick();
-    expect(Array.from(el.querySelectorAll('.fact-type')).map((e) => e.textContent!.trim())).toEqual(['Marriage']);
+    (await factsRequest()).flush(factsPage([marriage], { types: factsPage([birth, marriage]).types }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(kinds()).toEqual(['Marriage']);
+    });
 
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-place-dialog');
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     http.expectOne(url).flush(null, noContent);
-    (await pendingRequest(http, url)).flush(
-      place({
-        factCount: 1,
-        facts: [fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1')])],
-      }),
-    );
+    (await pendingRequest(http, url)).flush(place({ factCount: 1 }));
+    const reread = await factsRequest();
+    expect(asked(reread)).toEqual({ scope: 'here', type: 'marriage', pageSize: '50' });
+    reread.flush(factsPage([], { types: [{ type: 'birth', count: 1 }] }));
+    const unfiltered = await factsRequest();
+    expect(asked(unfiltered)).toEqual({ scope: 'here', pageSize: '50' });
+    unfiltered.flush(factsPage([birth]));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('.fact-filters')).toBeNull();
-      expect(Array.from(el.querySelectorAll('.fact-type')).map((e) => e.textContent!.trim())).toEqual(['Birth']);
+      expect(kinds()).toEqual(['Birth']);
     });
   });
 
   it('starts another place with every fact shown, in date order', async () => {
+    const birth = fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1'), link('l2', 'c2')]);
+    const marriage = fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l3', 'c1')]);
     const harness = await RouterTestingHarness.create('/places/pl2');
-    (await pendingRequest(http, url)).flush(
-      place({
-        factCount: 2,
-        facts: [
-          fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1'), link('l2', 'c2')]),
-          fact('f2', 'marriage', 'event', [['p1', 'groom', 'Antonio'], ['p2', 'bride', 'Aleja']], '1914-11-17', [link('l3', 'c1')]),
-        ],
-      }),
-    );
+    (await pendingRequest(http, url)).flush(place({ factCount: 2 }));
+    (await factsRequest()).flush(factsPage([birth, marriage]));
     await harness.fixture.whenStable();
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
     el.querySelector<HTMLButtonElement>('button.sort-date')!.click();
+    (await factsRequest()).flush(factsPage([marriage, birth]));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
     findFilter(el, 'Birth 1').click();
-    TestBed.tick();
+    (await factsRequest()).flush(factsPage([birth], { types: factsPage([birth, marriage]).types }));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
     findButton(el, '2 citations')!.click();
     TestBed.tick();
 
@@ -275,12 +474,11 @@ describe('PlacePage', () => {
         untrusted: { name: 'Jandig', alternativeNames: [], notes: null },
         children: [],
         factCount: 2,
-        facts: [
-          fact('f1', 'birth', 'event', [['p1', 'child', 'Antonio']], '1891', [link('l1', 'c1'), link('l2', 'c2')]),
-          fact('f3', 'death', 'event', [['p3', 'deceased', 'Pedro']], '1950', [link('l5', 'c3')]),
-        ],
       }),
     );
+    const another = await factsRequest('pl3');
+    expect(asked(another)).toEqual({ scope: 'here', pageSize: '50' });
+    another.flush(factsPage([birth, fact('f3', 'death', 'event', [['p3', 'deceased', 'Pedro']], '1950', [link('l5', 'c3')])]));
     await harness.fixture.whenStable();
     harness.detectChanges();
     const page = harness.routeNativeElement as HTMLElement;
@@ -315,7 +513,9 @@ describe('PlacePage', () => {
     http.verify();
 
     TestBed.inject(Router).navigateByUrl('/places/pl2');
-    (await pendingRequest(http, url)).flush(place({ factCount: 0, children: [] }));
+    (await pendingRequest(http, url)).flush(
+      place({ factCount: 0, children: [], withPlacesWithin: { factCount: 0, personCount: 0, citationCount: 0 } }),
+    );
     await vi.waitFor(() => {
       TestBed.tick();
       expect(document.body.querySelector('button.row-menu')).not.toBeNull();

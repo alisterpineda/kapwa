@@ -57,9 +57,9 @@ public class AccessSettingsTests(PostgresFixture postgres)
         AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
         AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", sourceFiles: true, memos: true);
 
-        // Anyone still reads only whether public access is on.
+        // Anyone still reads only whether public access is on and what it gives visitors.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);
-        Assert.Equal(["publicAccess"], open.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["publicAccess", "sourceFiles", "memos"], open.EnumerateObject().Select(p => p.Name));
 
         // A level the settings do not have, or a missing audience, is refused and stores nothing.
         foreach (object body in new object[]
@@ -90,6 +90,50 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         Assert.Equal(4, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries
             .CountAsync(a => a.RecordType == "instance_setting", ct));
+    }
+
+    [Fact]
+    public async Task Each_reader_is_told_whether_they_are_given_source_files_and_memos()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User none) = await TestTokens.MintAsync(factory, role: UserRole.None);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient noneWeb = await WebTestClient.SignedInAsync(factory, none.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        async Task AssertReadsAsync(HttpClient web, string url, bool sourceFiles, bool memos)
+        {
+            JsonElement told = await WebTestClient.GetOkAsync(web, url, ct);
+            Assert.Equal((sourceFiles, memos), (told.GetProperty("sourceFiles").GetBoolean(), told.GetProperty("memos").GetBoolean()));
+        }
+
+        // Visitors have both switched on and viewers one each way round, while public access is still off.
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await LivingSettings.PutLivingAsync(
+                adminWeb, LivingSettings.Audience("masked"), LivingSettings.Audience("visible", sourceFiles: true, memos: false), ct)).StatusCode);
+        await AssertReadsAsync(anonymous, "/api/access", false, false);
+        await AssertReadsAsync(noneWeb, "/api/auth/me", false, false);
+        await AssertReadsAsync(viewerWeb, "/api/auth/me", true, false);
+        await AssertReadsAsync(editorWeb, "/api/auth/me", true, true);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        await AssertReadsAsync(anonymous, "/api/access", true, true);
+        await AssertReadsAsync(noneWeb, "/api/auth/me", true, true);
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await LivingSettings.PutLivingAsync(
+                adminWeb, LivingSettings.Audience("masked", sourceFiles: false), LivingSettings.Audience("visible", sourceFiles: false), ct)).StatusCode);
+        await AssertReadsAsync(anonymous, "/api/access", false, true);
+        await AssertReadsAsync(viewerWeb, "/api/auth/me", false, true);
+        await AssertReadsAsync(adminWeb, "/api/auth/me", true, true);
     }
 
     [Fact]

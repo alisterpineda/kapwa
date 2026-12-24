@@ -22,7 +22,7 @@ import { OpenIssueCounts } from './core/open-issue-counts';
 import { openRoute } from './core/open-route';
 import { PageNames } from './core/page-names';
 import { readPreference, writePreference } from './core/preferences';
-import { issuesPage, recordKinds } from './core/record-kinds';
+import { RecordKind, issuesPage, recordKinds } from './core/record-kinds';
 import { returnTarget, signInUrl } from './core/session.guard';
 import { SessionService } from './core/session.service';
 import { Site } from './core/site';
@@ -126,13 +126,18 @@ export class App {
   /**
    * The sidebar's items, in groups: each kind of record, with the page that lists it. The people and places of the tree
    * and the memos about them come first, under no label, then the evidence, from the citation down to where it is kept.
-   * Last, for whoever may edit, is the upkeep of the tree: its issues, which the template follows with the Admin item.
+   * Last, for whoever may edit, is the upkeep of the tree: its issues, which the template follows with the Admin item. A
+   * kind the reader is given none of is left out.
    */
   protected readonly groups = computed<{ label: string | null; items: { path: string; label: string; icon: string }[] }[]>(() => [
-    { label: null, items: [recordKinds.persons, recordKinds.places, recordKinds.memos] },
-    { label: 'Evidence', items: [recordKinds.citations, recordKinds.sources, recordKinds.repositories, recordKinds.files] },
+    { label: null, items: this.kindsRead('persons', 'places', 'memos') },
+    { label: 'Evidence', items: this.kindsRead('citations', 'sources', 'repositories', 'files') },
     ...(this.session.canEdit() ? [{ label: null, items: [issuesPage] }] : []),
   ]);
+
+  private kindsRead(...kinds: RecordKind[]) {
+    return kinds.filter((kind) => this.session.readsKind(kind)).map((kind) => recordKinds[kind]);
+  }
 
   protected readonly issuesPath = issuesPage.path;
 
@@ -170,9 +175,8 @@ export class App {
     if (section === 'admin') {
       return [{ label: 'Admin' }, ...(trail && 'page' in trail ? [{ label: trail.page }] : [])];
     }
-    const kind = this.groups()
-      .flatMap((group) => group.items)
-      .find((k) => k.path === `/${section}`);
+    // A page the sidebar leaves out still says where it is, for whoever opens its address.
+    const kind = [...Object.values(recordKinds), issuesPage].find((k) => k.path === `/${section}`);
     if (!kind) {
       return [];
     }

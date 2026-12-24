@@ -6,6 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { formatDate } from '../core/dates';
 import { SearchAllResult, SearchHit } from '../core/models';
+import { SessionService } from '../core/session.service';
 import { clearOverlays, dialogDrawn } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { CommandPalette } from './command-palette';
@@ -111,6 +112,16 @@ describe('CommandPalette', () => {
     expect(shown()).toEqual(actionLabels.filter((label) => !label.startsWith('New ') && label !== 'Go to Issues'));
     await type('new');
     expect(shown()).toEqual([]);
+  });
+
+  it('offers no list of memos or files to a viewer who is given none', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const loaded = TestBed.inject(SessionService).load();
+    http.expectOne('/api/auth/me').flush({ userId: 'u2', userName: 'vi', role: 'viewer', sourceFiles: false, memos: false });
+    await loaded;
+    await opened();
+
+    expect(shown()).toEqual(['Go to People', 'Go to Citations', 'Go to Places', 'Go to Sources', 'Go to Repositories']);
   });
 
   it('hides the actions the text does not name', async () => {

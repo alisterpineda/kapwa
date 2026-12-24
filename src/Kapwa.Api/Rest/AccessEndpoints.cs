@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core;
 using Kapwa.Core.Settings;
 using Kapwa.Core.Writes;
 
@@ -21,6 +22,9 @@ public static class AccessEndpoints
 
     public sealed record AccessDetails(bool PublicAccess);
 
+    // What anyone may ask: whether visitors may read the tree, and whether they are given source files and memos.
+    public sealed record VisitorAccess(bool PublicAccess, bool SourceFiles, bool Memos);
+
     public sealed record LivingPeopleDefaults(AudienceSettings Visitors, AudienceSettings Viewers);
 
     public sealed record AdminAccessDetails(
@@ -32,8 +36,12 @@ public static class AccessEndpoints
 
     public sealed record LivingPeopleDetails(AudienceSettings? Visitors, AudienceSettings? Viewers, int? RecentDeathYears = null);
 
-    private static async Task<IResult> GetAsync(InstanceSettings settings, CancellationToken ct) =>
-        Results.Ok(new AccessDetails((await settings.GetAsync<AccessSettings>(ct)).PublicAccess));
+    private static async Task<IResult> GetAsync(InstanceSettings settings, CancellationToken ct)
+    {
+        AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
+        AudienceReads reads = access.ReadsOf(Audience.Visitor);
+        return Results.Ok(new VisitorAccess(access.PublicAccess, SourceFiles: reads.SourceFiles, Memos: reads.Memos));
+    }
 
     private static async Task<IResult> GetAdminAsync(InstanceSettings settings, CancellationToken ct)
     {

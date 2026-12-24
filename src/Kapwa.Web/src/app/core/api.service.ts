@@ -215,7 +215,7 @@ export class ApiService {
     return this.http.get<SearchResult>(`/api/persons`, { params: { limit } });
   }
 
-  /** Whether public access is on, which anyone may ask. */
+  /** Whether public access is on and what it gives a visitor, which anyone may ask. */
   access(): Observable<AccessView> {
     return this.http.get<AccessView>('/api/access');
   }

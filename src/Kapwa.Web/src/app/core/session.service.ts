@@ -3,6 +3,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
+import { ReadsView } from './models';
+import { RecordKind } from './record-kinds';
 import { Toasts } from './toasts';
 
 /** What a user may do: an admin and an editor read and write, a viewer reads, and `none` waits for an admin. */
@@ -43,6 +45,27 @@ export class SessionService {
     return role === 'editor' || role === 'admin';
   });
 
+  /** Whether the server gives the reader source files and memos, as it last said. */
+  private readonly reads = signal<ReadsView>({ sourceFiles: true, memos: true });
+
+  /**
+   * Whether the reader is given records of the kind at all, so that a list of them is worth offering. An editor and an
+   * admin are given every kind.
+   */
+  readsKind(kind: RecordKind): boolean {
+    if (this.canEdit()) {
+      return true;
+    }
+    switch (kind) {
+      case 'files':
+        return this.reads().sourceFiles;
+      case 'memos':
+        return this.reads().memos;
+      default:
+        return true;
+    }
+  }
+
   readonly isAdmin = computed(() => this.user()?.role === 'admin');
 
   /** Whether `user` is what the server last answered, with no reason since to doubt it. */
@@ -64,19 +87,24 @@ export class SessionService {
 
   /** Asks the server who is signed in and remembers the answer: the user, or null when there is no session. */
   async load(): Promise<SessionUser | null> {
-    let user: SessionUser | null;
+    let user: (SessionUser & ReadsView) | null;
     try {
-      user = await firstValueFrom(this.http.get<SessionUser>('/api/auth/me'));
+      user = await firstValueFrom(this.http.get<SessionUser & ReadsView>('/api/auth/me'));
     } catch (error) {
       if (!(error instanceof HttpErrorResponse && error.status === 401)) {
         throw error;
       }
       user = null;
     }
+    let reads: ReadsView;
     if (!user || user.role === 'none') {
       const access = await firstValueFrom(this.api.access());
       this.publicAccess.set(access.publicAccess);
+      reads = access;
+    } else {
+      reads = user;
     }
+    this.reads.set({ sourceFiles: reads.sourceFiles, memos: reads.memos });
     this.user.set(user);
     this.known = true;
     return user;

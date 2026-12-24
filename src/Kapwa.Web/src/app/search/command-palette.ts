@@ -42,6 +42,8 @@ type PaletteAction = {
   icon: 'lucidePlus' | 'lucideArrowRight';
   /** Whether the action writes or leads where only editors go, so only someone who may edit is offered it. */
   writes?: boolean;
+  /** The kind of record the action lists, so that it is offered only to someone who is given any. */
+  lists?: RecordKind;
 } & ({ path: string } | { creates: CreatedInDialog });
 
 /** The kinds a search finds, in the order their groups are listed, each as the sidebar names and draws it. */
@@ -61,7 +63,7 @@ const actions: readonly PaletteAction[] = [
   { label: 'New repository', icon: 'lucidePlus', creates: 'repositories', writes: true },
   { label: 'New memo', icon: 'lucidePlus', creates: 'memos', writes: true },
   ...kinds.flatMap((kind): PaletteAction[] => [
-    { label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path },
+    { label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path, lists: kind.key },
     ...(kind.key === 'memos' ? [{ label: `Go to ${issuesPage.label}`, icon: 'lucideArrowRight', path: issuesPage.path, writes: true } as const] : []),
   ]),
 ];
@@ -247,8 +249,13 @@ export class CommandPalette {
   /** What the input holds. */
   protected readonly term = signal('');
   private readonly session = inject(SessionService);
-  /** The actions the session may use: adding a record and the issues go to someone who may edit. */
-  protected readonly actions = computed(() => actions.filter((action) => !action.writes || this.session.canEdit()));
+  /**
+   * The actions the session may use: adding a record and the issues go to someone who may edit, and a list page to
+   * someone who is given records of its kind.
+   */
+  protected readonly actions = computed(() =>
+    actions.filter((action) => (!action.writes || this.session.canEdit()) && (!action.lists || this.session.readsKind(action.lists))),
+  );
   protected readonly keepsRow = keepsRow;
   protected readonly actionPrefix = actionPrefix;
 

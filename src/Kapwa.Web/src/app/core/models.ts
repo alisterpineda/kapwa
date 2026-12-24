@@ -1046,8 +1046,14 @@ export interface NewCitedRelationship {
   status?: string;
 }
 
-/** Whether public access is on, which anyone may ask. */
-export interface AccessView {
+/** Which of the kinds of record that an admin can keep from an audience the reader is given. */
+export interface ReadsView {
+  sourceFiles: boolean;
+  memos: boolean;
+}
+
+/** Whether public access is on and what it gives a visitor, which anyone may ask. */
+export interface AccessView extends ReadsView {
   publicAccess: boolean;
 }
 

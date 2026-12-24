@@ -691,7 +691,7 @@ describe('App', () => {
     const visitorHarness = await RouterTestingHarness.create();
     const visit = visitorHarness.navigateByUrl('/');
     (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: true, memos: true });
     await visit;
     await visitorFixture.whenStable();
     visitorFixture.detectChanges();
@@ -716,6 +716,31 @@ describe('App', () => {
     expect(waiting.querySelector('header button[aria-label="Search"]')).toBeNull();
     expect(waiting.querySelector('button[aria-label="Account menu"]')).toBeNull();
     expect(waiting.querySelector('header h1')?.textContent?.trim()).toBe('Kapwa');
+  });
+
+  it('leaves Memos and Files out of the sidebar for a reader who is given none, and still names their pages', async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const root = fixture.nativeElement as HTMLElement;
+    const settle = async (navigation: Promise<unknown>): Promise<void> => {
+      await navigation;
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    const visit = harness.navigateByUrl('/memos');
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: false, memos: false });
+    await settle(visit);
+    expect(sidebarItems(root).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories']);
+    expect(root.querySelector('nav[aria-label="Breadcrumb"]')!.textContent?.trim()).toBe('Memos');
+
+    // A viewer is told with who they are, each kind by its own switch.
+    TestBed.inject(SessionService).forget();
+    const view = harness.navigateByUrl('/places');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'vi', role: 'viewer', sourceFiles: false, memos: true });
+    await settle(view);
+    expect(sidebarItems(root).map(([label]) => label)).toEqual(['People', 'Places', 'Memos', 'Citations', 'Sources', 'Repositories']);
   });
 
   it('offers the theme and signing out in the user menu', async () => {

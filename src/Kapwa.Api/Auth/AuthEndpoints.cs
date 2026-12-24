@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Kapwa.Api.Rest;
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Settings;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -11,8 +12,9 @@ using Microsoft.Extensions.Options;
 
 namespace Kapwa.Api.Auth;
 
-// Who is signed in, and the version of Kapwa they are signed in to, which only a signed-in user is told.
-public sealed record MeResponse(Guid UserId, string UserName, string Role, string Version);
+// Who is signed in, whether they are given source files and memos, and the version of Kapwa they are signed in to, which only
+// a signed-in user is told.
+public sealed record MeResponse(Guid UserId, string UserName, string Role, string Version, bool SourceFiles, bool Memos);
 
 public sealed class WebWriteMetadata;
 
@@ -29,7 +31,7 @@ public static class AuthEndpoints
 
         group.MapGet("/login", LoginAsync).AllowAnonymous();
         group.MapGet("/callback", CallbackAsync).AllowAnonymous();
-        group.MapGet("/me", Me).RequireWebSession();
+        group.MapGet("/me", MeAsync).RequireWebSession();
         group.MapPost("/logout", LogoutAsync).RequireWebSession();
 
         return app;
@@ -118,7 +120,8 @@ public static class AuthEndpoints
             : "/";
     }
 
-    private static IResult Me(ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery)
+    private static async Task<IResult> MeAsync(
+        ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery, InstanceSettings settings, CancellationToken ct)
     {
         AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(context);
         context.Response.Cookies.Append(
@@ -127,7 +130,14 @@ public static class AuthEndpoints
             new CookieOptions { HttpOnly = false, SameSite = SameSiteMode.Lax, IsEssential = true });
 
         Actor actor = ActorClaims.ToWebActor(user);
-        return Results.Ok(new MeResponse(actor.UserId, actor.UserName, UserRoles.Wire(ActorClaims.RoleOf(user)), BuildVersion.Current));
+        AudienceReads reads = (await settings.GetAsync<AccessSettings>(ct)).ReadsOf(ActorClaims.AudienceOf(user));
+        return Results.Ok(new MeResponse(
+            actor.UserId,
+            actor.UserName,
+            UserRoles.Wire(ActorClaims.RoleOf(user)),
+            BuildVersion.Current,
+            SourceFiles: reads.SourceFiles,
+            Memos: reads.Memos));
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery, SignInManager<User> signIn)

@@ -26,4 +26,8 @@ public sealed class AccessSettings : ISettingsArea
         Audience.Viewer => Viewers,
         _ => Visitors,
     };
+
+    // Whether the audience is given source files and memos. A visitor is given neither while public access is off.
+    public AudienceReads ReadsOf(Audience audience) =>
+        audience == Audience.Visitor && !PublicAccess ? new(SourceFiles: false, Memos: false) : AudienceReads.Of(For(audience));
 }

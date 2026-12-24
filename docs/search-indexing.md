@@ -27,7 +27,7 @@ As found on 2026-12-19:
 
 - The web app has no not-found page and no `**` route.
 - A person read carries no flag saying the person is masked for the reader.
-- `GET /api/access` returns only `publicAccess`, so visitors' browsers cannot learn the indexing settings.
+- `GET /api/access` returns only `publicAccess` and, since 2026-12-24, whether visitors are given source files and memos, so visitors' browsers cannot learn the indexing settings.
 - The `noindex` tag must be added only once a page's outcome is known, never while it loads, since Google may skip rendering a page whose first HTML has `noindex`.
 - `robots.txt` must not disallow `/api` while indexing is on, since Google's renderer reads each page's data from it.
 - A sitemap under `/api` can list pages outside `/api` only because `robots.txt` names it.

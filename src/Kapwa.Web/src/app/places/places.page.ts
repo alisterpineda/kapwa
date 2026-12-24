@@ -36,7 +36,7 @@ const querySpec: ListQuerySpec<SortKey, FilterKind> = {
 };
 
 const columns: ListControllerColumn<ColumnKey, SortKey>[] = [
-  { key: 'parent', label: 'In', sort: 'parent' },
+  { key: 'parent', label: 'Inside', sort: 'parent' },
   { key: 'facts', label: 'Facts', sort: 'facts', numeric: true },
   { key: 'people', label: 'People', sort: 'people', numeric: true },
   { key: 'children', label: 'Places within', sort: 'children', numeric: true },
@@ -48,7 +48,7 @@ const filterKinds: FilterKind[] = ['parent', 'facts', 'children'];
 
 const filterConfigs: Record<FilterKind, FilterChipConfig> = {
   parent: {
-    title: 'In',
+    title: 'Inside',
     pick: {
       findPlaceholder: 'Find a place',
       listAriaLabel: 'Parent places',

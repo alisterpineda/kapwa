@@ -34,7 +34,7 @@ describe('PlacesPage', () => {
     const { root, answer } = await openPlacesPage('/places');
     const params = await answer(page([place('pl1', 'Maribojoc', { untrusted: { name: 'Maribojoc', parentPath: 'Bohol', writtenAs: 'Malabohoc' } })]));
     expect(params).toEqual({ pageSize: '50' });
-    expect(headers(root)).toEqual(['Name', 'In', 'Facts', 'People', 'Places within']);
+    expect(headers(root)).toEqual(['Name', 'Inside', 'Facts', 'People', 'Places within']);
     expect(names(root)).toEqual(['Maribojoc']);
     expect(root.querySelector('.also-written')?.textContent?.trim()).toBe('also written Malabohoc');
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–1 of 1 place');

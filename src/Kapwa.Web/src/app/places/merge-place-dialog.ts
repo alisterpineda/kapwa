@@ -9,6 +9,7 @@ import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { PlacePageView } from '../core/models';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { PlaceChoice } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { SaveState } from '../edit/save-state';
@@ -62,12 +63,12 @@ export function namesThatMove(name: string, alternativeNames: string[], kept: { 
       <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
     }
     <hlm-dialog-footer>
-      <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+      <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
       <button hlmBtn type="button" [disabled]="saving() || !kept()" (click)="merge()">Merge</button>
     </hlm-dialog-footer>
   `,
 })
-export class MergePlaceDialog {
+export class MergePlaceDialog implements EditDialog {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
@@ -81,6 +82,8 @@ export class MergePlaceDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  /** A merge holds nothing typed, so it is never asked about. */
+  readonly changes = trackChanges(() => null, this.write.saving);
 
   protected readonly aboveNames = computed(() => this.kept()?.ancestors.map((a) => a.untrusted.name).join(', ') ?? '');
   protected readonly moves = computed(() => {

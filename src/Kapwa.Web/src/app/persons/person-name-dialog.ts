@@ -7,6 +7,7 @@ import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { NameView } from '../core/models';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { NameFields } from '../edit/person-form';
 import { SaveState } from '../edit/save-state';
 
@@ -31,13 +32,13 @@ export interface PersonNameContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class PersonNameDialog {
+export class PersonNameDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<PersonNameContext>();
@@ -46,6 +47,7 @@ export class PersonNameDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => this.fields().entered(), this.write.saving);
 
   constructor() {
     const name = this.context.name;

@@ -15,7 +15,7 @@ import { SourcePage } from './sources/source.page';
 // workspace, the scan beside the form, so it takes the whole width.
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
-export const routes: Routes = [
+const pages: Routes = [
   { path: 'signed-out', component: SignedOutPage },
   { path: 'waiting', component: WaitingPage },
   { path: '', pathMatch: 'full', component: SearchPage, canActivate: [readGuard] },
@@ -123,15 +123,18 @@ export const routes: Routes = [
     path: 'admin/access',
     loadComponent: () => import('./admin/access.page').then((m) => m.AccessPage),
     canActivate: [adminGuard],
-    canDeactivate: [unsavedChangesGuard],
     data: { trail: { page: 'Access' } satisfies Trail },
   },
   {
     path: 'admin/system',
     loadComponent: () => import('./admin/system.page').then((m) => m.SystemPage),
     canActivate: [adminGuard],
-    canDeactivate: [unsavedChangesGuard],
     data: { trail: { page: 'System' } satisfies Trail },
   },
   { path: 'admin/public-access', redirectTo: 'admin/access' },
 ];
+
+/** The pages, each one asking before it is left with something unsaved. A redirect shows no page to leave. */
+export const routes: Routes = pages.map((route) =>
+  route.redirectTo === undefined ? { ...route, canDeactivate: [unsavedChangesGuard] } : route,
+);

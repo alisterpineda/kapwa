@@ -176,6 +176,18 @@ export class NameFields {
     this.parts.update((parts) => parts.filter((p) => p !== part));
   }
 
+  /**
+   * What has been entered, as plain data: the name as typed, its type and the parts that have text. Unlike `value()` it
+   * shows no error for a blank name.
+   */
+  entered() {
+    const { nameAsWritten, type } = this.form.getRawValue();
+    const parts = this.parts()
+      .filter(hasText)
+      .map((part) => part.getRawValue());
+    return { nameAsWritten, type, parts };
+  }
+
   /** The name the user wrote, or null while it is blank. Parts left without text are dropped, the rest in the order the name writes them. */
   value(): NewPersonName | null {
     const { nameAsWritten, type } = this.form.getRawValue();
@@ -226,6 +238,11 @@ export class PersonDetailsFields {
     this.form.setValue(details);
   }
 
+  /** What has been entered, as plain data. */
+  entered(): { sex: string } {
+    return this.form.getRawValue();
+  }
+
   value(): { sex: string } {
     return this.form.getRawValue();
   }
@@ -253,6 +270,11 @@ export class PersonNotesField {
     this.notes.setValue(notes ?? '');
   }
 
+  /** What has been entered: the text in the box as typed. */
+  entered(): string {
+    return this.notes.value;
+  }
+
   value(): string | null {
     return textOrNull(this.notes.value);
   }
@@ -275,6 +297,14 @@ export class PersonNotesField {
 export class PersonForm {
   private readonly nameFields = viewChild.required(NameFields);
   private readonly details = viewChild.required(PersonDetailsFields);
+
+  /** What has been entered, as plain data, or null while the form is as blank as it starts. */
+  entered() {
+    const name = this.nameFields().entered();
+    const details = this.details().entered();
+    const blank = name.nameAsWritten === '' && name.parts.length === 0 && details.sex === 'unknown';
+    return blank ? null : { ...name, ...details };
+  }
 
   /** The person the user described, or null while the name is blank. Parts left without text are dropped. */
   value(): NewPerson | null {

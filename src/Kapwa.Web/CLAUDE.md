@@ -17,7 +17,7 @@ Use `src/app/admin/access.page.ts` as the reference pattern for admin and settin
 - **Auto-save vs. explicit Save:** Independent toggles save immediately (with `askToConfirm` from `src/app/edit/open-dialog.ts` if high-impact). Grouped or interdependent settings live in a card with a tinted footer (`bg-muted/30`) and an explicit bottom-right `Save` button.
 - **Dirty state:** Keep `Save` disabled when clean. When dirty, show `Unsaved changes` and `Discard` alongside `Save`; after saving, show a brief `Saved` check.
 - **Reset to defaults:** Return canonical `defaults` from the settings `GET` endpoint. Show a quiet `ghost` `Reset to defaults` button in the card header only when values differ from defaults, and have it stage defaults into the form (marking the card dirty) rather than writing immediately.
-- **Leave protection:** Wire `canDeactivate: [unsavedChangesGuard]` (`src/app/core/unsaved-changes.guard.ts`) on manual-save routes and add a `window:beforeunload` handler on the page component.
+- **Leave protection:** Every route that shows a component has `unsavedChangesGuard` (`src/app/core/unsaved-changes.guard.ts`), which `app.routes.ts` adds, so a manual-save page only implements `HasUnsavedChanges`. Add a `window:beforeunload` handler on the page component.
 
 ## Running tests
 

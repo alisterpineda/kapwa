@@ -1,9 +1,10 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withInMemoryScrolling, withNavigationErrorHandler } from '@angular/router';
+import { provideRouter, withInMemoryScrolling, withNavigationErrorHandler, withRouterConfig } from '@angular/router';
 import { provideSpartanHlm } from '@spartan-ng/helm/utils';
 import { routes } from './app.routes';
 import { AppUpdate } from './core/app-update';
+import { dialogDefaults, routerOptions } from './core/leaving';
 import { navigationFailed } from './core/navigation-failed';
 import { Site } from './core/site';
 import { provideAppTheme } from './core/theme';
@@ -18,6 +19,12 @@ export const appConfig: ApplicationConfig = {
     // The site's name is asked for before the app draws, so the sidebar and the tab never show another.
     provideAppInitializer(() => inject(Site).load()),
     provideAppInitializer(() => inject(AppUpdate).start()),
-    provideRouter(routes, withInMemoryScrolling({ anchorScrolling: 'enabled' }), withNavigationErrorHandler(navigationFailed)),
+    provideRouter(
+      routes,
+      withInMemoryScrolling({ anchorScrolling: 'enabled' }),
+      withNavigationErrorHandler(navigationFailed),
+      withRouterConfig(routerOptions),
+    ),
+    dialogDefaults,
   ]
 };

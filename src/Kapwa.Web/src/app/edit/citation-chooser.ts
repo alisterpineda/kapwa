@@ -280,6 +280,16 @@ export class CitationChooser implements OnDestroy {
   }
 
   /**
+   * The IDs of the citations chosen, sorted, for telling whether the user changed them: adding a person to one changes
+   * nothing here, and removing a citation and choosing it again undoes itself.
+   */
+  entered(): string[] {
+    return this.chosen()
+      .map((c) => c.citationId)
+      .sort();
+  }
+
+  /**
    * The citations chosen that `links` does not cite, and the links to citations no longer chosen: only what the user
    * changed, so that a link made elsewhere since the links were read is left alone.
    */

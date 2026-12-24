@@ -26,6 +26,7 @@ import { EditService } from '../core/edit.service';
 import { chosenFile, droppedFile, imageTypes, notAnImageMessage, pastedFile, shownFileName } from '../core/files';
 import { PersonPhotoView, PhotoChoice, PhotoChoiceKind, PhotoChoicesResult, PhotoFrameView, SearchHit } from '../core/models';
 import { readPreference, writePreference } from '../core/preferences';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { confirmRemovalIn } from '../edit/open-dialog';
 import { SaveState } from '../edit/save-state';
 import { PhotoFramer } from './photo-framer';
@@ -148,7 +149,7 @@ type Choices =
                 type="button"
                 variant="outline"
                 size="sm"
-                [disabled]="write.saving()"
+                [disabled]="busy()"
                 (click)="adjust(photo)"
               >
                 Adjust framing
@@ -159,7 +160,7 @@ type Choices =
               type="button"
               variant="outline"
               size="sm"
-              [disabled]="write.saving()"
+              [disabled]="busy()"
               (click)="remove()"
             >
               Remove photo
@@ -253,16 +254,16 @@ type Choices =
     }
     <hlm-dialog-footer>
       @if (framing()) {
-        <button hlmBtn type="button" variant="outline" [disabled]="write.saving()" (click)="back()">
+        <button hlmBtn type="button" variant="outline" [disabled]="busy()" (click)="back()">
           Back
         </button>
       }
-      <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+      <button hlmBtn type="button" variant="outline" [disabled]="busy()" (click)="ref.close(undefined)">Cancel</button>
       @if (framing()) {
         <button
           hlmBtn
           type="button"
-          [disabled]="!framer()?.ready() || write.saving() || missingTitle()"
+          [disabled]="!framer()?.ready() || busy() || missingTitle()"
           (click)="save()"
         >
           {{ write.saving() ? 'Saving…' : 'Save photo' }}
@@ -271,7 +272,7 @@ type Choices =
     </hlm-dialog-footer>
   `,
 })
-export class PhotoDialog {
+export class PhotoDialog implements EditDialog {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   private readonly confirmations = inject(Confirmations);
@@ -279,6 +280,20 @@ export class PhotoDialog {
   protected readonly context = injectBrnDialogContext<PhotoDialogContext>();
 
   protected readonly write = new SaveState();
+  /** Whether Save has been pressed and the crop that comes before the write is still being made. */
+  private readonly preparing = signal(false);
+  /** Whether the photo is being saved, from the press of Save: nothing may change or close the dialog meanwhile. */
+  protected readonly busy = computed(() => this.preparing() || this.write.saving());
+  /** A picked original counts once it is picked anew or its frame is moved, so Adjust framing alone is no change. */
+  readonly changes = trackChanges(() => {
+    const file = this.taken();
+    if (file) {
+      const source = this.target()?.id ?? null;
+      return { file: [file.name, file.size, file.lastModified], source, title: this.newTitle() };
+    }
+    const picked = this.chosen();
+    return picked && (picked.frame === null || this.framer()?.moved()) ? [picked.kind, picked.id] : null;
+  }, this.busy);
   private readonly imaging = inject(PhotoImaging);
   protected readonly thumbnailUrl = thumbnailUrl;
   /** The choices whose thumbnail did not load, shown by an icon instead. */
@@ -448,7 +463,7 @@ export class PhotoDialog {
    * bytes Kapwa already holds; otherwise frames the file and works out where its original may be saved.
    */
   private async take(file: File | null): Promise<void> {
-    if (!file || this.write.saving()) {
+    if (!file || this.busy()) {
       return;
     }
     if (!imageTypes.includes(file.type)) {
@@ -544,13 +559,15 @@ export class PhotoDialog {
     const picked = this.chosen();
     const file = this.taken();
     const framer = this.framer();
-    if ((!picked && !file) || !framer || this.write.saving()) {
+    if ((!picked && !file) || !framer || this.busy()) {
       return;
     }
+    this.preparing.set(true);
     let framed;
     try {
       framed = await framer.result();
     } catch {
+      this.preparing.set(false);
       this.write.message.set('Could not prepare the photo. Try again.');
       return;
     }
@@ -568,6 +585,8 @@ export class PhotoDialog {
       }
       this.ref.close(true);
     });
+    // The write has begun, so `write.saving` holds the dialog from here, and lets it go if the server refuses.
+    this.preparing.set(false);
   }
 
   protected remove(): void {

@@ -1,6 +1,6 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { Component, computed, effect, inject, isDevMode, linkedSignal, signal, untracked } from '@angular/core';
-import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { GuardsCheckEnd, NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
@@ -29,6 +29,7 @@ import { AppTheme } from './core/theme';
 import { Trail } from './core/trail';
 import { CommandPalette } from './search/command-palette';
 import { ConfirmHost } from './edit/confirm-dialog';
+import { OpenEdits } from './edit/dialog-changes';
 import { dialogFits } from './edit/open-dialog';
 import { Logo } from './shell/logo';
 import { ThemeDialog } from './shell/theme-dialog';
@@ -77,6 +78,9 @@ const adminOpenKey = 'kapwa.sidebar.admin';
   ],
   providers: [provideIcons({ lucideBook, lucideChevronRight, lucideChevronsUpDown, lucideFileText, lucideFolder, lucideLandmark, lucideLogIn, lucideLogOut, lucideMapPin, lucideNotebookPen, lucideRefreshCw, lucideSearch, lucideSettings, lucideSunMoon, lucideTriangleAlert, lucideUsers })],
   selector: 'app-root',
+  host: {
+    '(window:beforeunload)': 'onBeforeUnload($event)',
+  },
   templateUrl: './app.html',
 })
 export class App {
@@ -95,6 +99,7 @@ export class App {
   private readonly hub = inject(LiveHub);
   /** Every open dialog, whichever service opened it. */
   private readonly openDialogs = inject(Dialog);
+  private readonly openEdits = inject(OpenEdits);
   /** The keys that open the command palette, as the header's search button shows them. */
   protected readonly paletteShortcut = inject(Keyboard).shortcut('K');
 
@@ -193,9 +198,10 @@ export class App {
       }
     });
     this.router.events.subscribe((event) => {
-      // A dialog belongs to the page it was opened on, so a link followed from inside one does not leave it open. A
-      // navigation that changes only the query or the fragment stays on the page, as the page's own do, and keeps it.
-      if (event instanceof NavigationStart && pathOf(event.url) !== pathOf(this.router.url)) {
+      // A dialog belongs to the page it was opened on, so going to another page closes it, once the guards, which ask
+      // about what was typed in one, have let that page open. A navigation that changes only the query or the fragment
+      // stays on the page, as the page's own do, and keeps it.
+      if (event instanceof GuardsCheckEnd && event.shouldActivate && pathOf(event.urlAfterRedirects) !== pathOf(this.router.url)) {
         this.openDialogs.closeAll();
       }
       if (event instanceof NavigationEnd) {
@@ -231,6 +237,13 @@ export class App {
     this.adminOpen.set(open);
     this.adminLeftOpen.set(open);
     writePreference(adminOpenKey, open ? 'open' : 'closed');
+  }
+
+  /** Has the browser ask before a reload or a closed tab loses what an open edit dialog holds, or a save it is sending. */
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.openEdits.changed() || this.openEdits.saving()) {
+      event.preventDefault();
+    }
   }
 
   /** The address that signs a visitor in and brings them back to the page that is open. */

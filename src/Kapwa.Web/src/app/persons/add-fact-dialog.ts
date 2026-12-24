@@ -11,6 +11,7 @@ import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { SaveState } from '../edit/save-state';
@@ -50,13 +51,13 @@ export const personFactTypes = factTypeDefinitions.filter((definition) => defini
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class AddFactDialog {
+export class AddFactDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<AddFactContext & SavesWhileOpen>();
@@ -75,6 +76,10 @@ export class AddFactDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(
+    () => [this.typeControl.value, this.fields().entered(), this.chooser().entered()],
+    this.write.saving,
+  );
 
   constructor() {
     this.typeControl.valueChanges.subscribe((type) => {

@@ -4,6 +4,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable } from 'rxjs';
 import { writeMessage } from '../core/edit.service';
 import { ConfirmContext, Confirmations } from './confirm-dialog';
+import type { EditDialog } from './dialog-changes';
 import { SaveState } from './save-state';
 
 /** Keeps a dialog inside the window: one taller than the window scrolls, so its buttons can always be reached. */
@@ -15,7 +16,7 @@ export const dialogFits = 'max-h-[calc(100dvh-2rem)] overflow-y-auto';
  */
 export function openEditDialog<T = boolean>(
   dialogs: HlmDialogService,
-  component: ComponentType<unknown>,
+  component: ComponentType<EditDialog>,
   context: object,
   saved: (result: T) => void,
   width = editWidth,
@@ -31,7 +32,7 @@ export function openEditDialog<T = boolean>(
 const editWidth = 'sm:max-w-lg';
 
 /** Opens an edit dialog, at the size every edit dialog has unless `width` says another. */
-function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<unknown>, context: object, width = editWidth): BrnDialogRef<T> {
+function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<EditDialog>, context: object, width = editWidth): BrnDialogRef<T> {
   return dialogs.open<T>(component, { contentClass: `${width} ${dialogFits}`, context });
 }
 
@@ -47,7 +48,7 @@ export interface SavesWhileOpen {
  */
 export function openReloadingDialog(
   dialogs: HlmDialogService,
-  component: ComponentType<unknown>,
+  component: ComponentType<EditDialog>,
   context: object,
   reload: () => void,
   width = editWidth,

@@ -75,6 +75,18 @@ export class PhotoFramer {
   protected readonly failed = signal(false);
   protected readonly frame = signal<PixelFrame>({ left: 0, top: 0, size: 0 });
   protected readonly shownUrl = signal<string | null>(null);
+  /** The frame set when the image loaded, or null while none is loaded. */
+  private readonly first = signal<PixelFrame | null>(null);
+
+  /** Whether the frame is elsewhere than where it was when the image loaded, by more than a rounding error. */
+  readonly moved = computed(() => {
+    const first = this.first();
+    const frame = this.frame();
+    return (
+      first !== null &&
+      (['left', 'top', 'size'] as const).some((side) => Math.abs(frame[side] - first[side]) > 0.5)
+    );
+  });
 
   /** Whether an image is loaded and can be cropped. */
   readonly ready = computed(() => this.loaded() !== null);
@@ -122,7 +134,9 @@ export class PhotoFramer {
         image.bitmap.close();
         return;
       }
-      this.frame.set(start ? fromFractions(start, image.width, image.height) : initialFrame(image.width, image.height));
+      const first = start ? fromFractions(start, image.width, image.height) : initialFrame(image.width, image.height);
+      this.frame.set(first);
+      this.first.set(first);
       this.loaded.set(image);
     } catch {
       if (generation === this.generation) {
@@ -135,6 +149,7 @@ export class PhotoFramer {
   private release(): void {
     this.loaded()?.bitmap.close();
     this.loaded.set(null);
+    this.first.set(null);
     if (this.objectUrl) {
       URL.revokeObjectURL(this.objectUrl);
       this.objectUrl = null;

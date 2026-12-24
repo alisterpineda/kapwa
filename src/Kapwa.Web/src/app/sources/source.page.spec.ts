@@ -8,7 +8,19 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { SourcePage } from './source.page';
 import { CitationListItem, MediaView, SourcePageView, IssueView } from '../core/models';
 import { PageNames } from '../core/page-names';
-import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import {
+  answerDiscardQuestion,
+  cancelDialog,
+  confirmDialog,
+  dialogDrawn,
+  dialogGone,
+  findButton,
+  hostConfirmations,
+  menuItem,
+  noContent,
+  openRowMenu,
+  typeInto,
+} from '../testing/dialog';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
@@ -451,6 +463,43 @@ describe('SourcePage', () => {
     expect(items[1].querySelectorAll('a').length).toBe(1);
     expect(items[1].querySelector('app-web-link')!.textContent).toContain('javascript:alert(1)');
     expect(items[2].querySelector('app-web-link')).toBeNull();
+  });
+
+  it('asks before closing Add repository once a repository is picked or added, not while its name is searched', async () => {
+    const el = await open(source());
+    const openAdd = async () => {
+      findButton(el.querySelector('.holdings')!, 'Add')!.click();
+      await dialogDrawn('app-holding-dialog');
+    };
+    const search = async (name: string, found: string[]) => {
+      typeInto('app-holding-dialog input[role="combobox"]', name);
+      TestBed.tick();
+      await answerRepositorySearch(http, name, found);
+      TestBed.tick();
+    };
+    const option = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
+
+    await openAdd();
+    await search('Family', ['FamilySearch']);
+    cancelDialog('app-holding-dialog');
+    await dialogGone('app-holding-dialog');
+
+    await openAdd();
+    await search('Family', ['FamilySearch']);
+    option()[0].click();
+    TestBed.tick();
+    cancelDialog('app-holding-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-holding-dialog');
+
+    await openAdd();
+    await search('Maribojoc parish', []);
+    option().at(-1)!.click();
+    TestBed.tick();
+    cancelDialog('app-holding-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-holding-dialog');
+    http.expectNone('/api/sources/s1/holdings');
   });
 
   it('a holding typed but not chosen is not saved', async () => {

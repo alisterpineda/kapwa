@@ -10,6 +10,7 @@ import { noRepositoryMessage } from '../citations/citation-form';
 import { Typeahead } from '../citations/typeahead';
 import { EditService } from '../core/edit.service';
 import { HoldingView, SearchHit } from '../core/models';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { SaveState, textOrNull } from '../edit/save-state';
 
 export interface HoldingContext {
@@ -65,13 +66,13 @@ export interface HoldingContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class HoldingDialog {
+export class HoldingDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<HoldingContext>();
@@ -89,6 +90,11 @@ export class HoldingDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => ({
+    ...this.form.getRawValue(),
+    // A name still being searched for is nothing picked.
+    repository: this.chosen() ? this.repositoryName() : null,
+  }), this.write.saving);
 
   protected typed(name: string): void {
     this.repositoryName.set(name);

@@ -6,6 +6,8 @@ export interface ConfirmContext {
   title: string;
   text: string;
   confirmLabel: string;
+  /** What the button that answers no reads; "Cancel" when absent. */
+  cancelLabel?: string;
 }
 
 /** A question waiting for the user's answer, and what to tell the one who asked it. */
@@ -63,7 +65,7 @@ export class Confirmations {
 
 /**
  * The alert dialog every confirmation is asked in, placed once in the app's frame. It opens when a question is asked
- * and answers it when it closes: yes from the confirm button, no from Cancel or Escape. A click outside does not close it.
+ * and answers it when it closes: yes from the confirm button, no from the cancel button or Escape. A click outside does not close it.
  */
 @Component({
   selector: 'app-confirm-host',
@@ -77,7 +79,7 @@ export class Confirmations {
             <p hlmAlertDialogDescription>{{ request.context.text }}</p>
           </hlm-alert-dialog-header>
           <hlm-alert-dialog-footer>
-            <button hlmAlertDialogCancel>Cancel</button>
+            <button hlmAlertDialogCancel>{{ request.context.cancelLabel ?? 'Cancel' }}</button>
             <button hlmAlertDialogAction variant="destructive" (click)="ctx.close(true)">{{ request.context.confirmLabel }}</button>
           </hlm-alert-dialog-footer>
         }

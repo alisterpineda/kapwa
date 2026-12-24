@@ -21,6 +21,7 @@ import { Toasts } from '../core/toasts';
 import { loadMergeableByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
 import { ConfirmContext, Confirmations } from '../edit/confirm-dialog';
+import type { EditDialog } from '../edit/dialog-changes';
 import { confirmThen, openReloadingDialog } from '../edit/open-dialog';
 import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
@@ -235,7 +236,7 @@ export class PersonPage {
     );
   }
 
-  private open(component: ComponentType<unknown>, context: object, width?: string): void {
+  private open(component: ComponentType<EditDialog>, context: object, width?: string): void {
     openReloadingDialog(this.dialogs, component, context, () => this.saved.next(), width);
   }
 

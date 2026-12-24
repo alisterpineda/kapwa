@@ -3,7 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { map, Observable, of } from 'rxjs';
-import { readableDate } from '../core/dates';
+import { dateSpelling, readableDate } from '../core/dates';
 import { NewPersonFact } from '../core/models';
 import { FactBox, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
@@ -67,6 +67,12 @@ export class FactFields {
 
   protected shows(box: FactBox): boolean {
     return this.boxes().includes(box);
+  }
+
+  /** What the boxes hold, as plain data, for telling whether anything was changed; the place is null when there is no place box. */
+  entered() {
+    const fields = this.form().getRawValue();
+    return { ...fields, date: dateSpelling(fields.date), place: this.places()?.entered() ?? null };
   }
 
   /** Starts the place picker on a place that is already chosen, or on none. */

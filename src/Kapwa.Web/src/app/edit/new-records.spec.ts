@@ -1,9 +1,10 @@
+import '../testing/layout';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { clearOverlays, dialogDrawn, typeInto } from '../testing/dialog';
+import { answerDiscardQuestion, cancelDialog, clearOverlays, dialogDrawn, dialogGone, hostConfirmations, typeInto } from '../testing/dialog';
 import { CreatedInDialog, NewRecords } from './new-records';
 
 @Component({ template: '' })
@@ -17,6 +18,7 @@ describe('NewRecords', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: ':kind/:id', component: Stub }])],
     });
     http = TestBed.inject(HttpTestingController);
+    hostConfirmations();
   });
 
   afterEach(() => clearOverlays());
@@ -43,6 +45,28 @@ describe('NewRecords', () => {
       submit.click();
       http.expectOne(`/api/${kind}`).flush({ id: 'n1' });
       await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(`/${kind}/n1`));
+    });
+  }
+
+  const firstBoxes: [CreatedInDialog, string, string][] = [
+    ...cases.map(([kind, dialog, field]): [CreatedInDialog, string, string] => [kind, dialog, field]),
+    ['memos', 'app-memo-dialog', '#memo-title'],
+  ];
+
+  for (const [kind, dialog, field] of firstBoxes) {
+    it(`asks before discarding a new record of ${kind}`, async () => {
+      TestBed.inject(NewRecords).create(kind);
+      await dialogDrawn(dialog);
+      cancelDialog(dialog);
+      await dialogGone(dialog);
+
+      TestBed.inject(NewRecords).create(kind);
+      await dialogDrawn(dialog);
+      typeInto(field, 'Something new');
+      cancelDialog(dialog);
+      await answerDiscardQuestion('Discard');
+      await dialogGone(dialog);
+      http.expectNone(`/api/${kind}`);
     });
   }
 });

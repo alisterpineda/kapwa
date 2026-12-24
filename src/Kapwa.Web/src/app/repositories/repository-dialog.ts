@@ -9,6 +9,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { EditService } from '../core/edit.service';
 import { RepositoryDetails } from '../core/models';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { SaveState, textOrNull } from '../edit/save-state';
 
 /** The repository being edited, or nothing for a new one. */
@@ -48,13 +49,13 @@ export interface RepositoryContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class RepositoryDialog {
+export class RepositoryDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<RepositoryContext>();
@@ -71,6 +72,7 @@ export class RepositoryDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => this.form.getRawValue(), this.write.saving);
 
   protected save(event: Event): void {
     event.preventDefault();

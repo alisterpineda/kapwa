@@ -11,10 +11,11 @@ import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { noSourceMessage } from '../citations/citation-form';
 import { Typeahead } from '../citations/typeahead';
 import { ApiService } from '../core/api.service';
-import { dateFormsMessage, readableDate } from '../core/dates';
+import { dateFormsMessage, dateSpelling, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationListItem, CitationSaveRequest, CitationView, SearchHit } from '../core/models';
 import { DateInput } from './date-input';
+import { EditDialog, trackChanges } from './dialog-changes';
 import { SaveState, textOrNull } from './save-state';
 
 /** A person a citation should name, as the dialogs say them. */
@@ -154,13 +155,13 @@ function listItem(view: CitationView): CitationListItem {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class NewCitationDialog {
+export class NewCitationDialog implements EditDialog {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<CitationListItem>>(BrnDialogRef);
@@ -184,6 +185,18 @@ export class NewCitationDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => {
+    const { locator, date } = this.form.getRawValue();
+    const source = this.source();
+    return {
+      locator,
+      date: dateSpelling(date),
+      naming: [...this.naming()].sort(),
+      writtenAs: this.writtenAs(),
+      // A title still being searched for is nothing picked.
+      source: source.mode === 'none' ? null : source,
+    };
+  }, this.write.saving);
   /** The citation the server has made, once it has: a Save after its read failed reads it again rather than making another. */
   private made: string | null = null;
 

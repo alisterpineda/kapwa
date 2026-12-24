@@ -7,7 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
 import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, MemoTableItem, IssueView } from '../core/models';
-import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openMenuFrom, openRowMenu, typeInto } from '../testing/dialog';
+import { answerDiscardQuestion, cancelDialog, clickOutside, confirmDialog, dialogDrawn, dialogGone, findButton, hostConfirmations, menuItem, noContent, openMenuFrom, openRowMenu, pressEscape, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
@@ -2648,11 +2648,109 @@ describe('PersonPage', () => {
       const factDialog = document.body.querySelector('app-fact-dialog')!;
       factDialog.querySelector<HTMLButtonElement>('[data-chosen-citation="cit4"] button[aria-label="Remove Libro cit4"]')!.click();
       TestBed.tick();
-      buttonIn(factDialog, 'Cancel').click();
+      cancelDialog('app-fact-dialog');
+      await answerDiscardQuestion('Discard');
       await closed();
       http.expectNone('/api/facts/f1');
       http.expectNone('/api/citation-links/l2');
       http.expectNone(url);
+    });
+
+    /** Waits until no dialog that edits or adds a fact or relationship is left, nor a question about one. */
+    const allClosed = (): Promise<void> =>
+      vi.waitFor(() => {
+        TestBed.tick();
+        expect(
+          document.body.querySelector(`app-fact-dialog, app-add-fact-dialog, app-couple-fact-dialog, app-relationship-dialog, ${confirmDialog}`),
+        ).toBeNull();
+      });
+
+    const inOpenDialog = (name: string, selector: string) => document.body.querySelector<HTMLElement>(`${name} ${selector}`)!;
+
+    it('asks before closing a fact dialog only when something was entered or picked', async () => {
+      const residence = fact('f1', 'residence', 'event', {
+        date: dated('1914', '1914-01-01')!,
+        place: place('pl1', 'Manila'),
+        citations: [link('l1', 'cit1'), link('l2', 'cit4')],
+      });
+      const born = fact('f2', 'birth', 'event', { date: dated('about 1880', '1880-01-01')! });
+      const el = await open(person({ facts: [born, residence] }));
+      const openFact = async (id: string) => {
+        rowAction(el.querySelector(`#fact-${id}`)!).click();
+        await settle(el);
+      };
+
+      await openFact('f1');
+      cancelDialog('app-fact-dialog');
+      await allClosed();
+
+      await openFact('f1');
+      type('#fact-notes', 'seen twice');
+      clickOutside();
+      await answerDiscardQuestion('Keep editing');
+      expect((inOpenDialog('app-fact-dialog', '#fact-notes') as HTMLTextAreaElement).value).toBe('seen twice');
+      cancelDialog('app-fact-dialog');
+      await answerDiscardQuestion('Discard');
+      await allClosed();
+
+      await openFact('f1');
+      type('app-citation-chooser input[role="combobox"]', 'Maribojoc');
+      cancelDialog('app-fact-dialog');
+      await allClosed();
+
+      openMenuFrom(buttonIn(el, 'Add fact'))
+        .find((item) => item.textContent!.trim() === 'Baptism')!
+        .click();
+      await settle(el);
+      type('app-add-fact-dialog app-place-picker input', 'c');
+      cancelDialog('app-add-fact-dialog');
+      await answerDiscardQuestion('Keep editing');
+      type('app-add-fact-dialog app-place-picker input', '');
+      cancelDialog('app-add-fact-dialog');
+      await allClosed();
+
+      await openFact('f2');
+      type('#fact-date', '1881');
+      cancelDialog('app-fact-dialog');
+      await answerDiscardQuestion('Keep editing');
+      type('#fact-date', '1880');
+      cancelDialog('app-fact-dialog');
+      await allClosed();
+      http.expectNone('/api/facts/f1');
+      http.expectNone('/api/facts/f2');
+    });
+
+    it('asks before closing a relationship or couple fact dialog once something changed, and not while it saves', async () => {
+      const aleja: RelatedPersonView = { personId: 'p4', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' }, life: null };
+      const el = await open(person({ couples: [{ person: aleja, relation: 'spouse', marks: [], factIds: [] }] }));
+      const openRelationship = async () => {
+        rowAction(el.querySelector('#relationship-r1')!).click();
+        await settle(el);
+      };
+
+      await openRelationship();
+      cancelDialog('app-relationship-dialog');
+      await allClosed();
+
+      await openRelationship();
+      choose('#relationship-status', 'challenged');
+      pressEscape();
+      await answerDiscardQuestion('Discard');
+      await allClosed();
+
+      openRowMenu(el.querySelector('.spouse-row')!)
+        .find((item) => textOf(item) === 'Divorce')!
+        .click();
+      await settle(el);
+      type('#fact-date', '1930');
+      cancelDialog('app-couple-fact-dialog');
+      await answerDiscardQuestion('Keep editing');
+      saveIn('app-couple-fact-dialog').click();
+      TestBed.tick();
+      expect(buttonIn(document.body.querySelector('app-couple-fact-dialog')!, 'Cancel').disabled).toBe(true);
+      http.expectOne('/api/persons/p1/facts').flush({ factId: 'f9', citationLinkIds: [] });
+      (await pendingRequest(http, url)).flush(person());
+      await allClosed();
     });
 
     it('loads the page again when a dialog closed with Cancel added a person to a citation', async () => {
@@ -3123,6 +3221,124 @@ describe('PersonPage', () => {
       });
       expect(dialogButton('Back')).toBeDefined();
       expect(dialogButton('Save photo')!.disabled).toBe(true);
+    });
+
+    it('asks before closing a dialog about the person only when something in it changed', async () => {
+      let cropped: (photo: Blob) => void = () => {};
+      let failCrop = true;
+      fakeImaging();
+      vi.spyOn(TestBed.inject(PhotoImaging), 'crop').mockImplementation(() => {
+        if (failCrop) {
+          failCrop = false;
+          return Promise.reject(new Error('no canvas'));
+        }
+        return new Promise<Blob>((resolve) => (cropped = resolve));
+      });
+      const el = await open(person({ untrusted: { notes: 'Two of the name' }, photo: savedPhoto() }));
+      const section = (title: string) =>
+        Array.from(el.querySelectorAll('section')).find((s) => s.querySelector('h2')?.textContent?.trim() === title)!;
+
+      const boxes = [
+        {
+          name: 'app-person-name-dialog',
+          open: () => menuItem(section('Names').querySelector('li')!, 'Edit name')!.click(),
+          box: '#person-name',
+        },
+        { name: 'app-person-details-dialog', open: () => findButton(el, 'Edit')!.click(), box: '#person-notes' },
+        {
+          name: 'app-external-id-dialog',
+          open: () => menuItem(section('External IDs').querySelector('li')!, 'Edit ID')!.click(),
+          box: '#external-id-value',
+        },
+      ];
+      for (const { name, open: openDialog, box } of boxes) {
+        openDialog();
+        await dialogDrawn(name);
+        cancelDialog(name);
+        await dialogGone(name);
+
+        openDialog();
+        await dialogDrawn(name);
+        typeInto(`${name} ${box}`, 'Changed');
+        cancelDialog(name);
+        await answerDiscardQuestion('Discard');
+        await dialogGone(name);
+      }
+
+      const openRelative = async () => {
+        addRelative(el, 'Add parent');
+        await dialogDrawn('app-relative-dialog');
+      };
+      const relative = () => document.body.querySelector('app-relative-dialog')!;
+      const searchLuis = () => {
+        typeInto('#person-picker-search', 'luis');
+        relative().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
+        http.expectOne('/api/search?q=luis&kind=person').flush({ kind: 'person', truncated: false, results: [sourceHit('p9', 'Luis Cruz')] });
+        TestBed.tick();
+      };
+
+      await openRelative();
+      searchLuis();
+      cancelDialog('app-relative-dialog');
+      await dialogGone('app-relative-dialog');
+
+      await openRelative();
+      findButton(relative(), 'New person')!.click();
+      TestBed.tick();
+      cancelDialog('app-relative-dialog');
+      await dialogGone('app-relative-dialog');
+
+      await openRelative();
+      searchLuis();
+      relative().querySelector<HTMLButtonElement>('button.hit')!.click();
+      TestBed.tick();
+      cancelDialog('app-relative-dialog');
+      await answerDiscardQuestion('Discard');
+      await dialogGone('app-relative-dialog');
+
+      const openFraming = async () => {
+        el.querySelector<HTMLButtonElement>('button[aria-label="Change photo"]')!.click();
+        await dialogDrawn('app-photo-dialog');
+        http.expectOne((r) => choicesUrl(r, null)).flush({ truncated: false, choices: [] });
+        TestBed.tick();
+        dialogButton('Adjust framing')!.click();
+        await framed();
+      };
+
+      await openFraming();
+      cancelDialog('app-photo-dialog');
+      await dialogGone('app-photo-dialog');
+
+      await openFraming();
+      document.body
+        .querySelector('app-photo-dialog [role="slider"]')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      TestBed.tick();
+      cancelDialog('app-photo-dialog');
+      await answerDiscardQuestion('Keep editing');
+
+      dialogButton('Save photo')!.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(dialogText()).toContain('Could not prepare the photo.');
+      });
+      cancelDialog('app-photo-dialog');
+      await answerDiscardQuestion('Keep editing');
+
+      dialogButton('Save photo')!.click();
+      TestBed.tick();
+      expect(dialogButton('Cancel')!.disabled).toBe(true);
+      expect(dialogButton('Back')!.disabled).toBe(true);
+      pressEscape();
+      expect(document.body.querySelector(confirmDialog)).toBeNull();
+      expect(document.body.querySelector('app-photo-dialog')).not.toBeNull();
+      http.expectNone('/api/persons/p1/photo');
+
+      cropped(new Blob(['jpeg'], { type: 'image/jpeg' }));
+      const post = await vi.waitFor(() => http.expectOne('/api/persons/p1/photo'));
+      post.flush({ key: 'k2', sourceId: null });
+      (await pendingRequest(http, url)).flush(person());
+      await dialogGone('app-photo-dialog');
     });
 
     const ana = () => {

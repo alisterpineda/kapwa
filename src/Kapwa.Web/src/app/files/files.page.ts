@@ -327,10 +327,14 @@ export class FilesPage {
       }
     });
 
-    // The sheet follows ?file= once the list for the current address has arrived.
+    // The sheet follows ?file= once the list for the current address has arrived. While a navigation is under way it
+    // waits: one that leaves takes the page with it, and one that fails leaves the address and so opens the sheet again.
     effect(() => {
       const hit = this.shownHit();
       const listed = this.list.current();
+      if (this.router.currentNavigation() !== null) {
+        return;
+      }
       untracked(() => {
         if (hit) {
           this.openHit.set(hit);
@@ -354,6 +358,11 @@ export class FilesPage {
   protected sheetClosed(): void {
     const closed = this.openHit();
     this.sheetOpen = false;
+    // The app's frame closes the sheet on the way to another page, where changing the address would cancel the way. The
+    // open file is kept too, so that the sheet opens again if that page cannot be opened.
+    if (this.router.currentNavigation() !== null) {
+      return;
+    }
     this.openHit.set(null);
     if (this.fileId() !== null && this.fileId() === closed?.id) {
       this.showFile(null);

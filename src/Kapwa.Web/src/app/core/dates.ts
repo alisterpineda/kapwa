@@ -122,6 +122,12 @@ export function hasDay(text: string): boolean {
   return (parseValid(words)?.day ?? null) !== null;
 }
 
+// A date box's text in the box's own spelling, as "about 1880" is written "abt 1880", so two spellings of one date compare equal.
+export function dateSpelling(text: string): string {
+  const { qualifier, start, end } = decomposeDate(text);
+  return composeDate(qualifier, start, end).value;
+}
+
 // Words a date the server accepts, and gives any other text back as it is.
 export function formatDate(normalized: string): string {
   return readableDate(normalized) ?? normalized;

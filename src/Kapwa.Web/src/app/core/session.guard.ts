@@ -22,7 +22,8 @@ export function signInUrl(target: string): string {
 
 /**
  * A guard that lets the page open when `allowed` says the session may, sends a visitor with no session to sign in, and
- * sends a signed-in user it does not allow to `elsewhere`.
+ * sends a signed-in user it does not allow to `elsewhere`. On the way to sign in it never answers: the router puts a
+ * refused Back right by moving in the history, which could cancel the redirect.
  */
 function guardBy(allowed: (session: SessionService) => boolean, elsewhere: string): CanActivateFn {
   return async () => {
@@ -35,7 +36,7 @@ function guardBy(allowed: (session: SessionService) => boolean, elsewhere: strin
     }
     if (!user) {
       location.assign(signInUrl(returnTarget(location, isDevMode())));
-      return false;
+      return new Promise<never>(() => {});
     }
     return router.parseUrl(elsewhere);
   };

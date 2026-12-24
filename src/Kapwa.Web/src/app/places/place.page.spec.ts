@@ -7,7 +7,19 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PlacePage } from './place.page';
 import { CitationLinkView, FactView, PlacePageView, PlaceFactsResult, IssueView } from '../core/models';
-import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
+import {
+  answerDiscardQuestion,
+  cancelDialog,
+  confirmDialog,
+  dialogDrawn,
+  dialogGone,
+  findButton,
+  hostConfirmations,
+  menuItem,
+  noContent,
+  openRowMenu,
+  typeInto,
+} from '../testing/dialog';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
@@ -704,6 +716,48 @@ describe('PlacePage', () => {
     post.flush(null, noContent);
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
     (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Maribojok'], notes: null } }));
+  });
+
+  it('never asks before closing the merge dialog', async () => {
+    const el = await open(place());
+    menuItem(el, 'Merge into another place…')!.click();
+    await dialogDrawn('app-merge-place-dialog');
+    typeInto('app-merge-place-dialog app-place-picker input', 'mari');
+    (await pendingRequest(http, '/api/search?q=mari&kind=place')).flush({
+      kind: 'place',
+      truncated: false,
+      results: [{ id: 'pl7', sex: null, lifeStatus: null, parentPlaceId: 'pl1', untrusted: { nameAsWritten: 'Maribojoc', writtenAs: null, writtenInSourceTitle: null, parentNames: ['Bohol'] } }],
+    });
+    TestBed.tick();
+    document.body.querySelector<HTMLElement>('[role="option"]')!.click();
+    (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7' }));
+    cancelDialog('app-merge-place-dialog');
+    await dialogGone('app-merge-place-dialog');
+  });
+
+  it('asks before closing the place dialog once another name has text', async () => {
+    const el = await open(place());
+    const openEdit = async () => {
+      findButton(el, 'Edit')!.click();
+      await dialogDrawn('app-place-dialog');
+    };
+    const addName = () => {
+      findButton(document.body.querySelector('app-place-dialog')!, 'Add another name')!.click();
+      TestBed.tick();
+    };
+
+    await openEdit();
+    addName();
+    cancelDialog('app-place-dialog');
+    await dialogGone('app-place-dialog');
+
+    await openEdit();
+    addName();
+    typeInto('app-place-dialog input[aria-label="Other name"]', 'Malabohoc');
+    cancelDialog('app-place-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-place-dialog');
+    http.expectNone(url);
   });
 
   it("goes to the kept place when a merged place's address is opened", async () => {

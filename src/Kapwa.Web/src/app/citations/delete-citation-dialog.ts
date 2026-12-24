@@ -5,6 +5,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { EditService } from '../core/edit.service';
 import { UnsupportedChoice } from '../core/models';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { SaveState } from '../edit/save-state';
 import { DeletionCounts } from './citation-form';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -46,12 +47,12 @@ export interface DeleteCitationContext extends DeletionCounts {
       <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
     }
     <hlm-dialog-footer>
-      <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+      <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
       <button hlmBtn type="button" variant="destructive" [disabled]="saving()" (click)="remove()">Delete</button>
     </hlm-dialog-footer>
   `,
 })
-export class DeleteCitationDialog {
+export class DeleteCitationDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<DeleteCitationContext>();
@@ -71,6 +72,8 @@ export class DeleteCitationDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  /** A deletion holds nothing typed, so it is never asked about. */
+  readonly changes = trackChanges(() => null, this.write.saving);
 
   protected remove(): void {
     this.write.run(this.edits.deleteCitation(this.context.citationId, this.cited()), () => this.ref.close(true));

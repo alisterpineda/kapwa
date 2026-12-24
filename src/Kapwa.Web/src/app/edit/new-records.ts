@@ -8,13 +8,14 @@ import { NewPersonDialog } from '../persons/new-person-dialog';
 import { PlaceContext, PlaceDialog } from '../places/place-dialog';
 import { RepositoryContext, RepositoryDialog } from '../repositories/repository-dialog';
 import { MemoContext, MemoDialog } from '../memos/memo-dialog';
+import type { EditDialog } from './dialog-changes';
 import { openEditDialog } from './open-dialog';
 
 /** The kinds of record a dialog creates. A citation has a screen of its own, and a file is added to a source. */
 export type CreatedInDialog = 'persons' | 'places' | 'sources' | 'repositories' | 'memos';
 
 /** Each kind's dialog, which closes with the new record's ID, and the context that makes it start empty. */
-const dialogOf: Record<CreatedInDialog, { component: ComponentType<unknown>; context: object }> = {
+const dialogOf: Record<CreatedInDialog, { component: ComponentType<EditDialog>; context: object }> = {
   persons: { component: NewPersonDialog, context: {} },
   places: { component: PlaceDialog, context: {} satisfies PlaceContext },
   sources: { component: SourceDialog, context: { title: '', notes: null, date: null, isPrivate: false } satisfies SourceContext },

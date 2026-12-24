@@ -4,7 +4,18 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import {
+  answerDiscardQuestion,
+  cancelDialog,
+  clearOverlays,
+  dialogDrawn,
+  dialogGone,
+  hostConfirmations,
+  typeInto,
+} from '../testing/dialog';
 import { NewCitationContext, NewCitationDialog } from './new-citation-dialog';
+import { openEditDialog } from './open-dialog';
 
 describe('NewCitationDialog', () => {
   let http: HttpTestingController;
@@ -190,5 +201,59 @@ describe('NewCitationDialog', () => {
     save().click();
     const post = http.expectOne('/api/citations');
     expect(post.request.body).toEqual({ sourceId: 's1', citation: { locator: 'line 13' }, names: [] });
+  });
+});
+
+describe('closing NewCitationDialog', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    hostConfirmations();
+  });
+
+  afterEach(() => clearOverlays());
+
+  it('asks before closing once a source is picked or added, not while its title is searched', async () => {
+    const openNew = async () => {
+      const context: NewCitationContext = { sourceText: '', people: [{ id: 'p1', name: 'Anna Lindqvist' }] };
+      openEditDialog(TestBed.inject(HlmDialogService), NewCitationDialog, context, () => {});
+      await dialogDrawn('app-new-citation-dialog');
+    };
+    const search = async (title: string, found: string[]) => {
+      typeInto('app-new-citation-dialog app-typeahead input', title);
+      TestBed.tick();
+      const request = await vi.waitFor(() => http.expectOne(`/api/search?q=${encodeURIComponent(title)}&kind=source`));
+      request.flush({
+        kind: 'source',
+        truncated: false,
+        results: found.map((name, i) => ({ id: `s${i}`, sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null } })),
+      });
+      TestBed.tick();
+    };
+    const option = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
+
+    await openNew();
+    await search('Ellis', ['Ellis Island manifests']);
+    cancelDialog('app-new-citation-dialog');
+    await dialogGone('app-new-citation-dialog');
+
+    await openNew();
+    await search('Ellis', ['Ellis Island manifests']);
+    option()[0].click();
+    TestBed.tick();
+    cancelDialog('app-new-citation-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-new-citation-dialog');
+
+    await openNew();
+    await search('Gävle marriages', []);
+    option().at(-1)!.click();
+    TestBed.tick();
+    cancelDialog('app-new-citation-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-new-citation-dialog');
+    http.expectNone('/api/citations');
   });
 });

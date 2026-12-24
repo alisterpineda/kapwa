@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { NewRecords } from '../edit/new-records';
-import { clearOverlays, dialogDrawn, findButton, typeInto } from '../testing/dialog';
+import { answerDiscardQuestion, cancelDialog, clearOverlays, dialogDrawn, dialogGone, findButton, hostConfirmations, typeInto } from '../testing/dialog';
 
 @Component({ template: '' })
 class Stub {}
@@ -124,6 +124,18 @@ describe('NewPersonDialog', () => {
     TestBed.tick();
     http.expectNone('/api/persons');
     expect(dialog()!.textContent).toContain('Enter a name.');
+  });
+
+  it('asks before discarding a surname typed without a name', async () => {
+    hostConfirmations();
+    typeInto('#person-surname', 'Reyes');
+    cancelDialog('app-new-person-dialog');
+    await answerDiscardQuestion('Keep editing');
+    expect(dialog()).not.toBeNull();
+    cancelDialog('app-new-person-dialog');
+    await answerDiscardQuestion('Discard');
+    await dialogGone('app-new-person-dialog');
+    http.expectNone('/api/persons');
   });
 
   it('closes without a request on Cancel', async () => {

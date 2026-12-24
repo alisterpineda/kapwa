@@ -9,12 +9,13 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
-import { dateFormsMessage, readableDate } from '../core/dates';
+import { dateFormsMessage, dateSpelling, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { MemoDetails, MemoTarget, MemoView } from '../core/models';
 import { turnedPrivacy } from '../core/privacy';
 import { memoStates } from '../core/vocabulary';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
 import { citationName, citationsByNumber } from './memo-lines';
@@ -86,13 +87,13 @@ export interface MemoContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class MemoDialog {
+export class MemoDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<MemoContext>();
@@ -116,6 +117,10 @@ export class MemoDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => {
+    const fields = this.form.getRawValue();
+    return { ...fields, date: dateSpelling(fields.date) };
+  }, this.write.saving);
 
   protected save(event: Event): void {
     event.preventDefault();

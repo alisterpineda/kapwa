@@ -13,6 +13,7 @@ import { label, relationshipTypeLabel } from '../core/labels';
 import { NewRelative } from '../core/models';
 import { parentChildTypes } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { citationPeople } from '../edit/new-citation-dialog';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
@@ -85,13 +86,13 @@ export interface RelativeContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class RelativeDialog {
+export class RelativeDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<RelativeContext & SavesWhileOpen>();
@@ -121,6 +122,16 @@ export class RelativeDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(
+    () => [
+      this.picker().entered(),
+      this.coupleType(),
+      this.form.getRawValue(),
+      this.status(),
+      this.chooser()?.entered() ?? null,
+    ],
+    this.write.saving,
+  );
 
   protected save(event: Event): void {
     event.preventDefault();

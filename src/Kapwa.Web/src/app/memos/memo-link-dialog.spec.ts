@@ -6,7 +6,18 @@ import { provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
 import { PersonView, MemoView, SearchHit } from '../core/models';
 import { Toasts } from '../core/toasts';
-import { clearOverlays, dialogDrawn, findButton, menuItem, noContent, typeInto } from '../testing/dialog';
+import {
+  answerDiscardQuestion,
+  cancelDialog,
+  clearOverlays,
+  dialogDrawn,
+  dialogGone,
+  findButton,
+  hostConfirmations,
+  menuItem,
+  noContent,
+  typeInto,
+} from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { openMemo, memo } from '../testing/memo';
 
@@ -177,6 +188,66 @@ describe('MemoLinkDialog', () => {
       expect(dialog()).toBeNull();
     });
   }
+
+  it('asks once something to link is chosen, not after a change of kind or a search', async () => {
+    hostConfirmations();
+    const el = await open();
+    const closed = () => dialogGone('app-memo-link-dialog');
+    const cancel = () => cancelDialog('app-memo-link-dialog');
+    for (const kind of ['citationId', 'personId', 'factOrRelationship', 'sourceId', 'repositoryId', 'memoId']) {
+      await openDialog(el, kind);
+      cancel();
+      await closed();
+    }
+    await openDialog(el, 'sourceId');
+    (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
+    cancel();
+    await closed();
+
+    const memoItem = { id: 'n2', state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title: 'Searched the burials' } };
+    const citation = { citationId: 'c1', sourceId: 's1', createdAt: '2026-01-01T00:00:00Z', date: null, personIds: [], untrusted: { sourceTitle: 'Loay book', locator: null, names: [] } };
+    const choices: [string, () => Promise<void>][] = [
+      ['personId', () => choosePerson('p1', 'Ana Cruz')],
+      [
+        'sourceId',
+        async () => {
+          (await search('loay', '/api/search?q=loay&kind=source')).flush({ kind: 'source', truncated: false, results: [hit('s1', 'Loay baptisms')] });
+          await chooseOption('Loay baptisms');
+        },
+      ],
+      [
+        'repositoryId',
+        async () => {
+          (await search('bohol', '/api/search?q=bohol&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
+          await chooseOption('Archivo de Bohol');
+        },
+      ],
+      [
+        'memoId',
+        async () => {
+          (await search('bur', '/api/memos/list?q=bur&pageSize=8')).flush({ results: [memoItem], total: 1, page: 1, pageSize: 8 });
+          await chooseOption('Searched the burials');
+        },
+      ],
+      [
+        'citationId',
+        async () => {
+          const citations = await search('Loay', '/api/citations?q=Loay&limit=8');
+          (await vi.waitFor(() => http.expectOne('/api/search?q=Loay&kind=source&limit=3'))).flush({ kind: 'source', truncated: false, results: [] });
+          citations.flush({ truncated: false, results: [citation] });
+          await chooseOption('Loay book');
+        },
+      ],
+    ];
+    for (const [kind, choose] of choices) {
+      await openDialog(el, kind);
+      await choose();
+      cancel();
+      await answerDiscardQuestion('Discard');
+      await closed();
+    }
+    http.expectNone(linksUrl);
+  });
 
   it('names the child of an event the person is on only as a parent', async () => {
     const birthOf = (id: string, ...children: ReturnType<typeof related>[]): PersonView['facts'][number] => ({

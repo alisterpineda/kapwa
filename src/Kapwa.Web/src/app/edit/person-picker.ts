@@ -52,6 +52,17 @@ export class PersonPicker {
     return hit ? { personId: hit.id } : null;
   }
 
+  /**
+   * What has been entered, as plain data: the chosen person's ID, or what was typed of a new person while one is
+   * described, or null while neither is. A search in the box is nothing entered.
+   */
+  entered() {
+    if (this.picker().creating()) {
+      return this.form()?.entered() ?? null;
+    }
+    return this.picker().chosen()?.id ?? null;
+  }
+
   /** The person in the tree the user chose, with their name, or null while none is or a new person is described. */
   chosenPerson(): PersonToName | null {
     const hit = this.picker().creating() ? null : this.picker().chosen();

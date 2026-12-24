@@ -193,6 +193,18 @@ export class PlacePicker implements OnDestroy {
     );
   }
 
+  /**
+   * What has been entered, as plain data: the chosen place's ID, or what a chosen new place would be created from, or
+   * else the text typed in the box, or null when there is none.
+   */
+  entered(): string | { parentPlaceId: string | null; names: string[] } | null {
+    const chosen = this.value();
+    if (!chosen) {
+      return this.text().trim() || null;
+    }
+    return chosen.kind === 'place' ? chosen.id : { parentPlaceId: chosen.parentPlaceId, names: chosen.names };
+  }
+
   protected onSearch(text: string): void {
     this.text.set(text);
     const q = text.trim();

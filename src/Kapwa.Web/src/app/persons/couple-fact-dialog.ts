@@ -9,6 +9,7 @@ import { switchMap } from 'rxjs';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { SaveState } from '../edit/save-state';
 
@@ -43,13 +44,13 @@ export interface CoupleFactContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class CoupleFactDialog {
+export class CoupleFactDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<CoupleFactContext>();
@@ -62,6 +63,7 @@ export class CoupleFactDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => this.fields().entered(), this.write.saving);
 
   protected save(event: Event): void {
     event.preventDefault();

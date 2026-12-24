@@ -77,8 +77,18 @@ describe('readGuard and editGuard', () => {
     return harness;
   }
 
+  /** Opens `url` with no session, for a page the visitor may not open, which leaves for sign-in and never ends the navigation. */
+  async function sentToSignIn(url: string, publicAccess: boolean): Promise<RouterTestingHarness> {
+    harness ??= await RouterTestingHarness.create();
+    void harness.navigateByUrl(url);
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    (await pendingRequest(http, '/api/access')).flush({ publicAccess });
+    await vi.waitFor(() => expect(location.assign).toHaveBeenCalled());
+    return harness;
+  }
+
   it('lets a visitor read while public access is on and sends a user with no role to the waiting page while it is off', async () => {
-    const visitorWhileOff = await open('/places', null, false);
+    const visitorWhileOff = await sentToSignIn('/places', false);
     expect(location.assign).toHaveBeenCalledTimes(1);
     expect(location.assign).toHaveBeenCalledWith(signInUrl());
     expect(visitorWhileOff.routeNativeElement?.textContent ?? '').not.toContain('places page');
@@ -98,7 +108,7 @@ describe('readGuard and editGuard', () => {
     expect(TestBed.inject(Router).url).toBe('/');
     expect(viewerCreating.routeNativeElement?.textContent).toContain('start page');
 
-    await open('/citations/new', null, true);
+    await sentToSignIn('/citations/new', true);
     expect(location.assign).toHaveBeenCalledTimes(1);
     expect(location.assign).toHaveBeenCalledWith(signInUrl());
   });

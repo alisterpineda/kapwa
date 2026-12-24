@@ -13,6 +13,7 @@ import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { ExternalIdView, NewExternalId } from '../core/models';
 import { externalIdSystems } from '../core/vocabulary';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { SaveState } from '../edit/save-state';
 import { externalIdProblem, suggestedExternalId } from './external-ids';
 
@@ -62,13 +63,13 @@ export interface ExternalIdContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class ExternalIdDialog {
+export class ExternalIdDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<ExternalIdContext>();
@@ -103,6 +104,7 @@ export class ExternalIdDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => this.form.getRawValue(), this.write.saving);
 
   protected take(id: string): void {
     this.form.controls.value.setValue(id);

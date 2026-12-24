@@ -14,6 +14,7 @@ import { associationPhrase, label, readsBothWays } from '../core/labels';
 import { AssociationView } from '../core/models';
 import { associationRoles } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { citationPeople } from '../edit/new-citation-dialog';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
@@ -94,13 +95,13 @@ export interface AssociationContext {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class AssociationDialog {
+export class AssociationDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<AssociationContext & SavesWhileOpen>();
@@ -154,6 +155,10 @@ export class AssociationDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(
+    () => [this.picker()?.entered() ?? null, this.form.getRawValue(), this.side(), this.chooser()?.entered() ?? null],
+    this.write.saving,
+  );
 
   protected save(event: Event): void {
     event.preventDefault();

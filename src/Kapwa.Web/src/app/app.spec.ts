@@ -1,8 +1,10 @@
 import './testing/layout';
+import { MockPlatformLocation } from '@angular/common/testing';
+import { Location, PlatformLocation } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -10,8 +12,12 @@ import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
 import { IssueUpdates } from './core/issue-updates';
 import { Keyboard } from './core/keyboard';
+import { dialogDefaults, routerOptions } from './core/leaving';
 import { SessionService } from './core/session.service';
 import { Toasts } from './core/toasts';
+import { OpenEdits } from './edit/dialog-changes';
+import { NewRecords } from './edit/new-records';
+import { answerDiscardQuestion, cancelDialog, clearOverlays, confirmDialog, dialogDrawn, dialogGone, findButton, typeInto } from './testing/dialog';
 import { openRequest, pendingRequest } from './testing/http';
 import { FakeLiveHub, provideFakeLiveHub } from './testing/live-hub';
 
@@ -27,7 +33,10 @@ describe('App', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideFakeLiveHub(),
-        provideRouter(routes),
+        provideRouter(routes, withRouterConfig(routerOptions)),
+        dialogDefaults,
+        // A history that Back can move in.
+        { provide: PlatformLocation, useClass: MockPlatformLocation },
         {
           provide: BrowserLocation,
           useValue: { assign, href: () => 'http://localhost:4200/', path: () => '/' },
@@ -441,6 +450,208 @@ describe('App', () => {
     await signedIn(TestBed.inject(Router).navigateByUrl('/persons/p1'), fixture);
     expect(document.body.querySelector('app-theme-dialog')).toBeNull();
     expect(document.body.querySelector('.cdk-overlay-backdrop')).toBeNull();
+  });
+
+  describe('leaving a page', () => {
+    const owner = { userId: 'u1', userName: 'owner', role: 'editor' };
+    const dialog = () => document.body.querySelector<HTMLElement>('app-new-person-dialog');
+    const name = () => document.body.querySelector<HTMLInputElement>('#person-name')!;
+    const path = () => TestBed.inject(Location).path();
+    const router = () => TestBed.inject(Router);
+
+    afterEach(() => clearOverlays());
+
+    /** The app with a router that follows the history, at the start page and then at each of `urls`. */
+    async function openAt(...urls: string[]): Promise<ComponentFixture<App>> {
+      const fixture = TestBed.createComponent(App);
+      fixture.autoDetectChanges();
+      router().setUpLocationChangeListener();
+      for (const url of ['/', ...urls]) {
+        await signedIn(router().navigateByUrl(url), fixture);
+      }
+      return fixture;
+    }
+
+    async function openNewPerson(): Promise<void> {
+      TestBed.inject(NewRecords).create('persons');
+      await dialogDrawn('app-new-person-dialog');
+    }
+
+    /** Gives a navigation that asks for nothing the time to be dropped or to end. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it('asks before Back leaves a changed dialog, and keeps the history when the answer is no', async () => {
+      const fixture = await openAt('/persons/p1');
+      await openNewPerson();
+      typeInto('#person-name', 'Ana Reyes');
+
+      TestBed.inject(Location).back();
+      await answerDiscardQuestion('Keep editing');
+      await vi.waitFor(() => expect(path()).toBe('/persons/p1'));
+      await settle();
+      expect(router().url).toBe('/persons/p1');
+      expect(name().value).toBe('Ana Reyes');
+
+      TestBed.inject(Location).back();
+      await answerDiscardQuestion('Discard');
+      (await pendingRequest(http, '/api/auth/me')).flush(owner);
+      await vi.waitFor(() => expect(router().url).toBe('/'));
+      await fixture.whenStable();
+      // The history gives the start page's path as nothing.
+      expect(path()).toBe('');
+      expect(dialog()).toBeNull();
+    });
+
+    it('closes an untouched dialog on Back unasked', async () => {
+      await openAt('/persons/p1');
+      await openNewPerson();
+
+      TestBed.inject(Location).back();
+      (await pendingRequest(http, '/api/auth/me')).flush(owner);
+      await vi.waitFor(() => expect(router().url).toBe('/'));
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(document.body.querySelector(confirmDialog)).toBeNull();
+    });
+
+    it("does not leave the page while a dialog's save is sent", async () => {
+      await openAt('/persons/p1');
+      await openNewPerson();
+      typeInto('#person-name', 'Ana Reyes');
+      findButton(dialog()!, 'Save')!.click();
+      const post = await pendingRequest(http, '/api/persons');
+
+      TestBed.inject(Location).back();
+      await settle();
+      expect(router().url).toBe('/persons/p1');
+      expect(path()).toBe('/persons/p1');
+      expect(dialog()).not.toBeNull();
+      expect(document.body.querySelector(confirmDialog)).toBeNull();
+
+      // The new record's page opens although the dialog that saved it has only just closed.
+      post.flush({ id: 'p9' });
+      (await pendingRequest(http, '/api/auth/me')).flush(owner);
+      await vi.waitFor(() => expect(router().url).toBe('/persons/p9'));
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(document.body.querySelector(confirmDialog)).toBeNull();
+    });
+
+    /** Answers the checks a guard makes once the session has ended and public access is off. */
+    async function sessionEnded(): Promise<void> {
+      (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+      (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
+      await vi.waitFor(() =>
+        expect(assign).toHaveBeenCalledExactlyOnceWith('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/')),
+      );
+      await settle();
+    }
+
+    it('leaves the history alone when Back finds the session ended', async () => {
+      await openAt('/persons/p1');
+
+      TestBed.inject(Location).back();
+      await sessionEnded();
+
+      expect(path()).toBe('');
+    });
+
+    it('asks once when Back finds the session ended behind a changed dialog, and leaves nothing to warn about', async () => {
+      await openAt('/persons/p1');
+      await openNewPerson();
+      typeInto('#person-name', 'Ana Reyes');
+
+      TestBed.inject(Location).back();
+      await answerDiscardQuestion('Discard');
+      await sessionEnded();
+
+      expect(path()).toBe('');
+      expect(TestBed.inject(OpenEdits).changed()).toBe(false);
+      expect(document.body.querySelector(confirmDialog)).toBeNull();
+    });
+
+    it('warns before the tab closes only while a dialog holds a change', async () => {
+      /** Whether the browser would ask before it reloads or closes the tab. */
+      const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      await openAt('/persons/p1');
+      await openNewPerson();
+      expect(warns()).toBe(false);
+      typeInto('#person-name', 'Ana Reyes');
+      expect(warns()).toBe(true);
+      cancelDialog('app-new-person-dialog');
+      await answerDiscardQuestion('Discard');
+      await dialogGone('app-new-person-dialog');
+      expect(warns()).toBe(false);
+
+      await openNewPerson();
+      typeInto('#person-name', 'Ana Reyes');
+      TestBed.inject(Location).back();
+      await answerDiscardQuestion('Discard');
+      expect(warns()).toBe(false);
+      (await pendingRequest(http, '/api/auth/me')).flush(owner);
+      await vi.waitFor(() => expect(router().url).toBe('/'));
+    });
+
+    it("warns before the tab closes while a dialog's save is sent", async () => {
+      await openAt('/persons/p1');
+      await openNewPerson();
+      typeInto('#person-name', 'Ana Reyes');
+      findButton(dialog()!, 'Save')!.click();
+      const post = await pendingRequest(http, '/api/persons');
+      // Taken back while the save is under way, so that the save alone is left to warn about.
+      typeInto('#person-name', '');
+      expect(TestBed.inject(OpenEdits).changed()).toBe(false);
+      expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+      post.flush(null, { status: 500, statusText: 'Server Error' });
+      expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
+    });
+
+    const sheetBackdrop = () => document.body.querySelector('.cdk-overlay-backdrop');
+
+    /** The app gone from a person to a file, with the file's sheet open. */
+    async function openFileSheet(): Promise<ComponentFixture<App>> {
+      const fixture = await openAt('/persons/p1', '/files?file=m1');
+      (await openRequest(http, (r) => r.url === '/api/files/list')).flush({
+        results: [
+          {
+            id: 'm1',
+            sourceId: 's1',
+            contentType: 'application/pdf',
+            byteSize: 2048,
+            uploadedAt: '2026-12-01T10:00:00Z',
+            repositoryIds: [],
+            untrusted: { name: 'Register scan', originalFileName: 'scan.pdf', sourceTitle: 'Baptism register', repositoryNames: [] },
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 50,
+        facets: { type: { jpeg: 0, png: 0, webp: 0, tiff: 0, pdf: 1, zip: 0, other: 0 } },
+      });
+      await vi.waitFor(() => expect(sheetBackdrop()).not.toBeNull());
+      await fixture.whenStable();
+      return fixture;
+    }
+
+    it('goes Back from an open file sheet to the page before', async () => {
+      await openFileSheet();
+
+      TestBed.inject(Location).back();
+      (await pendingRequest(http, '/api/auth/me')).flush(owner);
+      await vi.waitFor(() => expect(router().url).toBe('/persons/p1'));
+      await settle();
+      expect(path()).toBe('/persons/p1');
+      await vi.waitFor(() => expect(sheetBackdrop()).toBeNull());
+    });
+
+    it('opens the file sheet again when the page asked for cannot be loaded', async () => {
+      const fixture = await openFileSheet();
+      const gone = () => Promise.reject(new Error('The page has been replaced by a newer build.'));
+      router().resetConfig([...routes, { path: 'gone', loadComponent: gone }]);
+
+      await expect(router().navigateByUrl('/gone')).rejects.toThrow('newer build');
+      await fixture.whenStable();
+      expect(router().url).toBe('/files?file=m1');
+      await vi.waitFor(() => expect(document.body.querySelector('hlm-sheet-content[data-state="open"]')).not.toBeNull());
+    });
   });
 
   it('keeps an open dialog when a navigation changes only the query or the fragment', async () => {

@@ -9,10 +9,11 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { dateFormsMessage } from './citation-form';
-import { readableDate } from '../core/dates';
+import { dateSpelling, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { DateView } from '../core/models';
 import { turnedPrivacy } from '../core/privacy';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
 
@@ -73,13 +74,13 @@ export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class SourceDialog {
+export class SourceDialog implements EditDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<SourceContext>();
@@ -97,6 +98,10 @@ export class SourceDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => {
+    const fields = this.form.getRawValue();
+    return { ...fields, date: dateSpelling(fields.date) };
+  }, this.write.saving);
 
   protected save(event: Event): void {
     event.preventDefault();

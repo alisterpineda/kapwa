@@ -5,6 +5,32 @@ import { ConfirmHost } from '../edit/confirm-dialog';
 /** Where a confirmation is asked: the alert dialog the app's frame holds. */
 export const confirmDialog = '[role="alertdialog"]';
 
+/** Answers the question a changed dialog asks before it closes, and waits for the question to be gone. */
+export async function answerDiscardQuestion(answer: 'Keep editing' | 'Discard'): Promise<void> {
+  await dialogDrawn(confirmDialog);
+  expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Discard changes?');
+  findButton(document.body.querySelector(confirmDialog)!, answer)!.click();
+  await vi.waitFor(() => {
+    TestBed.tick();
+    expect(document.body.querySelector(confirmDialog)).toBeNull();
+  });
+}
+
+/** Presses the Cancel button of the dialog the selector names. */
+export function cancelDialog(selector: string): void {
+  findButton(document.body.querySelector(selector)!, 'Cancel')!.click();
+  TestBed.tick();
+}
+
+/** Waits for the dialog the selector names to be gone, and checks that nothing was asked on the way. */
+export async function dialogGone(selector: string): Promise<void> {
+  await vi.waitFor(() => {
+    TestBed.tick();
+    expect(document.body.querySelector(selector)).toBeNull();
+  });
+  expect(document.body.querySelector(confirmDialog)).toBeNull();
+}
+
 /** Puts the confirmations' alert dialog on the page, as the app's frame does, for a test that renders a page alone. */
 export function hostConfirmations(): void {
   TestBed.createComponent(ConfirmHost).autoDetectChanges();
@@ -13,6 +39,20 @@ export function hostConfirmations(): void {
 /** Empties the overlays a test drew in the page body, such as dialogs and menus, so none is left for the next test. */
 export function clearOverlays(): void {
   document.body.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
+}
+
+/** Presses Escape, which reaches the dialog on top. */
+export function pressEscape(): void {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  TestBed.tick();
+}
+
+/** Clicks outside the dialog on top, on the backdrop behind it. */
+export function clickOutside(): void {
+  const backdrop = Array.from(document.body.querySelectorAll<HTMLElement>('.cdk-overlay-backdrop')).at(-1)!;
+  backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  backdrop.click();
+  TestBed.tick();
 }
 
 /** What a write that answers with no body is flushed with. */

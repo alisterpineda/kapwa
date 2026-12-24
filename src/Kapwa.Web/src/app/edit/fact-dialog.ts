@@ -12,6 +12,7 @@ import { CitationLinkView, FactView } from '../core/models';
 import { FactBox, factBoxes } from '../core/vocabulary';
 import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
+import { EditDialog, trackChanges } from './dialog-changes';
 import { FactFields, factFieldsForm } from './fact-fields';
 import { existingPlace } from './place-choice';
 import { relatedName } from '../persons/person-lines';
@@ -84,13 +85,13 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
             Delete fact
           </button>
         }
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class FactDialog {
+export class FactDialog implements EditDialog {
   private readonly edits = inject(EditService);
   private readonly confirmations = inject(Confirmations);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
@@ -107,6 +108,7 @@ export class FactDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => [this.fields().entered(), this.chooser()?.entered() ?? null], this.write.saving);
 
   constructor() {
     const fact = this.context;

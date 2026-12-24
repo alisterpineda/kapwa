@@ -13,6 +13,7 @@ import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { PersonView, MemoTarget } from '../core/models';
 import { CitationChooser } from '../edit/citation-chooser';
+import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
@@ -137,13 +138,13 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
       }
       <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class MemoLinkDialog {
+export class MemoLinkDialog implements EditDialog {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
@@ -194,6 +195,13 @@ export class MemoLinkDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(() => ({
+    record: this.record(),
+    choice: this.choice(),
+    // Not the kind: choosing one draws an empty picker, which is nothing picked.
+    person: this.picker()?.entered() ?? null,
+    citations: this.chooser()?.entered() ?? [],
+  }), this.write.saving);
 
   protected chooseKind(kind: LinkKind): void {
     this.kind.set(kind);

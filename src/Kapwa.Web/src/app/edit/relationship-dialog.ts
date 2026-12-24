@@ -14,6 +14,7 @@ import { relatedName } from '../persons/person-lines';
 import { parentChildTypes } from '../core/vocabulary';
 import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
+import { EditDialog, trackChanges } from './dialog-changes';
 import { RelationshipStatusField } from './relationship-status-field';
 import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
@@ -88,13 +89,13 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
             Delete relationship
           </button>
         }
-        <button hlmBtn type="button" variant="outline" (click)="ref.close(undefined)">Cancel</button>
+        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
         <button hlmBtn type="submit" [disabled]="saving()">Save</button>
       </hlm-dialog-footer>
     </form>
   `,
 })
-export class RelationshipDialog {
+export class RelationshipDialog implements EditDialog {
   private readonly edits = inject(EditService);
   private readonly confirmations = inject(Confirmations);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
@@ -114,6 +115,10 @@ export class RelationshipDialog {
   private readonly write = new SaveState();
   protected readonly saving = this.write.saving;
   protected readonly message = this.write.message;
+  readonly changes = trackChanges(
+    () => [this.form.getRawValue(), this.status(), this.chooser()?.entered() ?? null],
+    this.write.saving,
+  );
 
   protected save(event: Event): void {
     event.preventDefault();

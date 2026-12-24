@@ -88,7 +88,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
     }
 
     // Folds the merged person's row of each repeat into the kept person's, which takes the notes of both and every citation and
-    // research note link, and removes it.
+    // memo link, and removes it.
     private async Task CombineRepeatsAsync(MergePlan plan, CancellationToken ct)
     {
         foreach ((Fact fact, Fact kept) in plan.Facts.Repeats)
@@ -122,7 +122,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         }
     }
 
-    // Moves a record's citation links and research note links to the record kept, leaving those whose citation or note the record
+    // Moves a record's citation links and memo links to the record kept, leaving those whose citation or memo the record
     // kept has already, and deletes the record with what is left on it.
     private async Task FoldLinksAsync(MergePlan plan, LinkTarget target, Guid fromId, Guid keptId, CancellationToken ct)
     {
@@ -133,14 +133,14 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             await writes.MoveCitationLinkAsync(link.Id, factId, relationshipId, associationId, ct);
         }
 
-        // Associations have no research note links.
+        // Associations have no memo links.
         if (target != LinkTarget.Association)
         {
-            bool On(ResearchNoteLink link, Guid id) => (target == LinkTarget.Fact ? link.FactId : link.RelationshipId) == id;
-            HashSet<Guid> notes = [.. plan.RowResearchNoteLinks.Where(l => On(l, keptId)).Select(l => l.NoteId)];
-            foreach (ResearchNoteLink link in plan.RowResearchNoteLinks.Where(l => On(l, fromId) && !notes.Contains(l.NoteId)))
+            bool On(MemoLink link, Guid id) => (target == LinkTarget.Fact ? link.FactId : link.RelationshipId) == id;
+            HashSet<Guid> memos = [.. plan.RowMemoLinks.Where(l => On(l, keptId)).Select(l => l.MemoId)];
+            foreach (MemoLink link in plan.RowMemoLinks.Where(l => On(l, fromId) && !memos.Contains(l.MemoId)))
             {
-                await writes.MoveResearchNoteLinkAsync(link.Id, new ResearchNoteTarget(FactId: factId, RelationshipId: relationshipId), ct);
+                await writes.MoveMemoLinkAsync(link.Id, new MemoTarget(FactId: factId, RelationshipId: relationshipId), ct);
             }
         }
 
@@ -200,14 +200,14 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             await writes.MoveCitationNameAsync(citationName.Id, intoId, ct);
         }
 
-        foreach ((ResearchNoteLink link, _) in plan.ResearchNoteLinks.Repeats)
+        foreach ((MemoLink link, _) in plan.MemoLinks.Repeats)
         {
-            await writes.DeleteAsync(RecordTypes.ResearchNoteLink, link.Id, ct);
+            await writes.DeleteAsync(RecordTypes.MemoLink, link.Id, ct);
         }
 
-        foreach (ResearchNoteLink link in plan.ResearchNoteLinks.Moving)
+        foreach (MemoLink link in plan.MemoLinks.Moving)
         {
-            await writes.MoveResearchNoteLinkAsync(link.Id, new ResearchNoteTarget(PersonId: intoId), ct);
+            await writes.MoveMemoLinkAsync(link.Id, new MemoTarget(PersonId: intoId), ct);
         }
     }
 
@@ -347,7 +347,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             .Where(n => n.PersonId != null && both.Contains(n.PersonId.Value))
             .OrderBy(n => n.Id)
             .ToListAsync(ct);
-        List<ResearchNoteLink> noteLinks = await db.ResearchNoteLinks.AsNoTracking()
+        List<MemoLink> memoLinks = await db.MemoLinks.AsNoTracking()
             .Where(l => l.PersonId != null && both.Contains(l.PersonId.Value))
             .OrderBy(l => l.Id)
             .ToListAsync(ct);
@@ -402,7 +402,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
                 || (l.RelationshipId != null && endingRelationshipIds.Contains(l.RelationshipId.Value))
                 || (l.AssociationId != null && endingAssociationIds.Contains(l.AssociationId.Value)))
             .ToListAsync(ct);
-        List<ResearchNoteLink> rowNoteLinks = await db.ResearchNoteLinks.AsNoTracking()
+        List<MemoLink> rowMemoLinks = await db.MemoLinks.AsNoTracking()
             .Where(l => (l.FactId != null && endingFactIds.Contains(l.FactId.Value))
                 || (l.RelationshipId != null && endingRelationshipIds.Contains(l.RelationshipId.Value)))
             .ToListAsync(ct);
@@ -416,10 +416,10 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             [.. externalIds.Where(e => e.PersonId == personId)],
             [.. externalIds.Where(e => e.PersonId == intoPersonId)],
             (a, b) => a.System == b.System && a.Value == b.Value);
-        MergeRows<ResearchNoteLink> noteLinkRows = AlreadyThere(
-            [.. noteLinks.Where(l => l.PersonId == personId)],
-            [.. noteLinks.Where(l => l.PersonId == intoPersonId)],
-            (a, b) => a.NoteId == b.NoteId);
+        MergeRows<MemoLink> memoLinkRows = AlreadyThere(
+            [.. memoLinks.Where(l => l.PersonId == personId)],
+            [.. memoLinks.Where(l => l.PersonId == intoPersonId)],
+            (a, b) => a.MemoId == b.MemoId);
 
         List<CitationName> personCitationNames = [.. citationNames.Where(n => n.PersonId == personId)];
         List<Guid> namingBoth =
@@ -457,12 +457,12 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             nameRows.Moving.Count,
             externalIdRows.Moving.Count,
             personCitationNames.Select(n => n.CitationId).Distinct().Count(),
-            noteLinkRows.Moving.Count);
+            memoLinkRows.Moving.Count);
 
         TreeRecord[] read =
         [
             person, into, .. names, .. facts, .. participants, .. relationships, .. associations, .. externalIds, .. citationNames,
-            .. noteLinks, .. citationLinks, .. rowNoteLinks,
+            .. memoLinks, .. citationLinks, .. rowMemoLinks,
         ];
         string fingerprint = Issue.FingerprintOf(
             [.. read.Select(r => $"{RecordTypes.For(r.GetType())}:{r.Id}:{r.Version}").Order(StringComparer.Ordinal)]);
@@ -476,13 +476,13 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             Associations: associationRows,
             Names: nameRows,
             ExternalIds: externalIdRows,
-            ResearchNoteLinks: noteLinkRows,
+            MemoLinks: memoLinkRows,
             FactParticipants: [.. participants.Where(p => p.PersonId == personId && !tiedFacts.Contains(p.FactId))],
             OwnFacts: ownFacts,
             IntoOwnFacts: intoOwnFacts,
             CitationNames: personCitationNames,
             CitationLinks: citationLinks,
-            RowResearchNoteLinks: rowNoteLinks,
+            RowMemoLinks: rowMemoLinks,
             Differences: differences,
             CitationIdsNamingBoth: namingBoth,
             Moved: moved,
@@ -558,7 +558,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         MergeRows<Association> Associations,
         MergeRows<PersonName> Names,
         MergeRows<ExternalId> ExternalIds,
-        MergeRows<ResearchNoteLink> ResearchNoteLinks,
+        MergeRows<MemoLink> MemoLinks,
         // The merged person's rows on their facts.
         IReadOnlyList<FactParticipant> FactParticipants,
         // The facts that are each person's own, in order.
@@ -567,7 +567,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         IReadOnlyList<CitationName> CitationNames,
         // The links of every tie and of both rows of every repeat.
         IReadOnlyList<CitationLink> CitationLinks,
-        IReadOnlyList<ResearchNoteLink> RowResearchNoteLinks,
+        IReadOnlyList<MemoLink> RowMemoLinks,
         PersonMergeDifferences Differences,
         IReadOnlyList<Guid> CitationIdsNamingBoth,
         PersonMergeMoves Moved,

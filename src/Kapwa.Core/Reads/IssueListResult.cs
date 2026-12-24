@@ -27,7 +27,7 @@ public sealed record IssueView(
     UntrustedIssueText Untrusted);
 
 // Records lists every record the issue involves, the one it is about first, and any of them can be of any type, such as
-// fact or holding. An issue's own Record is one with a page: person, place, source, citation, repository or research_note.
+// fact or holding. An issue's own Record is one with a page: person, place, source, citation, repository or memo.
 public sealed record IssueRecordView(string Type, Guid Id);
 
 // People holds the names of PersonIds and Records what the records are called, each in the same order.

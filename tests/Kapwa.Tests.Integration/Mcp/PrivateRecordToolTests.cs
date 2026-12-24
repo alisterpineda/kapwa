@@ -20,14 +20,14 @@ public class PrivateRecordToolTests(PostgresFixture postgres)
             """, ct);
         Guid sourceId = added.GetProperty("sourceId").GetGuid();
         Guid citationId = added.GetProperty("citationId").GetGuid();
-        Guid noteId = (await McpTestClient.CallOkAsync(client, "create_research_note", """{"title": "Who was buried?"}""", ct))
-            .GetProperty("noteId").GetGuid();
+        Guid memoId = (await McpTestClient.CallOkAsync(client, "create_memo", """{"title": "Who was buried?"}""", ct))
+            .GetProperty("memoId").GetGuid();
 
         foreach ((string update, string read, string id, string change) in new[]
         {
             ("update_source", "get_source", $"\"sourceId\": \"{sourceId}\"", "\"title\": \"Burials\""),
             ("update_citation", "get_citation", $"\"citationId\": \"{citationId}\"", "\"notes\": \"Checked.\""),
-            ("update_research_note", "get_research_note", $"\"noteId\": \"{noteId}\"", "\"title\": \"Who was buried first?\""),
+            ("update_memo", "get_memo", $"\"memoId\": \"{memoId}\"", "\"title\": \"Who was buried first?\""),
         })
         {
             Assert.False(await IsPrivateAsync());
@@ -46,7 +46,7 @@ public class PrivateRecordToolTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_source_a_citation_and_a_note_are_created_private()
+    public async Task A_source_a_citation_and_a_memo_are_created_private()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
@@ -56,15 +56,15 @@ public class PrivateRecordToolTests(PostgresFixture postgres)
         JsonElement added = await McpTestClient.CallOkAsync(client, "add_citation", """
             {"source": {"title": "Family letters", "isPrivate": true}, "citation": {"locator": "no. 2", "isPrivate": true}, "names": [], "facts": [], "relationships": []}
             """, ct);
-        JsonElement note = await McpTestClient.CallOkAsync(
-            client, "create_research_note", """{"title": "Who wrote the letters?", "isPrivate": true}""", ct);
+        JsonElement memo = await McpTestClient.CallOkAsync(
+            client, "create_memo", """{"title": "Who wrote the letters?", "isPrivate": true}""", ct);
 
         JsonElement citation = await McpTestClient.CallOkAsync(
             client, "get_citation", $$$"""{"citationId": "{{{added.GetProperty("citationId").GetGuid()}}}"}""", ct);
         Assert.True(citation.GetProperty("isPrivate").GetBoolean());
         Assert.True(citation.GetProperty("source").GetProperty("isPrivate").GetBoolean());
         JsonElement read = await McpTestClient.CallOkAsync(
-            client, "get_research_note", $$$"""{"noteId": "{{{note.GetProperty("noteId").GetGuid()}}}"}""", ct);
+            client, "get_memo", $$$"""{"memoId": "{{{memo.GetProperty("memoId").GetGuid()}}}"}""", ct);
         Assert.True(read.GetProperty("isPrivate").GetBoolean());
     }
 }

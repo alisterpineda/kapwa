@@ -12,7 +12,7 @@ import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, no
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
-import { answerLinkedResearch } from '../testing/research-note';
+import { answerLinkedMemos } from '../testing/memo';
 import { Toasts } from '../core/toasts';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 
@@ -82,7 +82,7 @@ describe('SourcePage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     if (body) {
-      await answerLinkedResearch(http);
+      await answerLinkedMemos(http);
       await harness.fixture.whenStable();
       harness.detectChanges();
     }

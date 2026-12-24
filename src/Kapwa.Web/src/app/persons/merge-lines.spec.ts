@@ -46,7 +46,7 @@ function preview(
     differences: { sex: false, photo: false, name: false, notes: false, facts: [] },
     removed: { relationshipIds: [], factIds: [], associationIds: [], ...removed },
     citationIdsNamingBoth: [],
-    moved: { facts: 0, relationships: 0, associations: 0, names: 0, externalIds: 0, citations: 0, researchNotes: 0, ...moved },
+    moved: { facts: 0, relationships: 0, associations: 0, names: 0, externalIds: 0, citations: 0, memos: 0, ...moved },
     combined: { facts: 0, relationships: 0, associations: 0, ...combined },
   };
 }
@@ -93,8 +93,8 @@ describe('merge lines', () => {
     );
     expect(mergeSummary(preview({}, {}, { facts: 1 }))).toBe('Moves 1 fact.');
     expect(mergeSummary(preview({}, {}, {}, { facts: 1 }))).toBe('Combines 1 repeated fact.');
-    expect(mergeSummary(preview({}, {}, { associations: 1, names: 2, externalIds: 1, researchNotes: 2 }, { facts: 2, relationships: 1, associations: 1 }))).toBe(
-      'Moves 1 association, 2 names, 1 external ID and 2 research notes. Combines 2 repeated facts, 1 repeated relationship and 1 repeated association.',
+    expect(mergeSummary(preview({}, {}, { associations: 1, names: 2, externalIds: 1, memos: 2 }, { facts: 2, relationships: 1, associations: 1 }))).toBe(
+      'Moves 1 association, 2 names, 1 external ID and 2 memos. Combines 2 repeated facts, 1 repeated relationship and 1 repeated association.',
     );
     expect(mergeSummary(preview())).toBe('Nothing moves.');
   });

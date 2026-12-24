@@ -10,19 +10,19 @@ namespace Kapwa.Core.Reads;
 // What more than one read service needs to build its views the same way.
 internal static class ReadQueries
 {
-    // The research note links that are about any of the people: to one of them, to a fact they are on in any role or to a
+    // The memo links that are about any of the people: to one of them, to a fact they are on in any role or to a
     // relationship with them at either end.
-    public static IQueryable<ResearchNoteLink> ResearchNoteLinksAbout(KapwaDbContext db, Guid[] personIds) =>
-        db.ResearchNoteLinks.Where(l => (l.PersonId != null && personIds.Contains(l.PersonId.Value))
+    public static IQueryable<MemoLink> MemoLinksAbout(KapwaDbContext db, Guid[] personIds) =>
+        db.MemoLinks.Where(l => (l.PersonId != null && personIds.Contains(l.PersonId.Value))
             || db.FactParticipants.Any(p => p.FactId == l.FactId && personIds.Contains(p.PersonId))
             || db.Relationships.Any(r => r.Id == l.RelationshipId && (personIds.Contains(r.FromPersonId) || personIds.Contains(r.ToPersonId))));
 
-    // The number the next citation a note links to takes: one past the highest the note has given, removed links included,
+    // The number the next citation a memo links to takes: one past the highest the memo has given, removed links included,
     // so a number is never given twice.
-    public static async Task<int> NextCitationNumberAsync(KapwaDbContext db, Guid noteId, CancellationToken ct) =>
-        (await db.ResearchNoteLinks
+    public static async Task<int> NextCitationNumberAsync(KapwaDbContext db, Guid memoId, CancellationToken ct) =>
+        (await db.MemoLinks
             .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
-            .Where(l => l.NoteId == noteId)
+            .Where(l => l.MemoId == memoId)
             .MaxAsync(l => l.Number, ct) ?? 0) + 1;
 
     // Each person's first name as written, by the names' order; a person with no name has no item.

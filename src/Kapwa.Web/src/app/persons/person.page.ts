@@ -14,7 +14,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, ResearchNoteTableItem } from '../core/models';
+import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, MemoTableItem } from '../core/models';
 import { label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -27,7 +27,7 @@ import { RelationshipDialog, relationshipContext } from '../edit/relationship-di
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
 import { RailNotes } from '../core/rail-notes';
-import { LinkedResearch } from '../research/linked-research';
+import { LinkedMemos } from '../memos/linked-memos';
 import { AssociationDialog } from './association-dialog';
 import { AssociationsRail } from './associations-rail';
 import { FamilyRail } from './family-rail';
@@ -46,7 +46,7 @@ import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedResearch],
+  imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous })],
   templateUrl: './person.page.html',
 })
@@ -70,12 +70,12 @@ export class PersonPage {
   );
   protected readonly readyPerson = readyValue(this.state);
 
-  /** The research notes last read, and whose they are: a fact two people share must not show one's on the other's page. */
-  private readonly keptResearch = signal<{ personId: string; notes: ResearchNoteTableItem[] } | null>(null);
-  /** The research notes linked to the person shown, none until they are read. */
-  protected readonly research = computed(() => {
-    const kept = this.keptResearch();
-    return kept && kept.personId === this.readyPerson()?.id ? kept.notes : [];
+  /** The memos last read, and whose they are: a fact two people share must not show one's on the other's page. */
+  private readonly keptMemos = signal<{ personId: string; memos: MemoTableItem[] } | null>(null);
+  /** The memos linked to the person shown, none until they are read. */
+  protected readonly memos = computed(() => {
+    const kept = this.keptMemos();
+    return kept && kept.personId === this.readyPerson()?.id ? kept.memos : [];
   });
 
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
@@ -104,8 +104,8 @@ export class PersonPage {
     });
   }
 
-  protected keepResearch(personId: string, notes: ResearchNoteTableItem[]): void {
-    this.keptResearch.set({ personId, notes });
+  protected keepMemos(personId: string, memos: MemoTableItem[]): void {
+    this.keptMemos.set({ personId, memos });
   }
 
   protected editDetails(person: PersonView): void {

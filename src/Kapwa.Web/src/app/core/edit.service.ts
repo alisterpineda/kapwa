@@ -22,8 +22,8 @@ import {
   PhotoFrameView,
   PlaceDetails,
   RepositoryDetails,
-  ResearchNoteDetails,
-  ResearchNoteTarget,
+  MemoDetails,
+  MemoTarget,
   SavedCitation,
   SourceSave,
   UnsupportedChoice,
@@ -135,27 +135,27 @@ export class EditService {
     return this.http.delete<void>(`/api/repositories/${repositoryId}`);
   }
 
-  /** Creates a research note, linked to each record in `links`; its citations are numbered from 1 in the order given. */
-  createResearchNote(note: ResearchNoteDetails, links: ResearchNoteTarget[] = []): Observable<{ id: string }> {
-    return this.http.post<{ id: string }>('/api/research-notes', { ...note, links });
+  /** Creates a memo, linked to each record in `links`; its citations are numbered from 1 in the order given. */
+  createMemo(memo: MemoDetails, links: MemoTarget[] = []): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/memos', { ...memo, links });
   }
 
-  updateResearchNote(noteId: string, note: ResearchNoteDetails): Observable<void> {
-    return this.http.put<void>(`/api/research-notes/${noteId}`, note);
+  updateMemo(memoId: string, memo: MemoDetails): Observable<void> {
+    return this.http.put<void>(`/api/memos/${memoId}`, memo);
   }
 
-  deleteResearchNote(noteId: string): Observable<void> {
-    return this.http.delete<void>(`/api/research-notes/${noteId}`);
+  deleteMemo(memoId: string): Observable<void> {
+    return this.http.delete<void>(`/api/memos/${memoId}`);
   }
 
-  /** Links a research note to each record given, in one request, and answers the links' IDs in the same order. */
-  addResearchNoteLinks(noteId: string, links: ResearchNoteTarget[]): Observable<{ ids: string[] }> {
-    return this.http.post<{ ids: string[] }>(`/api/research-notes/${noteId}/links`, { links });
+  /** Links a memo to each record given, in one request, and answers the links' IDs in the same order. */
+  addMemoLinks(memoId: string, links: MemoTarget[]): Observable<{ ids: string[] }> {
+    return this.http.post<{ ids: string[] }>(`/api/memos/${memoId}/links`, { links });
   }
 
-  /** Removes one link from a research note, a link another note holds to it included. */
-  removeResearchNoteLink(noteId: string, linkId: string): Observable<void> {
-    return this.http.delete<void>(`/api/research-notes/${noteId}/links/${linkId}`);
+  /** Removes one link from a memo, a link another memo holds to it included. */
+  removeMemoLink(memoId: string, linkId: string): Observable<void> {
+    return this.http.delete<void>(`/api/memos/${memoId}/links/${linkId}`);
   }
 
   /** Saves a new citation whole: its source, locators, names, facts and relationships, in one request. */

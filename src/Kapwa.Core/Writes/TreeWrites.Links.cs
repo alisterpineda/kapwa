@@ -39,8 +39,8 @@ public partial class TreeWrites
         [RecordTypes.Source] = (w, id, ct) => w.DeleteRowAsync<Source>(id, w.SourceInUseAsync, ct),
         [RecordTypes.Holding] = (w, id, ct) => w.DeleteRowAsync<Holding>(id, w.HoldingInUseAsync, ct),
         [RecordTypes.Repository] = (w, id, ct) => w.DeleteRowAsync<Repository>(id, w.RepositoryInUseAsync, ct),
-        [RecordTypes.ResearchNote] = (w, id, ct) => w.DeleteResearchNoteAsync(id, ct),
-        [RecordTypes.ResearchNoteLink] = (w, id, ct) => w.DeleteRowAsync<ResearchNoteLink>(id, null, ct),
+        [RecordTypes.Memo] = (w, id, ct) => w.DeleteMemoAsync(id, ct),
+        [RecordTypes.MemoLink] = (w, id, ct) => w.DeleteRowAsync<MemoLink>(id, null, ct),
     };
 
     private static readonly string[] DeletableRecordTypes = [.. Deleters.Keys];
@@ -187,14 +187,14 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    // Soft-deletes the record of a type that can be deleted, refused while a live row still points at it. Research notes'
+    // Soft-deletes the record of a type that can be deleted, refused while a live row still points at it. Memos'
     // links to it do not hold it: they are removed first, and a refusal rolls their removal back with the run.
     public async Task DeleteAsync(string recordType, Guid id, CancellationToken ct)
     {
         RequireRun();
         CheckDeletableType(recordType);
 
-        if (ResearchNoteLinksTo.TryGetValue(recordType, out Func<Guid, Expression<Func<ResearchNoteLink, bool>>>? linksTo))
+        if (MemoLinksTo.TryGetValue(recordType, out Func<Guid, Expression<Func<MemoLink, bool>>>? linksTo))
         {
             await DeleteRowsAsync(linksTo(id), ct);
         }

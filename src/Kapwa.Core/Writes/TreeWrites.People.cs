@@ -113,7 +113,7 @@ public partial class TreeWrites
             throw new WriteRejectedException("invalid_merge", "A person cannot be merged into themselves.");
         }
 
-        if (await PersonInUseAsync(person) || await db.ResearchNoteLinks.AnyAsync(l => l.PersonId == person.Id, ct))
+        if (await PersonInUseAsync(person) || await db.MemoLinks.AnyAsync(l => l.PersonId == person.Id, ct))
         {
             throw new WriteRejectedException("record_in_use", "The person is still used by other records and cannot be merged.");
         }

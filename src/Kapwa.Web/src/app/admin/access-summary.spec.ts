@@ -7,7 +7,7 @@ const visible: AudienceSettingsView = { level: 'visible', sourceFiles: false };
 describe('visitorAccessSummary', () => {
   it('says how a masked person shows, then whether source files show', () => {
     const living =
-      "Living people will show as 'Living' and their surname, with their sex and family ties. Citations and research notes about them show unless they are private.";
+      "Living people will show as 'Living' and their surname, with their sex and family ties. Citations and memos about them show unless they are private.";
     expect(visitorAccessSummary(masked)).toBe(
       `Anyone with this site's address will be able to read the tree without signing in. ${living} No source files will show. ${copiesPersist}`,
     );

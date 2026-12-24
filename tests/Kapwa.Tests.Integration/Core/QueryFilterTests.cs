@@ -20,7 +20,7 @@ public class QueryFilterTests(PostgresFixture postgres)
     {
         [typeof(Source)] = SoftDeleteAndPrivate,
         [typeof(Citation)] = SoftDeleteAndPrivate,
-        [typeof(ResearchNote)] = SoftDeleteAndPrivate,
+        [typeof(Memo)] = SoftDeleteAndPrivate,
         [typeof(User)] = [],
         [typeof(AuditEntry)] = [],
         [typeof(IdentityUserClaim<Guid>)] = [],

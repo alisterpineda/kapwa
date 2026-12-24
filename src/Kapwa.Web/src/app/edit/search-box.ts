@@ -19,7 +19,7 @@ interface Option<T> {
 /**
  * A labelled box that runs `search` while the user types and offers what it finds in a list beneath, each by its title
  * with an optional line under it. An optional last option, such as "New source", reports the typed text instead.
- * `Typeahead` and the research note picker are this box over their own searches.
+ * `Typeahead` and the memo picker are this box over their own searches.
  */
 @Component({
   selector: 'app-search-box',

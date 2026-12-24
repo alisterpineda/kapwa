@@ -47,7 +47,7 @@ const levels: { value: Level; label: string; hint: string }[] = [
         <hlm-field-description>{{ levelHint() }}</hlm-field-description>
         @if (value().level === 'masked') {
           <hlm-field-description>
-            Citations and research notes about living people show unless they are private. Check them in
+            Citations and memos about living people show unless they are private. Check them in
             <a routerLink="/issues">Issues</a>.
           </hlm-field-description>
         }

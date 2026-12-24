@@ -22,8 +22,8 @@ const stubPaths = [
   'citations',
   'citations/new',
   'citations/:id',
-  'research',
-  'research/:id',
+  'memos',
+  'memos/:id',
   'places',
   'places/:id',
   'sources',
@@ -39,10 +39,10 @@ const actionLabels = [
   'New place',
   'New source',
   'New repository',
-  'New research note',
+  'New memo',
   'Go to People',
   'Go to Citations',
-  'Go to Research notes',
+  'Go to Memos',
   'Go to Issues',
   'Go to Places',
   'Go to Sources',
@@ -203,7 +203,7 @@ describe('CommandPalette', () => {
       return {
         persons: none('person'),
         citations: { results: [], truncated: false },
-        researchNotes: none('research_note'),
+        memos: none('memo'),
         places: none('place'),
         sources: none('source'),
         repositories: none('repository'),
@@ -360,16 +360,16 @@ describe('CommandPalette', () => {
       await vi.waitFor(() => expect(commandItems()).toHaveLength(0));
     });
 
-    it('opens a research note found by its title', async () => {
+    it('opens a memo found by its title', async () => {
       await openedWithTimers();
       await search('bapt');
       requests('bapt')[0].flush(
-        answer({ researchNotes: group('research_note', [hit('n1', { nameAsWritten: 'Baptism search' })]) }),
+        answer({ memos: group('memo', [hit('n1', { nameAsWritten: 'Baptism search' })]) }),
       );
       await settle();
 
       row('Baptism search').click();
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/research/n1'));
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/memos/n1'));
       await vi.waitFor(() => expect(commandItems()).toHaveLength(0));
     });
 

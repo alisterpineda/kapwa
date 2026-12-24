@@ -15,10 +15,10 @@ using static Kapwa.Tests.Integration.Support.LivingSettings;
 
 namespace Kapwa.Tests.Integration.Rest;
 
-public class ResearchNoteListTests(PostgresFixture postgres)
+public class MemoListTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task The_list_searches_filters_sorts_and_pages_notes_and_counts_those_the_reader_may_see()
+    public async Task The_list_searches_filters_sorts_and_pages_memos_and_counts_those_the_reader_may_see()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -34,7 +34,7 @@ public class ResearchNoteListTests(PostgresFixture postgres)
         // Added in this order; by title they read third, first, second, and by date second, first.
         Guid first = await WebTestClient.CreateAsync(
             web,
-            "/api/research-notes",
+            "/api/memos",
             new
             {
                 title = "Baptism of Ana",
@@ -45,7 +45,7 @@ public class ResearchNoteListTests(PostgresFixture postgres)
             ct);
         Guid second = await WebTestClient.CreateAsync(
             web,
-            "/api/research-notes",
+            "/api/memos",
             new
             {
                 title = "Cruz parents",
@@ -56,7 +56,7 @@ public class ResearchNoteListTests(PostgresFixture postgres)
             ct);
         Guid third = await WebTestClient.CreateAsync(
             web,
-            "/api/research-notes",
+            "/api/memos",
             new
             {
                 title = "Archive visit",
@@ -66,7 +66,7 @@ public class ResearchNoteListTests(PostgresFixture postgres)
             ct);
 
         Task<JsonElement> ListAsync(HttpClient client, string query) =>
-            WebTestClient.GetOkAsync(client, $"/api/research-notes/list?{query}", ct);
+            WebTestClient.GetOkAsync(client, $"/api/memos/list?{query}", ct);
 
         static Guid[] Ids(JsonElement list) =>
             list.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
@@ -96,7 +96,7 @@ public class ResearchNoteListTests(PostgresFixture postgres)
         Assert.Empty(IdsIn(row, "relationshipIds"));
         Assert.Equal([seed.Relationship], IdsIn(all.GetProperty("results")[1], "relationshipIds"));
 
-        // Sorting; the undated note is last by date in both directions.
+        // Sorting; the undated memo is last by date in both directions.
         await AssertFindsAsync("sort=added&dir=asc", first, second, third);
         await AssertFindsAsync("sort=title", third, first, second);
         await AssertFindsAsync("sort=title&dir=desc", second, first, third);
@@ -134,12 +134,12 @@ public class ResearchNoteListTests(PostgresFixture postgres)
             "state=done", "sort=bad", "sourceId=x", $"personId={seed.Child}&personId={seed.Parent}", "page=0", "pageSize=201",
         })
         {
-            HttpResponseMessage refused = await web.GetAsync($"/api/research-notes/list?{bad}", ct);
+            HttpResponseMessage refused = await web.GetAsync($"/api/memos/list?{bad}", ct);
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
 
-        // A viewer from whom living people are masked counts and finds the note that links to one, though not by that person.
+        // A viewer from whom living people are masked counts and finds the memo that links to one, though not by that person.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("masked"), ct)).StatusCode);
 
         JsonElement seen = await ListAsync(viewerWeb, "");

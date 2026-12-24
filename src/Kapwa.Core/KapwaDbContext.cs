@@ -9,7 +9,7 @@ namespace Kapwa.Core;
 
 public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
-    // Whether this context's reads leave out private sources, citations and research notes, which only editors and admins
+    // Whether this context's reads leave out private sources, citations and memos, which only editors and admins
     // read; ReadAudience sets it. A private source does not by itself hide the rows under it, so a read that reaches a
     // citation, a file or an image checks that its source is there too.
     public bool HidesPrivate { get; set; }
@@ -45,9 +45,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Holding> Holdings => Set<Holding>();
 
-    public DbSet<ResearchNote> ResearchNotes => Set<ResearchNote>();
+    public DbSet<Memo> Memos => Set<Memo>();
 
-    public DbSet<ResearchNoteLink> ResearchNoteLinks => Set<ResearchNoteLink>();
+    public DbSet<MemoLink> MemoLinks => Set<MemoLink>();
 
     public DbSet<DismissedIssue> DismissedIssues => Set<DismissedIssue>();
 
@@ -226,50 +226,50 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
                 .HasFilter("\"DeletedAt\" IS NULL");
         });
 
-        ConfigureTreeRecord<ResearchNote>(modelBuilder, note =>
+        ConfigureTreeRecord<Memo>(modelBuilder, memo =>
         {
-            note.Property(n => n.Title).HasMaxLength(TextLimits.Short);
-            note.Property(n => n.State).HasMaxLength(16);
-            note.Property(n => n.IsPrivate).HasDefaultValue(false);
-            note.HasQueryFilter(QueryFilterNames.Private, n => !HidesPrivate || !n.IsPrivate);
-            ConfigureDated(note);
+            memo.Property(m => m.Title).HasMaxLength(TextLimits.Short);
+            memo.Property(m => m.State).HasMaxLength(16);
+            memo.Property(m => m.IsPrivate).HasDefaultValue(false);
+            memo.HasQueryFilter(QueryFilterNames.Private, m => !HidesPrivate || !m.IsPrivate);
+            ConfigureDated(memo);
         });
 
-        ConfigureTreeRecord<ResearchNoteLink>(modelBuilder, link =>
+        ConfigureTreeRecord<MemoLink>(modelBuilder, link =>
         {
-            link.HasOne<ResearchNote>().WithMany().HasForeignKey(l => l.NoteId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Memo>().WithMany().HasForeignKey(l => l.MemoId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Person>().WithMany().HasForeignKey(l => l.PersonId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Fact>().WithMany().HasForeignKey(l => l.FactId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Relationship>().WithMany().HasForeignKey(l => l.RelationshipId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Citation>().WithMany().HasForeignKey(l => l.CitationId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Source>().WithMany().HasForeignKey(l => l.SourceId).OnDelete(DeleteBehavior.Restrict);
             link.HasOne<Repository>().WithMany().HasForeignKey(l => l.RepositoryId).OnDelete(DeleteBehavior.Restrict);
-            link.HasOne<ResearchNote>().WithMany().HasForeignKey(l => l.LinkedNoteId).OnDelete(DeleteBehavior.Restrict);
-            link.HasIndex(l => l.NoteId);
+            link.HasOne<Memo>().WithMany().HasForeignKey(l => l.LinkedMemoId).OnDelete(DeleteBehavior.Restrict);
+            link.HasIndex(l => l.MemoId);
             link.HasIndex(l => l.PersonId);
             link.HasIndex(l => l.FactId);
             link.HasIndex(l => l.RelationshipId);
             link.HasIndex(l => l.CitationId);
             link.HasIndex(l => l.SourceId);
             link.HasIndex(l => l.RepositoryId);
-            link.HasIndex(l => l.LinkedNoteId);
-            // A note links a record once.
-            link.HasIndex(l => new { l.NoteId, l.PersonId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"PersonId\" IS NOT NULL");
-            link.HasIndex(l => new { l.NoteId, l.FactId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
-            link.HasIndex(l => new { l.NoteId, l.RelationshipId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
-            link.HasIndex(l => new { l.NoteId, l.CitationId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
-            link.HasIndex(l => new { l.NoteId, l.SourceId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
-            link.HasIndex(l => new { l.NoteId, l.RepositoryId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RepositoryId\" IS NOT NULL");
-            link.HasIndex(l => new { l.NoteId, l.LinkedNoteId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"LinkedNoteId\" IS NOT NULL");
+            link.HasIndex(l => l.LinkedMemoId);
+            // A memo links a record once.
+            link.HasIndex(l => new { l.MemoId, l.PersonId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"PersonId\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.FactId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"FactId\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.RelationshipId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RelationshipId\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.CitationId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"CitationId\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.SourceId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"SourceId\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.RepositoryId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"RepositoryId\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.LinkedMemoId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL AND \"LinkedMemoId\" IS NOT NULL");
             // Over deleted links too, so a removed citation's number is never given again.
-            link.HasIndex(l => new { l.NoteId, l.Number }).IsUnique().HasFilter("\"Number\" IS NOT NULL");
+            link.HasIndex(l => new { l.MemoId, l.Number }).IsUnique().HasFilter("\"Number\" IS NOT NULL");
             link.ToTable(t =>
             {
                 t.HasCheckConstraint(
-                    "CK_ResearchNoteLinks_OneTarget",
-                    "(CASE WHEN \"PersonId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"CitationId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"SourceId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RepositoryId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"LinkedNoteId\" IS NULL THEN 0 ELSE 1 END) = 1");
-                t.HasCheckConstraint("CK_ResearchNoteLinks_NumberedCitation", "(\"Number\" IS NULL) = (\"CitationId\" IS NULL)");
-                t.HasCheckConstraint("CK_ResearchNoteLinks_NotItself", "\"LinkedNoteId\" <> \"NoteId\"");
+                    "CK_MemoLinks_OneTarget",
+                    "(CASE WHEN \"PersonId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"FactId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RelationshipId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"CitationId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"SourceId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"RepositoryId\" IS NULL THEN 0 ELSE 1 END) + (CASE WHEN \"LinkedMemoId\" IS NULL THEN 0 ELSE 1 END) = 1");
+                t.HasCheckConstraint("CK_MemoLinks_NumberedCitation", "(\"Number\" IS NULL) = (\"CitationId\" IS NULL)");
+                t.HasCheckConstraint("CK_MemoLinks_NotItself", "\"LinkedMemoId\" <> \"MemoId\"");
             });
         });
 

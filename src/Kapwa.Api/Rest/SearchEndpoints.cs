@@ -30,7 +30,7 @@ public static class SearchEndpoints
         app.MapGet("/api/files/list", ListFilesAsync).RequireTreeRead();
         app.MapGet("/api/files/list/repositories", ListFileRepositoriesAsync).RequireTreeRead();
         app.MapGet("/api/files/list/sources", ListFileSourcesAsync).RequireTreeRead();
-        app.MapGet("/api/research-notes/list", ListResearchNotesAsync).RequireTreeRead();
+        app.MapGet("/api/memos/list", ListMemosAsync).RequireTreeRead();
         return app;
     }
 
@@ -112,8 +112,8 @@ public static class SearchEndpoints
             ActorClaims.ToReadActor(user), FileListQuery.Parse(parameters), ListQuery.ParseFind(parameters), ct));
     }
 
-    private static async Task<IResult> ListResearchNotesAsync(ClaimsPrincipal user, ResearchNoteListService notes, HttpRequest request, CancellationToken ct) =>
-        Results.Ok(await notes.ListAsync(ActorClaims.ToReadActor(user), ResearchNoteListQuery.Parse(ListParameters.Of(request)), ct));
+    private static async Task<IResult> ListMemosAsync(ClaimsPrincipal user, MemoListService memos, HttpRequest request, CancellationToken ct) =>
+        Results.Ok(await memos.ListAsync(ActorClaims.ToReadActor(user), MemoListQuery.Parse(ListParameters.Of(request)), ct));
 
     // With externalIdSystem and externalId in place of q, everyone who carries that external ID.
     private static async Task<IResult> SearchAsync(

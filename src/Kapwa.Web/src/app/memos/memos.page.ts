@@ -16,17 +16,17 @@ import { ListControllerColumn, createListController } from '../core/list-control
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { SessionService } from '../core/session.service';
-import { researchNoteStates } from '../core/vocabulary';
+import { memoStates } from '../core/vocabulary';
 import { NewRecords } from '../edit/new-records';
 
-export const researchPageSize = 50;
-export const researchColumnsKey = 'kapwa.research.columns';
+export const memosPageSize = 50;
+export const memosColumnsKey = 'kapwa.memos.columns';
 
 type SortKey = 'title' | 'date' | 'added';
 type ColumnKey = 'state' | 'date' | 'added';
 
-// "none" picks the notes that have no state.
-const stateValues: readonly string[] = [...researchNoteStates, 'none'];
+// "none" picks the memos that have no state.
+const stateValues: readonly string[] = [...memoStates, 'none'];
 // The list sends no counts, so the options show none.
 const stateOptions: FacetOption[] = stateValues.map((value) => ({ value, label: value === 'none' ? 'No state' : label(value), count: null }));
 
@@ -46,24 +46,24 @@ const columns: ListControllerColumn<ColumnKey, SortKey>[] = [
 
 const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
 
-/** Lists the research notes in the tree as a filterable, sortable, paged table. */
+/** Lists the memos in the tree as a filterable, sortable, paged table. */
 @Component({
   imports: [ColumnsMenu, DatePipe, FacetFilter, HlmAlert, HlmBadge, HlmButton, HlmTableImports, ListEmpty, ListPager, ListSearch, NgIcon, RouterLink, SortHeader],
   providers: [provideIcons({ lucidePlus, lucideX })],
   template: `
     @let q = ctrl.query();
     <header class="mb-4 flex items-center justify-between gap-2">
-      <h1 class="text-2xl font-semibold">Research notes</h1>
+      <h1 class="text-2xl font-semibold">Memos</h1>
       @if (session.canEdit()) {
-        <button hlmBtn type="button" (click)="newRecords.create('researchNotes')"><ng-icon name="lucidePlus" />New research note</button>
+        <button hlmBtn type="button" (click)="newRecords.create('memos')"><ng-icon name="lucidePlus" />New memo</button>
       }
     </header>
 
-    <div role="toolbar" aria-label="Search and filter research notes" class="flex flex-wrap items-center gap-2">
+    <div role="toolbar" aria-label="Search and filter memos" class="flex flex-wrap items-center gap-2">
       <app-list-search
-        inputId="research-search"
-        placeholder="Search research notes…"
-        ariaLabel="Search research notes by title and text"
+        inputId="memos-search"
+        placeholder="Search memos…"
+        ariaLabel="Search memos by title and text"
         [value]="ctrl.searchText()"
         (valueChange)="ctrl.typed($event)"
         (apply)="ctrl.applySearch()"
@@ -84,12 +84,12 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
 
     @let state = loaded();
     @if (state?.failed) {
-      <div hlmAlert variant="destructive" class="mt-4">Could not load the research notes. Try again.</div>
+      <div hlmAlert variant="destructive" class="mt-4">Could not load the memos. Try again.</div>
     } @else if (state?.result; as list) {
       @if (list.total === 0) {
-        <app-list-empty [narrowed]="ctrl.narrowed()" plural="research notes" (reset)="ctrl.reset()" />
+        <app-list-empty [narrowed]="ctrl.narrowed()" plural="memos" (reset)="ctrl.reset()" />
       } @else {
-        <div hlmTableContainer class="research-notes mt-4 rounded-md border">
+        <div hlmTableContainer class="memos mt-4 rounded-md border">
           <table hlmTable>
             <thead hlmTHead>
               <tr hlmTr>
@@ -108,11 +108,11 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
               </tr>
             </thead>
             <tbody hlmTBody>
-              @for (note of list.results; track note.id) {
+              @for (memo of list.results; track memo.id) {
                 <tr hlmTr>
                   <td hlmTd class="whitespace-normal">
-                    <a class="font-medium no-underline hover:underline" [routerLink]="['/research', note.id]">{{ note.untrusted.title }}</a>
-                    @if (note.isPrivate) {
+                    <a class="font-medium no-underline hover:underline" [routerLink]="['/memos', memo.id]">{{ memo.untrusted.title }}</a>
+                    @if (memo.isPrivate) {
                       <span hlmBadge variant="secondary" class="ms-2">Private</span>
                     }
                   </td>
@@ -120,21 +120,21 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
                     <td hlmTd>
                       @switch (column.key) {
                         @case ('state') {
-                          @if (note.state) {
-                            <span hlmBadge variant="outline">{{ label(note.state) }}</span>
+                          @if (memo.state) {
+                            <span hlmBadge variant="outline">{{ label(memo.state) }}</span>
                           } @else {
                             <span class="text-muted-foreground">—</span>
                           }
                         }
                         @case ('date') {
-                          @if (note.date) {
-                            <span class="whitespace-nowrap tabular-nums">{{ formatDate(note.date) }}</span>
+                          @if (memo.date) {
+                            <span class="whitespace-nowrap tabular-nums">{{ formatDate(memo.date) }}</span>
                           } @else {
                             <span class="text-muted-foreground">—</span>
                           }
                         }
                         @case ('added') {
-                          <span class="text-muted-foreground whitespace-nowrap">{{ note.addedAt | date: 'mediumDate' }}</span>
+                          <span class="text-muted-foreground whitespace-nowrap">{{ memo.addedAt | date: 'mediumDate' }}</span>
                         }
                       }
                     </td>
@@ -144,12 +144,12 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
             </tbody>
           </table>
         </div>
-        <app-list-pager [page]="list.page" [pageSize]="list.pageSize" [total]="list.total" singular="research note" plural="research notes" (pageChange)="ctrl.goToPage($event)" />
+        <app-list-pager [page]="list.page" [pageSize]="list.pageSize" [total]="list.total" singular="memo" plural="memos" (pageChange)="ctrl.goToPage($event)" />
       }
     }
   `,
 })
-export class ResearchPage {
+export class MemosPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   protected readonly newRecords = inject(NewRecords);
@@ -163,13 +163,13 @@ export class ResearchPage {
     filterKinds: [],
     columns,
     defaultColumns,
-    columnsStorageKey: researchColumnsKey,
-    pageSize: researchPageSize,
+    columnsStorageKey: memosColumnsKey,
+    pageSize: memosPageSize,
   });
 
   private readonly list = createListLoader({
     params: this.ctrl.requestParams,
-    load: (params) => this.api.listResearchNotes(params),
+    load: (params) => this.api.listMemos(params),
   });
   protected readonly loaded = this.list.loaded;
 }

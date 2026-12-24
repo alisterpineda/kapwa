@@ -46,7 +46,7 @@ type PaletteAction = {
 
 /** The kinds a search finds, in the order their groups are listed, each as the sidebar names and draws it. */
 const kinds = (
-  ['persons', 'citations', 'researchNotes', 'places', 'sources', 'repositories', 'files'] as const
+  ['persons', 'citations', 'memos', 'places', 'sources', 'repositories', 'files'] as const
 ).map((key) => ({
   key,
   ...recordKinds[key],
@@ -59,10 +59,10 @@ const actions: readonly PaletteAction[] = [
   { label: 'New place', icon: 'lucidePlus', creates: 'places', writes: true },
   { label: 'New source', icon: 'lucidePlus', creates: 'sources', writes: true },
   { label: 'New repository', icon: 'lucidePlus', creates: 'repositories', writes: true },
-  { label: 'New research note', icon: 'lucidePlus', creates: 'researchNotes', writes: true },
+  { label: 'New memo', icon: 'lucidePlus', creates: 'memos', writes: true },
   ...kinds.flatMap((kind): PaletteAction[] => [
     { label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path },
-    ...(kind.key === 'researchNotes' ? [{ label: `Go to ${issuesPage.label}`, icon: 'lucideArrowRight', path: issuesPage.path, writes: true } as const] : []),
+    ...(kind.key === 'memos' ? [{ label: `Go to ${issuesPage.label}`, icon: 'lucideArrowRight', path: issuesPage.path, writes: true } as const] : []),
   ]),
 ];
 
@@ -112,7 +112,7 @@ function hitGroups(result: SearchAllResult): HitGroup[] {
       const second = names ? [date, title].filter((part) => part !== '').join(' · ') : date;
       return { id: citation.citationId, first: names || title, second: second || null };
     }),
-    researchNotes: result.researchNotes.results.map((hit) => ({
+    memos: result.memos.results.map((hit) => ({
       id: hit.id,
       first: hit.untrusted.nameAsWritten ?? '',
       second: null,

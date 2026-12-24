@@ -107,7 +107,7 @@ function normalizedDateText(fact: FactView | undefined): string | null {
   return fact?.date ? formatDate(fact.date.normalized) : null;
 }
 
-/** What a line about a fact reads of it, which a fact on a research note has too. */
+/** What a line about a fact reads of it, which a fact on a memo has too. */
 export type LineFact = Pick<FactView, 'type' | 'date' | 'place'> & { untrusted: { value: string | null } };
 
 /** A fact's place: its place record's name, else null. */

@@ -1,7 +1,7 @@
 namespace Kapwa.Core.Services;
 
-// States holds the states a note may be in, "none" among them for a note with neither; no states keeps every note.
-public sealed record ResearchNoteListQuery(
+// States holds the states a memo may be in, "none" among them for a memo with neither; no states keeps every memo.
+public sealed record MemoListQuery(
     string? Text = null,
     IReadOnlyList<string>? States = null,
     Guid? PersonId = null,
@@ -21,7 +21,7 @@ public sealed record ResearchNoteListQuery(
 
     public static readonly IReadOnlyList<string> Sorts = [ByAdded, ByTitle, ByDate];
 
-    public static ResearchNoteListQuery Parse(IReadOnlyDictionary<string, string[]> parameters)
+    public static MemoListQuery Parse(IReadOnlyDictionary<string, string[]> parameters)
     {
         string sort = ListQuery.Sort(parameters, Sorts, ByAdded, defaultDescending: true, out bool descending);
         return Of(
@@ -37,9 +37,9 @@ public sealed record ResearchNoteListQuery(
             pageSize: ListQuery.PageSize(parameters));
     }
 
-    // The query the values give, checked: a blank text searches for nothing, and maxPageSize is the most notes the caller may
+    // The query the values give, checked: a blank text searches for nothing, and maxPageSize is the most memos the caller may
     // take in one page.
-    public static ResearchNoteListQuery Of(
+    public static MemoListQuery Of(
         string? text = null,
         IReadOnlyList<string>? states = null,
         Guid? personId = null,
@@ -52,10 +52,10 @@ public sealed record ResearchNoteListQuery(
         int pageSize = ListQuery.DefaultPageSize,
         int maxPageSize = ListQuery.MaxPageSize)
     {
-        ListQuery.CheckTerms(states, "state", [.. Vocabulary.ResearchNoteStates, NoState]);
+        ListQuery.CheckTerms(states, "state", [.. Vocabulary.MemoStates, NoState]);
         ListQuery.CheckPage(text, page, pageSize, maxPageSize);
 
-        return new ResearchNoteListQuery(
+        return new MemoListQuery(
             string.IsNullOrWhiteSpace(text) ? null : text, states, personId, citationId, sourceId, repositoryId, sort, descending, page, pageSize);
     }
 

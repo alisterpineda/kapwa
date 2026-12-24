@@ -22,7 +22,7 @@ public class MaskingReadProjection : IReadProjection
             SourcePageView source => source with { Files = rules.ShowsSourceFiles ? source.Files : [] },
             MediaView media => MaskMedia(rules, media),
             SearchResult search => MaskSearch(rules, search),
-            ResearchNoteView note => MaskResearchNote(rules, note),
+            MemoView memo => MaskMemo(rules, memo),
             _ => value,
         };
         return (T?)projected;
@@ -32,13 +32,13 @@ public class MaskingReadProjection : IReadProjection
     private static MediaView? MaskMedia(AudienceRules rules, MediaView media) =>
         media.SourceId is not null && !rules.ShowsSourceFiles ? null : media;
 
-    // A research note's people by their masked names. The read has already dropped and stripped its facts, which takes their roles.
-    private static ResearchNoteView MaskResearchNote(AudienceRules rules, ResearchNoteView note) =>
-        note with
+    // A memo's people by their masked names. The read has already dropped and stripped its facts, which takes their roles.
+    private static MemoView MaskMemo(AudienceRules rules, MemoView memo) =>
+        memo with
         {
-            People = [.. note.People.Select(p => p with { Person = MaskRelated(rules, p.Person) })],
-            Facts = [.. note.Facts.Select(f => f with { Participants = [.. f.Participants.Select(p => MaskRelated(rules, p))] })],
-            Relationships = [.. note.Relationships.Select(r => r with { Parent = MaskRelated(rules, r.Parent), Child = MaskRelated(rules, r.Child) })],
+            People = [.. memo.People.Select(p => p with { Person = MaskRelated(rules, p.Person) })],
+            Facts = [.. memo.Facts.Select(f => f with { Participants = [.. f.Participants.Select(p => MaskRelated(rules, p))] })],
+            Relationships = [.. memo.Relationships.Select(r => r with { Parent = MaskRelated(rules, r.Parent), Child = MaskRelated(rules, r.Child) })],
         };
 
     // A masked person found in a search or list shows by their masked name, with no written-as name from a citation, and

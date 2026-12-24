@@ -230,8 +230,8 @@ public class IssueTests(PostgresFixture postgres)
                     web, person, TestImages.Jpeg(512, 512), null, null, (0.1, 0.2, 0.375, 0.5), ct,
                     original: TestImages.Jpeg(600, 500), sourceTitle: sourceTitle)).StatusCode);
 
-        Task<JsonElement> NoteAsync(string title, string link, bool isPrivate = false) =>
-            EditAsync("create_research_note", $$$"""{"title": "{{{title}}}", "isPrivate": {{{(isPrivate ? "true" : "false")}}}, "links": [{{{{link}}}}]}""");
+        Task<JsonElement> MemoAsync(string title, string link, bool isPrivate = false) =>
+            EditAsync("create_memo", $$$"""{"title": "{{{title}}}", "isPrivate": {{{(isPrivate ? "true" : "false")}}}, "links": [{{{{link}}}}]}""");
 
         // One of each thing that leads to the living.
         Guid naming = await LoadAsync("Alpha register", ana);
@@ -239,28 +239,28 @@ public class IssueTests(PostgresFixture postgres)
         await BackAsync(backing, "facts", new { factId = anaBirth });
         Guid tying = await LoadAsync("Gamma register");
         await BackAsync(tying, "relationships", new { fromPersonId = ben, toPersonId = carlos });
-        await NoteAsync("First note", $"\"factId\": \"{anaBirth}\"");
-        await NoteAsync("Second note", $"\"citationId\": \"{naming}\"");
+        await MemoAsync("First memo", $"\"factId\": \"{anaBirth}\"");
+        await MemoAsync("Second memo", $"\"citationId\": \"{naming}\"");
         await PhotoAsync(ben, "Family album");
 
         // The same about the dead, and private records about the living.
         await LoadAsync("Delta register", carlos);
         Guid backingDead = await LoadAsync("Epsilon register");
         await BackAsync(backingDead, "facts", new { factId = carlosDeath });
-        await NoteAsync("Third note", $"\"factId\": \"{carlosDeath}\"");
-        await NoteAsync("Fourth note", $"\"citationId\": \"{backingDead}\"");
+        await MemoAsync("Third memo", $"\"factId\": \"{carlosDeath}\"");
+        await MemoAsync("Fourth memo", $"\"citationId\": \"{backingDead}\"");
         await PhotoAsync(carlos, "Old album");
         await LoadAsync("Zeta register", ana, isPrivate: true);
         await LoadAsync("Eta register", ana, privateSource: true);
-        await NoteAsync("Fifth note", $"\"personId\": \"{ana}\"", isPrivate: true);
+        await MemoAsync("Fifth memo", $"\"personId\": \"{ana}\"", isPrivate: true);
 
         string[] expected =
         [
             "citation_about_living | names | citation | Alpha register | Ana Cruz",
             "citation_about_living | backs | citation | Beta register | Ana Cruz",
             "citation_about_living | backs | citation | Gamma register | Ben Santos",
-            "note_about_living |  | research_note | First note | Ana Cruz",
-            "note_about_living |  | research_note | Second note | Ana Cruz",
+            "memo_about_living |  | memo | First memo | Ana Cruz",
+            "memo_about_living |  | memo | Second memo | Ana Cruz",
             "photo_original |  | source | Family album | Ben Santos",
         ];
         JsonElement[] issues = await IssuesAsync(factory, web, ct);
@@ -277,7 +277,7 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Equal(expected[..5], (await IssuesAsync(factory, web, ct)).Select(Row));
         await SetLivingAsync(Audience("masked"), Audience("visible"));
 
-        // A private citation has no issue, while the note that links to it still shows its own text.
+        // A private citation has no issue, while the memo that links to it still shows its own text.
         await EditAsync("update_citation", $$$"""{"citationId": "{{{naming}}}", "isPrivate": true}""");
         Assert.Equal(expected[1..], (await IssuesAsync(factory, web, ct)).Select(Row));
 
@@ -365,13 +365,13 @@ public class IssueTests(PostgresFixture postgres)
             $$$"""{"fromPersonId": "{{{carlos}}}", "toPersonId": "{{{ana}}}", "role": "friend", "citations": [{"citationId": "{{{backing}}}"}]}"""))
             .GetProperty("associationId").GetGuid();
 
-        Guid note = (await EditAsync(
-            "create_research_note",
+        Guid memo = (await EditAsync(
+            "create_memo",
             $$$"""
             {"title": "Her birth", "links": [
               {"relationshipId": "{{{step}}}"}, {"factId": "{{{anaBirth}}}"}, {"personId": "{{{ana}}}"},
               {"citationId": "{{{naming}}}"}, {"factId": "{{{carlosBirth}}}"}]}
-            """)).GetProperty("noteId").GetGuid();
+            """)).GetProperty("memoId").GetGuid();
 
         JsonElement[] issues = await IssuesAsync(factory, web, ct);
 
@@ -401,8 +401,8 @@ public class IssueTests(PostgresFixture postgres)
             [$"citation {backing}", $"person {ana}", $"association {friendship}", $"fact {anaBirth}", $"relationship {step}"],
             Records(Issue("citation_about_living", backing)));
         Assert.Equal(
-            [$"research_note {note}", $"person {ana}", $"citation {naming}", $"fact {anaBirth}", $"relationship {step}"],
-            Records(Issue("note_about_living", note)));
+            [$"memo {memo}", $"person {ana}", $"citation {naming}", $"fact {anaBirth}", $"relationship {step}"],
+            Records(Issue("memo_about_living", memo)));
         Assert.Equal(
             [$"person {carlos}", $"person {ana}", $"fact {carlosDeath}"],
             Records(Issue("living_name_in_text", carlos)));
@@ -412,7 +412,7 @@ public class IssueTests(PostgresFixture postgres)
             Titles(Issue("parent_not_older", elder)));
         Assert.Equal(
             ["Her birth|", "Ana Cruz|", "Alpha register|folio 1", "|", "|"],
-            Titles(Issue("note_about_living", note)));
+            Titles(Issue("memo_about_living", memo)));
         Assert.Equal(
             ["Alpha register|folio 1", "Ana Cruz|"],
             Titles(Issue("citation_about_living", naming)));
@@ -790,8 +790,8 @@ public class IssueTests(PostgresFixture postgres)
         await EditAsync("create_relationship", $$$"""{"parentPersonId": "{{{carlos}}}", "childPersonId": "{{{dolores}}}", "notes": "{{{Told}}}"}""");
         await EditAsync("create_association", $$$"""{"fromPersonId": "{{{carlos}}}", "toPersonId": "{{{dolores}}}", "role": "friend", "notes": "{{{Told}}}"}""");
         await WriteBirthOfNoChildAsync([carlos, ana]);
-        Guid musing = (await EditAsync("create_research_note", $$$"""{"title": "Where was Ana Cruz?", "text": "{{{Told}}}"}"""))
-            .GetProperty("noteId").GetGuid();
+        Guid musing = (await EditAsync("create_memo", $$$"""{"title": "Where was Ana Cruz?", "text": "{{{Told}}}"}"""))
+            .GetProperty("memoId").GetGuid();
 
         // A fact with only living parents on it is not reported, though reading a place or a citation can return its notes.
         await WriteBirthOfNoChildAsync([ana]);
@@ -803,14 +803,14 @@ public class IssueTests(PostgresFixture postgres)
             $$$"""{"type": "residence", "notes": "{{{Told}}}", "participants": [{"personId": "{{{ana}}}", "role": "subject"}]}""");
         await EditAsync("create_relationship", $$$"""{"parentPersonId": "{{{ana}}}", "childPersonId": "{{{dolores}}}", "notes": "{{{Told}}}"}""");
         await EditAsync("create_association", $$$"""{"fromPersonId": "{{{carlos}}}", "toPersonId": "{{{ana}}}", "role": "friend", "notes": "{{{Told}}}"}""");
-        await EditAsync("create_research_note", $$$"""{"title": "Ana Cruz's family", "text": "{{{Told}}}", "links": [{"personId": "{{{ana}}}"}]}""");
+        await EditAsync("create_memo", $$$"""{"title": "Ana Cruz's family", "text": "{{{Told}}}", "links": [{"personId": "{{{ana}}}"}]}""");
         await LoadAsync(
             "\"title\": \"Vital records\"",
             "\"notes\": \"Ana Cruz and Ben Santos attended.\"",
             $"{{\"ref\": \"a\", \"personId\": \"{ana}\", \"notes\": \"{Told}\"}}");
         await LoadAsync($"\"title\": \"Diary of Ana Cruz\", \"notes\": \"{Told}\", \"isPrivate\": true", $"\"notes\": \"{Told}\"");
         await LoadAsync("\"title\": \"Family papers\"", $"\"notes\": \"{Told}\", \"isPrivate\": true");
-        await EditAsync("create_research_note", """{"title": "Ana Cruz again", "isPrivate": true}""");
+        await EditAsync("create_memo", """{"title": "Ana Cruz again", "isPrivate": true}""");
 
         static string[] Sorted(IEnumerable<string> rows) => [.. rows.Order(StringComparer.Ordinal)];
 
@@ -821,7 +821,7 @@ public class IssueTests(PostgresFixture postgres)
         string[] otherRows =
         [
             "citation_about_living | names | citation | Vital records | Ana Cruz",
-            "note_about_living |  | research_note | Ana Cruz's family | Ana Cruz",
+            "memo_about_living |  | memo | Ana Cruz's family | Ana Cruz",
             Named("title", "source", "Letters of ANA CRUZ"),
             Named("notes", "source", "Parish box"),
             Named("notes", "source", "Parish box"),
@@ -835,8 +835,8 @@ public class IssueTests(PostgresFixture postgres)
             Named("notes", "person", "Carlos Lim"),
             Named("notes", "person", "Carlos Lim"),
             Named("notes", "person", "Dolores Lim"),
-            Named("title", "research_note", "Where was Ana Cruz?"),
-            Named("text", "research_note", "Where was Ana Cruz?"),
+            Named("title", "memo", "Where was Ana Cruz?"),
+            Named("text", "memo", "Where was Ana Cruz?"),
             Named("notes", "citation", "Vital records", "Ben Santos"),
         ];
         JsonElement[] issues = await IssuesAsync(factory, web, ct);
@@ -859,7 +859,7 @@ public class IssueTests(PostgresFixture postgres)
         Assert.All(
             issues,
             i => Assert.Equal(
-                i.GetProperty("record").GetProperty("type").GetString() is "source" or "citation" or "research_note",
+                i.GetProperty("record").GetProperty("type").GetString() is "source" or "citation" or "memo",
                 i.GetProperty("canMakePrivate").GetBoolean()));
         Assert.Contains(issues, i => i.GetProperty("record").GetProperty("id").GetGuid() == musing);
 
@@ -1270,13 +1270,13 @@ public class IssueTests(PostgresFixture postgres)
         Guid citation = (await McpTestClient.CallOkAsync(
             mcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct))
             .GetProperty("citationId").GetGuid();
-        Guid note = (await McpTestClient.CallOkAsync(
-            mcp, "create_research_note", $$$"""{"title": "Her family", "links": [{"personId": "{{{ana}}}"}]}""", ct))
-            .GetProperty("noteId").GetGuid();
+        Guid memo = (await McpTestClient.CallOkAsync(
+            mcp, "create_memo", $$$"""{"title": "Her family", "links": [{"personId": "{{{ana}}}"}]}""", ct))
+            .GetProperty("memoId").GetGuid();
 
         JsonElement[] issues = await IssuesAsync(factory, web, ct);
         string KeyOf(string type) => issues.Single(i => i.GetProperty("record").GetProperty("type").GetString() == type).GetProperty("key").GetString()!;
-        string[] records = [KeyOf("source"), KeyOf("citation"), KeyOf("research_note")];
+        string[] records = [KeyOf("source"), KeyOf("citation"), KeyOf("memo")];
 
         async Task<bool[]> PrivateAsync()
         {
@@ -1286,7 +1286,7 @@ public class IssueTests(PostgresFixture postgres)
             [
                 (await db.Sources.AsNoTracking().SingleAsync(s => s.Id == source, ct)).IsPrivate,
                 (await db.Citations.AsNoTracking().SingleAsync(c => c.Id == citation, ct)).IsPrivate,
-                (await db.ResearchNotes.AsNoTracking().SingleAsync(n => n.Id == note, ct)).IsPrivate,
+                (await db.Memos.AsNoTracking().SingleAsync(m => m.Id == memo, ct)).IsPrivate,
             ];
         }
 
@@ -1304,7 +1304,7 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Equal(3, await CountAsync(await MakePrivateAsync(records), ct));
         Assert.Equal(new[] { true, true, true }, await PrivateAsync());
         List<AuditEntry> written = [.. (await TestAudit.EntriesAsync(factory, ct)).Where(a => !before.Contains(a.Id))];
-        Assert.Equal(["citation", "research_note", "source"], written.Select(a => a.RecordType).Order(StringComparer.Ordinal));
+        Assert.Equal(["citation", "memo", "source"], written.Select(a => a.RecordType).Order(StringComparer.Ordinal));
         Assert.Single(written.Select(a => a.BatchId).Distinct());
         Assert.Equal(["fact_before_birth"], (await IssuesAsync(factory, web, ct)).Select(i => i.GetProperty("kind").GetString()));
 

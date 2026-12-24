@@ -45,14 +45,14 @@ public partial class TreeWrites
         }
     }
 
-    // Hides a source, citation or research note from visitors and viewers; no other record can be private.
+    // Hides a source, citation or memo from visitors and viewers; no other record can be private.
     public async Task SetPrivateAsync(string recordType, Guid id, CancellationToken ct)
     {
         RequireRun();
 
         if (!RecordTypes.CanBePrivate(recordType))
         {
-            throw new WriteRejectedException("invalid_value", "Only a source, a citation or a research note can be made private.");
+            throw new WriteRejectedException("invalid_value", "Only a source, a citation or a memo can be made private.");
         }
 
         switch (recordType)
@@ -67,10 +67,10 @@ public partial class TreeWrites
                 citation.IsPrivate = true;
                 MarkUpdated(citation);
                 break;
-            case RecordTypes.ResearchNote:
-                ResearchNote note = await LoadAsync<ResearchNote>(id, ct);
-                note.IsPrivate = true;
-                MarkUpdated(note);
+            case RecordTypes.Memo:
+                Memo memo = await LoadAsync<Memo>(id, ct);
+                memo.IsPrivate = true;
+                MarkUpdated(memo);
                 break;
             default:
                 throw new InvalidOperationException($"No write makes a {recordType} private.");

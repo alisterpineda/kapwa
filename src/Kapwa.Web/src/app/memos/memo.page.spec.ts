@@ -5,19 +5,19 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
 import { dateFormsMessage } from '../core/dates';
-import { RelatedPersonView, ResearchNoteCitationView, ResearchNoteView } from '../core/models';
+import { RelatedPersonView, MemoCitationView, MemoView } from '../core/models';
 import { clearOverlays, confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
-import { openResearchNote, researchNote } from '../testing/research-note';
+import { openMemo, memo } from '../testing/memo';
 
-const url = '/api/research-notes/n1';
+const url = '/api/memos/n1';
 
 function person(personId: string, nameAsWritten: string | null): RelatedPersonView {
   return { personId, sex: 'female', untrusted: { nameAsWritten } };
 }
 
-function citation(number: number, citationId: string): ResearchNoteCitationView {
+function citation(number: number, citationId: string): MemoCitationView {
   return {
     linkId: `l-${citationId}`,
     number,
@@ -28,7 +28,7 @@ function citation(number: number, citationId: string): ResearchNoteCitationView 
   };
 }
 
-describe('ResearchNotePage', () => {
+describe('MemoPage', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
@@ -41,21 +41,21 @@ describe('ResearchNotePage', () => {
 
   afterEach(() => clearOverlays());
 
-  const open = (body: ResearchNoteView | null, role = 'editor') => openResearchNote(http, body, role);
+  const open = (body: MemoView | null, role = 'editor') => openMemo(http, body, role);
 
   it('shows the issues of the record', async () => {
-    const el = await open(researchNote());
-    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'research_note', id: 'n1' }), kind: 'note_about_living' });
+    const el = await open(memo());
+    const issue = issueView('a', { ...namingPeople(['Ana Cruz'], { type: 'memo', id: 'n1' }), kind: 'memo_about_living' });
     const request = await answerRecordIssues(http, [issue]);
     await TestBed.inject(ApplicationRef).whenStable();
 
-    expectRecordIssues(request, { type: 'research_note', id: 'n1' }, el.querySelector('header + app-issue-notice'), 'Links to a living person: Ana Cruz');
+    expectRecordIssues(request, { type: 'memo', id: 'n1' }, el.querySelector('header + app-issue-notice'), 'Links to a living person: Ana Cruz');
   });
 
   it('links each marker to the citation with its number and leaves other brackets as text', async () => {
     const text = 'Baptised in 1891 [1], not 1890 [3]. See [2] and [torn].';
-    const el = await open(researchNote({ citations: [citation(3, 'c3'), citation(1, 'c1')], untrusted: { title: 'Ana', text } }));
-    const body = el.querySelector('app-research-text')!;
+    const el = await open(memo({ citations: [citation(3, 'c3'), citation(1, 'c1')], untrusted: { title: 'Ana', text } }));
+    const body = el.querySelector('app-memo-text')!;
     expect(body.textContent!.trim()).toBe(text);
     const markers = Array.from(body.querySelectorAll('a'));
     expect(markers.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-label')])).toEqual([
@@ -69,14 +69,14 @@ describe('ResearchNotePage', () => {
     ]);
   });
 
-  it('says when the note does not exist', async () => {
+  it('says when the memo does not exist', async () => {
     const el = await open(null);
-    expect(el.textContent).toContain('No such research note.');
+    expect(el.textContent).toContain('No such memo.');
   });
 
-  it("shows a note's title, state, date and a link to everything it links to", async () => {
+  it("shows a memo's title, state, date and a link to everything it links to", async () => {
     const el = await open(
-      researchNote({
+      memo({
         state: 'open',
         date: '1891-05-14',
         people: [{ linkId: 'l1', person: person('p1', 'Ana Cruz') }],
@@ -89,7 +89,7 @@ describe('ResearchNotePage', () => {
         citations: [citation(1, 'c1')],
         sources: [{ linkId: 'l4', sourceId: 's1', untrusted: { title: 'Loay baptisms' } }],
         repositories: [{ linkId: 'l5', repositoryId: 'a1', untrusted: { name: 'Archivo de Bohol' } }],
-        notes: [{ linkId: 'l6', noteId: 'n2', state: 'closed', date: null, untrusted: { title: 'Searched the burials' } }],
+        memos: [{ linkId: 'l6', memoId: 'n2', state: 'closed', date: null, untrusted: { title: 'Searched the burials' } }],
       }),
     );
     expect(el.querySelector('h1')!.textContent).toContain('When was Ana born?');
@@ -101,31 +101,31 @@ describe('ResearchNotePage', () => {
     expect(hrefs('.cited')).toEqual(['/citations/c1']);
     expect(hrefs('.sources')).toEqual(['/sources/s1']);
     expect(hrefs('.repositories')).toEqual(['/repositories/a1']);
-    expect(hrefs('.related')).toEqual(['/research/n2']);
+    expect(hrefs('.related')).toEqual(['/memos/n2']);
   });
 
-  it('shows a Private badge on a private note', async () => {
-    const el = await open(researchNote({ isPrivate: true }));
+  it('shows a Private badge on a private memo', async () => {
+    const el = await open(memo({ isPrivate: true }));
     expect(el.querySelector('header [hlmBadge]')!.textContent!.trim()).toBe('Private');
   });
 
   it('draws no badge, date or empty section, and no link for a fact with nobody on it', async () => {
-    const el = await open(researchNote({ facts: [{ linkId: 'l1', factId: 'f1', type: 'birth', date: null, participants: [], untrusted: { value: null } }] }));
+    const el = await open(memo({ facts: [{ linkId: 'l1', factId: 'f1', type: 'birth', date: null, participants: [], untrusted: { value: null } }] }));
     expect(el.querySelector('header [hlmBadge]')).toBeNull();
     expect(el.querySelector('.cited, .people, .sources, .repositories, .related')).toBeNull();
     expect(el.querySelector('.facts li')!.textContent).toContain('Birth');
     expect(el.querySelector('.facts a')).toBeNull();
   });
 
-  it('edits and deletes a note', async () => {
-    const stored = researchNote({
+  it('edits and deletes a memo', async () => {
+    const stored = memo({
       state: 'open',
       date: '1891-05-14',
       citations: [citation(3, 'c3'), citation(2, 'c2')],
       untrusted: { title: 'When was Ana born?', text: 'Baptised in 1891 [2].' },
     });
     const el = await open(stored);
-    const box = <T extends Element>(selector: string) => document.body.querySelector<T & HTMLElement>(`app-research-note-dialog ${selector}`)!;
+    const box = <T extends Element>(selector: string) => document.body.querySelector<T & HTMLElement>(`app-memo-dialog ${selector}`)!;
     const save = () => box<HTMLButtonElement>('button[type="submit"]').click();
     const choose = (value: string) => {
       const select = box<HTMLSelectElement>('select');
@@ -134,9 +134,9 @@ describe('ResearchNotePage', () => {
     };
 
     findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-research-note-dialog');
-    expect(box('h2').textContent!.trim()).toBe('Edit research note');
-    expect(box<HTMLInputElement>('#research-note-title').value).toBe('When was Ana born?');
+    await dialogDrawn('app-memo-dialog');
+    expect(box('h2').textContent!.trim()).toBe('Edit memo');
+    expect(box<HTMLInputElement>('#memo-title').value).toBe('When was Ana born?');
     expect(box<HTMLSelectElement>('select').value).toBe('open');
     expect(box<HTMLTextAreaElement>('textarea').value).toBe('Baptised in 1891 [2].');
     expect(Array.from(box('.citations').querySelectorAll('li'), (li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
@@ -145,20 +145,20 @@ describe('ResearchNotePage', () => {
     ]);
     expect(box('form').textContent).toContain('Type [2] to point to citation 2.');
 
-    typeInto('#research-note-title', '  ');
+    typeInto('#memo-title', '  ');
     save();
     TestBed.tick();
     http.expectNone(url);
     expect(box('hlm-field-error').textContent).toContain('Enter a title.');
 
-    typeInto('#research-note-title', 'When was Ana baptised?');
-    typeInto('#research-note-date', 'soon');
+    typeInto('#memo-title', 'When was Ana baptised?');
+    typeInto('#memo-date', 'soon');
     save();
     TestBed.tick();
     http.expectNone(url);
     expect(box('[role="alert"][hlmAlert]').textContent).toContain(dateFormsMessage);
 
-    typeInto('#research-note-date', '1892');
+    typeInto('#memo-date', '1892');
     save();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
@@ -168,13 +168,13 @@ describe('ResearchNotePage', () => {
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('When was Ana baptised?');
-      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+      expect(document.body.querySelector('app-memo-dialog')).toBeNull();
     });
 
     findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-research-note-dialog');
+    await dialogDrawn('app-memo-dialog');
     choose('');
-    typeInto('#research-note-date', '');
+    typeInto('#memo-date', '');
     save();
     const cleared = http.expectOne(url);
     expect(cleared.request.body).toEqual({ title: 'When was Ana baptised?', text: null, date: null, state: null });
@@ -182,10 +182,10 @@ describe('ResearchNotePage', () => {
     (await pendingRequest(http, url)).flush(stored);
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+      expect(document.body.querySelector('app-memo-dialog')).toBeNull();
     });
 
-    menuItem(el, 'Delete research note')!.click();
+    menuItem(el, 'Delete memo')!.click();
     await dialogDrawn(confirmDialog);
     const confirmation = document.body.querySelector<HTMLElement>(confirmDialog)!;
     expect(confirmation.textContent).toContain('What it links to stays.');
@@ -194,23 +194,23 @@ describe('ResearchNotePage', () => {
     expect(request.request.method).toBe('DELETE');
     request.flush(null, noContent);
     await vi.waitFor(() => http.expectOne('/api/auth/me').flush({ userId: 'u1', userName: 'owner', role: 'editor' }));
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/research'));
-    (await pendingRequest(http, '/api/research-notes/list?pageSize=50')).flush({ results: [], total: 0, page: 1, pageSize: 50 });
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/memos'));
+    (await pendingRequest(http, '/api/memos/list?pageSize=50')).flush({ results: [], total: 0, page: 1, pageSize: 50 });
     // The list page must render once before the test ends: torn down before its first render, its list has no inputs yet.
-    await vi.waitFor(() => expect(document.body.textContent).toContain('No research notes yet.'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('No memos yet.'));
   });
 
-  it('says whether a note is private only when the switch was turned', async () => {
-    const stored = researchNote({ isPrivate: true });
+  it('says whether a memo is private only when the switch was turned', async () => {
+    const stored = memo({ isPrivate: true });
     const el = await open(stored);
-    const box = <T extends Element>(selector: string) => document.body.querySelector<T & HTMLElement>(`app-research-note-dialog ${selector}`)!;
+    const box = <T extends Element>(selector: string) => document.body.querySelector<T & HTMLElement>(`app-memo-dialog ${selector}`)!;
     const privacy = () => box<HTMLButtonElement>('button[role="switch"]');
     const save = () => box<HTMLButtonElement>('button[type="submit"]').click();
     findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-research-note-dialog');
+    await dialogDrawn('app-memo-dialog');
     expect(privacy().getAttribute('aria-checked')).toBe('true');
     expect(box('form').textContent).toContain('Only editors and admins see it.');
-    typeInto('#research-note-title', 'When was Ana baptised?');
+    typeInto('#memo-title', 'When was Ana baptised?');
     save();
     const kept = http.expectOne(url);
     expect(kept.request.body).not.toHaveProperty('isPrivate');
@@ -218,22 +218,22 @@ describe('ResearchNotePage', () => {
     (await pendingRequest(http, url)).flush(stored);
     await vi.waitFor(() => {
       TestBed.tick();
-      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+      expect(document.body.querySelector('app-memo-dialog')).toBeNull();
     });
 
     findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-research-note-dialog');
+    await dialogDrawn('app-memo-dialog');
     privacy().click();
     TestBed.tick();
     save();
     const off = http.expectOne(url);
     expect(off.request.body.isPrivate).toBe(false);
     off.flush(null, noContent);
-    (await pendingRequest(http, url)).flush(researchNote());
+    (await pendingRequest(http, url)).flush(memo());
   });
 
-  it('asks to delete the note by its present title after a rename', async () => {
-    const el = await open(researchNote());
+  it('asks to delete the memo by its present title after a rename', async () => {
+    const el = await open(memo());
     const trigger = el.querySelector<HTMLButtonElement>('header button.row-menu')!;
     trigger.click();
     TestBed.tick();
@@ -241,32 +241,32 @@ describe('ResearchNotePage', () => {
     TestBed.tick();
 
     findButton(el, 'Edit')!.click();
-    await dialogDrawn('app-research-note-dialog');
-    typeInto('#research-note-title', 'When was Ana baptised?');
-    document.body.querySelector<HTMLButtonElement>('app-research-note-dialog button[type="submit"]')!.click();
+    await dialogDrawn('app-memo-dialog');
+    typeInto('#memo-title', 'When was Ana baptised?');
+    document.body.querySelector<HTMLButtonElement>('app-memo-dialog button[type="submit"]')!.click();
     http.expectOne(url).flush(null, noContent);
-    (await pendingRequest(http, url)).flush(researchNote({ untrusted: { title: 'When was Ana baptised?', text: null } }));
+    (await pendingRequest(http, url)).flush(memo({ untrusted: { title: 'When was Ana baptised?', text: null } }));
     await vi.waitFor(() => {
       TestBed.tick();
       expect(el.querySelector('h1')!.textContent).toContain('When was Ana baptised?');
-      expect(document.body.querySelector('app-research-note-dialog')).toBeNull();
+      expect(document.body.querySelector('app-memo-dialog')).toBeNull();
     });
 
-    menuItem(el, 'Delete research note')!.click();
+    menuItem(el, 'Delete memo')!.click();
     await dialogDrawn(confirmDialog);
     expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Delete When was Ana baptised?? What it links to stays.');
   });
 
-  it('words a dated state on the note as the person page does', async () => {
+  it('words a dated state on the memo as the person page does', async () => {
     const date = { normalized: '1891', sortDate: '1891-01-01', qualifier: 'exact', calendar: 'gregorian' };
     const el = await open(
-      researchNote({ facts: [{ linkId: 'l1', factId: 'f1', type: 'occupation', date, participants: [person('p1', 'Ana Cruz')], untrusted: { value: 'farmer' } }] }),
+      memo({ facts: [{ linkId: 'l1', factId: 'f1', type: 'occupation', date, participants: [person('p1', 'Ana Cruz')], untrusted: { value: 'farmer' } }] }),
     );
     expect(el.querySelector('.facts li a')!.textContent!.trim()).toBe('Occupation: farmer, as of 1891');
   });
 
-  it('offers a viewer no way to edit or delete a note', async () => {
-    const el = await open(researchNote(), 'viewer');
+  it('offers a viewer no way to edit or delete a memo', async () => {
+    const el = await open(memo(), 'viewer');
     expect(el.querySelector('h1')).not.toBeNull();
     expect(findButton(el, 'Edit')).toBeUndefined();
     expect(el.querySelector('button.row-menu')).toBeNull();

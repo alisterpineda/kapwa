@@ -74,18 +74,18 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
         HttpResponseMessage photo = await TestMedia.PhotoFormAsync(editorWeb, person, TestImages.Jpeg(512, 512), file, null, (0.1, 0.2, 0.375, 0.5), ct);
         Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
 
-        Guid openNote = await WebTestClient.CreateAsync(editorWeb, "/api/research-notes", new { title = "Open musings" }, ct);
-        Guid hiddenNote = await WebTestClient.CreateAsync(
+        Guid openMemo = await WebTestClient.CreateAsync(editorWeb, "/api/memos", new { title = "Open musings" }, ct);
+        Guid hiddenMemo = await WebTestClient.CreateAsync(
             editorWeb,
-            "/api/research-notes",
-            new { title = "Wombat theory", links = new object[] { new { personId = person }, new { noteId = openNote } } },
+            "/api/memos",
+            new { title = "Wombat theory", links = new object[] { new { personId = person }, new { memoId = openMemo } } },
             ct);
         Assert.Equal(
             HttpStatusCode.OK,
             (await WebTestClient.SendJsonAsync(
                 editorWeb,
                 HttpMethod.Post,
-                $"/api/research-notes/{openNote}/links",
+                $"/api/memos/{openMemo}/links",
                 new { links = new object[] { new { sourceId = hiddenSource }, new { citationId = hiddenCitation } } },
                 ct)).StatusCode);
 
@@ -94,7 +94,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             $"/api/sources/{hiddenSource}",
             $"/api/citations/{underHidden}",
             $"/api/citations/{hiddenCitation}",
-            $"/api/research-notes/{hiddenNote}",
+            $"/api/memos/{hiddenMemo}",
             $"/api/media/{file}",
             $"/api/media/{file}/thumbnail/small",
             $"/api/media/{underHiddenImage}",
@@ -107,7 +107,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             ("get_source", $$$"""{"sourceId": "{{{hiddenSource}}}"}""", "source_not_found"),
             ("get_citation", $$$"""{"citationId": "{{{underHidden}}}"}""", "citation_not_found"),
             ("get_citation", $$$"""{"citationId": "{{{hiddenCitation}}}"}""", "citation_not_found"),
-            ("get_research_note", $$$"""{"noteId": "{{{hiddenNote}}}"}""", "research_note_not_found"),
+            ("get_memo", $$$"""{"memoId": "{{{hiddenMemo}}}"}""", "memo_not_found"),
             ("get_media", $$$"""{"mediaId": "{{{file}}}"}""", "media_not_found"),
             ("get_media", $$$"""{"mediaId": "{{{underHiddenImage}}}"}""", "media_not_found"),
             ("get_media", $$$"""{"mediaId": "{{{hiddenImage}}}"}""", "media_not_found"),
@@ -119,7 +119,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             $"/api/repositories/{repository}",
             $"/api/sources/{openSource}",
             $"/api/citations/{openCitation}",
-            $"/api/research-notes/{openNote}",
+            $"/api/memos/{openMemo}",
             "/api/search?kind=citation&q=zebra",
             "/api/search?kind=citation&q=quokka",
             "/api/search?kind=source&q=zebra",
@@ -149,8 +149,8 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             "/api/files/list",
             "/api/files/list/repositories",
             "/api/files/list/sources",
-            "/api/research-notes/list",
-            $"/api/research-notes/list?personId={person}",
+            "/api/memos/list",
+            $"/api/memos/list?personId={person}",
         ];
         (string Tool, string Arguments)[] toolReads =
         [
@@ -159,14 +159,14 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             ("get_place", $$$"""{"placeId": "{{{place}}}"}"""),
             ("get_source", $$$"""{"sourceId": "{{{openSource}}}"}"""),
             ("get_citation", $$$"""{"citationId": "{{{openCitation}}}"}"""),
-            ("get_research_note", $$$"""{"noteId": "{{{openNote}}}"}"""),
-            ("find_research_notes", "{}"),
-            ("find_research_notes", $$$"""{"personId": "{{{person}}}"}"""),
+            ("get_memo", $$$"""{"memoId": "{{{openMemo}}}"}"""),
+            ("find_memos", "{}"),
+            ("find_memos", $$$"""{"personId": "{{{person}}}"}"""),
         ];
         string[] hidden =
         [
             "Zebra ledger", "zebra folio", "zebra-scan", "Zed Zebrason", "quokka folio", "Quinn Quokka", "Wombat theory",
-            .. new[] { hiddenSource, underHidden, hiddenCitation, hiddenNote, file, underHiddenImage, hiddenImage }.Select(id => id.ToString()),
+            .. new[] { hiddenSource, underHidden, hiddenCitation, hiddenMemo, file, underHiddenImage, hiddenImage }.Select(id => id.ToString()),
         ];
 
         // Every body the reader gets from the reads that stay open to them.
@@ -232,7 +232,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
 
         await EditAsync("update_source", $$$"""{"sourceId": "{{{hiddenSource}}}", "isPrivate": true}""");
         await EditAsync("update_citation", $$$"""{"citationId": "{{{hiddenCitation}}}", "isPrivate": true}""");
-        await EditAsync("update_research_note", $$$"""{"noteId": "{{{hiddenNote}}}", "isPrivate": true}""");
+        await EditAsync("update_memo", $$$"""{"memoId": "{{{hiddenMemo}}}", "isPrivate": true}""");
 
         foreach ((HttpClient web, McpClient? mcp) in new[] { (visitor, (McpClient?)null), (viewerWeb, viewerMcp) })
         {
@@ -255,7 +255,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
 
             foreach (string filter in new[] { $"citationId={underHidden}", $"citationId={hiddenCitation}", $"sourceId={hiddenSource}" })
             {
-                Assert.Equal(0, (await WebTestClient.GetOkAsync(web, $"/api/research-notes/list?{filter}", ct)).GetProperty("total").GetInt32());
+                Assert.Equal(0, (await WebTestClient.GetOkAsync(web, $"/api/memos/list?{filter}", ct)).GetProperty("total").GetInt32());
             }
 
             JsonElement shownPhoto = (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct)).GetProperty("photo");
@@ -267,7 +267,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
 
         foreach (string filter in new[] { $$$"""{"citationId": "{{{hiddenCitation}}}"}""", $$$"""{"sourceId": "{{{hiddenSource}}}"}""" })
         {
-            Assert.Equal(0, (await McpTestClient.CallOkAsync(viewerMcp, "find_research_notes", filter, ct)).GetProperty("total").GetInt32());
+            Assert.Equal(0, (await McpTestClient.CallOkAsync(viewerMcp, "find_memos", filter, ct)).GetProperty("total").GetInt32());
         }
 
         await AssertReadsAllAsync(editorWeb, editorMcp);

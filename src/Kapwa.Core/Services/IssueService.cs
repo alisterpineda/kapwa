@@ -127,7 +127,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
                 if (!issues.All(CanMakePrivate))
                 {
                     throw new WriteRejectedException(
-                        "invalid_value", "Only a privacy issue about a source, citation or research note can be made private.");
+                        "invalid_value", "Only a privacy issue about a source, citation or memo can be made private.");
                 }
 
                 foreach (IssueRecordView record in issues.Select(i => i.Record).Distinct())
@@ -206,7 +206,7 @@ public class IssueService(KapwaDbContext db, ReadAudience audience, TreeWriter w
             Title = db.Sources.Where(s => s.Id == c.SourceId).Select(s => s.Title).FirstOrDefault(),
             Locator = c.Locator,
         }),
-        RecordTypes.ResearchNote => db.ResearchNotes.Select(n => new PageRecord { Type = type, Id = n.Id, IsPrivate = n.IsPrivate, Title = n.Title, Locator = null }),
+        RecordTypes.Memo => db.Memos.Select(m => new PageRecord { Type = type, Id = m.Id, IsPrivate = m.IsPrivate, Title = m.Title, Locator = null }),
         _ => throw new InvalidOperationException($"No records are read for the pages of the type {type}."),
     };
 

@@ -54,7 +54,7 @@ export function mergeSummary({ moved, combined }: PersonMergePreview): string {
     [moved.names, 'name'],
     [moved.externalIds, 'external ID'],
     [moved.citations, 'citation'],
-    [moved.researchNotes, 'research note'],
+    [moved.memos, 'memo'],
   ]);
   const combines = counted([
     [combined.facts, 'repeated fact'],

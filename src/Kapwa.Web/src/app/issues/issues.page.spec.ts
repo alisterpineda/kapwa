@@ -84,7 +84,7 @@ describe('IssuesPage', () => {
     const options = Array.from(document.body.querySelectorAll<HTMLLabelElement>('ul[aria-label="Kind"] label'));
     expect(options.map((o) => o.textContent!.trim())).toEqual([
       'Citation about a living person',
-      'Research note about a living person',
+      'Memo about a living person',
       'Original of a living person’s photo',
       'Living person named in text',
       'Dated before birth',

@@ -127,7 +127,7 @@ export interface PersonMergeTies {
   associationIds: string[];
 }
 
-/** `citations` and `researchNotes` count each citation that names the person and each note that links to them once. */
+/** `citations` and `memos` count each citation that names the person and each memo that links to them once. */
 export interface PersonMergeMoves {
   facts: number;
   relationships: number;
@@ -135,7 +135,7 @@ export interface PersonMergeMoves {
   names: number;
   externalIds: number;
   citations: number;
-  researchNotes: number;
+  memos: number;
 }
 
 export interface PersonMergeCombined {
@@ -537,7 +537,7 @@ export interface SurnameOptionsResult {
 export interface SearchAllResult {
   persons: SearchResult;
   citations: CitationListResult;
-  researchNotes: SearchResult;
+  memos: SearchResult;
   places: SearchResult;
   sources: SearchResult;
   repositories: SearchResult;
@@ -900,33 +900,33 @@ export interface RepositoryDetails {
   url: string | null;
 }
 
-/** A research note with what it links to, one list per kind of record. */
-export interface ResearchNoteView {
+/** A memo with what it links to, one list per kind of record. */
+export interface MemoView {
   id: string;
   version: number;
   state: string | null;
   date: string | null;
   addedAt: string;
-  /** The number the next citation the note links to takes. */
+  /** The number the next citation the memo links to takes. */
   nextCitationNumber: number;
-  people: ResearchNotePersonView[];
-  facts: ResearchNoteFactView[];
-  relationships: ResearchNoteRelationshipView[];
+  people: MemoPersonView[];
+  facts: MemoFactView[];
+  relationships: MemoRelationshipView[];
   /** Ordered by number. */
-  citations: ResearchNoteCitationView[];
-  sources: ResearchNoteSourceView[];
-  repositories: ResearchNoteRepositoryView[];
-  notes: LinkedResearchNoteView[];
+  citations: MemoCitationView[];
+  sources: MemoSourceView[];
+  repositories: MemoRepositoryView[];
+  memos: LinkedMemoView[];
   isPrivate: boolean;
   untrusted: { title: string; text: string | null };
 }
 
-export interface ResearchNotePersonView {
+export interface MemoPersonView {
   linkId: string;
   person: RelatedPersonView;
 }
 
-export interface ResearchNoteFactView {
+export interface MemoFactView {
   linkId: string;
   factId: string;
   type: string;
@@ -935,7 +935,7 @@ export interface ResearchNoteFactView {
   untrusted: { value: string | null };
 }
 
-export interface ResearchNoteRelationshipView {
+export interface MemoRelationshipView {
   linkId: string;
   relationshipId: string;
   relationshipType: string;
@@ -944,8 +944,8 @@ export interface ResearchNoteRelationshipView {
   child: RelatedPersonView;
 }
 
-/** `number` is what the note's text cites the citation by, as in `[1]`. */
-export interface ResearchNoteCitationView {
+/** `number` is what the memo's text cites the citation by, as in `[1]`. */
+export interface MemoCitationView {
   linkId: string;
   number: number;
   citationId: string;
@@ -954,46 +954,46 @@ export interface ResearchNoteCitationView {
   untrusted: { sourceTitle: string; locator: string | null };
 }
 
-export interface ResearchNoteSourceView {
+export interface MemoSourceView {
   linkId: string;
   sourceId: string;
   untrusted: { title: string };
 }
 
-export interface ResearchNoteRepositoryView {
+export interface MemoRepositoryView {
   linkId: string;
   repositoryId: string;
   untrusted: { name: string };
 }
 
-/** The note at the other end of a link between two notes, whichever of them holds it. */
-export interface LinkedResearchNoteView {
+/** The memo at the other end of a link between two memos, whichever of them holds it. */
+export interface LinkedMemoView {
   linkId: string;
-  noteId: string;
+  memoId: string;
   state: string | null;
   date: string | null;
   untrusted: { title: string };
 }
 
-/** What a research note is created with, or replaced by. */
-export interface ResearchNoteDetails {
+/** What a memo is created with, or replaced by. */
+export interface MemoDetails {
   title: string;
   text: string | null;
   date: string | null;
   state: string | null;
-  /** Left out, a new note is public and a stored one stays as it is. */
+  /** Left out, a new memo is public and a stored one stays as it is. */
   isPrivate?: boolean;
 }
 
-/** One record a research note is to link to, by the ID of its kind. */
-export type ResearchNoteTarget =
+/** One record a memo is to link to, by the ID of its kind. */
+export type MemoTarget =
   | { personId: string }
   | { factId: string }
   | { relationshipId: string }
   | { citationId: string }
   | { sourceId: string }
   | { repositoryId: string }
-  | { noteId: string };
+  | { memoId: string };
 
 /** One person a new fact is about, and the part they play in it. A box left blank is left out. */
 export interface NewFactParticipant {
@@ -1186,8 +1186,8 @@ export interface RepositoryTableResult {
   pageSize: number;
 }
 
-/** `factIds` and `relationshipIds` are the facts and relationships the note links to. */
-export interface ResearchNoteTableItem {
+/** `factIds` and `relationshipIds` are the facts and relationships the memo links to. */
+export interface MemoTableItem {
   id: string;
   state: string | null;
   date: string | null;
@@ -1198,8 +1198,8 @@ export interface ResearchNoteTableItem {
   untrusted: { title: string };
 }
 
-export interface ResearchNoteTableResult {
-  results: ResearchNoteTableItem[];
+export interface MemoTableResult {
+  results: MemoTableItem[];
   total: number;
   page: number;
   pageSize: number;
@@ -1247,7 +1247,7 @@ export type IssueKind =
   | 'shared_external_id'
   | 'possible_duplicate_people'
   | 'citation_about_living'
-  | 'note_about_living'
+  | 'memo_about_living'
   | 'photo_original'
   | 'living_name_in_text';
 
@@ -1264,7 +1264,7 @@ export interface IssueView {
   kind: IssueKind;
   category: IssueCategory;
   detail: string | null;
-  record: { type: 'person' | 'place' | 'source' | 'citation' | 'repository' | 'research_note'; id: string };
+  record: { type: 'person' | 'place' | 'source' | 'citation' | 'repository' | 'memo'; id: string };
   records: IssueRecordView[];
   personIds: string[];
   factType: string | null;

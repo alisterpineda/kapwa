@@ -81,7 +81,7 @@
             </div>
             <div hlmTabsContent="life" class="text-sm">
               @if (!showCitations()) {
-                <app-life-list [person]="person" [research]="research()" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
+                <app-life-list [person]="person" [memos]="memos()" (edit)="editFact(person, $event)" (makePreferred)="makeFactPreferred(person, $event)" />
               }
             </div>
             <div hlmTabsContent="citations" class="text-sm">
@@ -92,7 +92,7 @@
           </div>
         </div>
         <aside class="rail min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-          <app-family-rail [person]="person" [research]="research()" (edit)="editRelationship(person, $event)" (add)="addRelative(person, $event)" (addCoupleFact)="addCoupleFact(person, $event.couple, $event.type)" />
+          <app-family-rail [person]="person" [memos]="memos()" (edit)="editRelationship(person, $event)" (add)="addRelative(person, $event)" (addCoupleFact)="addCoupleFact(person, $event.couple, $event.type)" />
 
           <app-associations-rail [person]="person" (add)="addAssociation(person)" (edit)="editAssociation(person, $event)" (remove)="deleteAssociation($event)" />
 
@@ -167,7 +167,7 @@
             </section>
           }
 
-          <app-linked-research [record]="{ personId: person.id }" [inRail]="true" [again]="saved" (loaded)="keepResearch(person.id, $event)" />
+          <app-linked-memos [record]="{ personId: person.id }" [inRail]="true" [again]="saved" (loaded)="keepMemos(person.id, $event)" />
 
           @if (person.untrusted.notes; as notes) {
             <hlm-separator class="my-5" />

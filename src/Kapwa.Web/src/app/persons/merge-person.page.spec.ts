@@ -65,7 +65,7 @@ function preview(): PersonMergePreview {
     differences: { sex: false, photo: true, name: true, notes: false, facts: [] },
     removed: { relationshipIds: [], factIds: [], associationIds: [] },
     citationIdsNamingBoth: [],
-    moved: { facts: 1, relationships: 2, associations: 0, names: 1, externalIds: 0, citations: 0, researchNotes: 0 },
+    moved: { facts: 1, relationships: 2, associations: 0, names: 1, externalIds: 0, citations: 0, memos: 0 },
     combined: { facts: 0, relationships: 0, associations: 0 },
   };
 }

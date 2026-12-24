@@ -27,12 +27,12 @@ internal static class RecordTypes
     internal const string CitationImage = "citation_image";
     internal const string SourceFileHolding = "source_file_holding";
     internal const string InstanceSetting = "instance_setting";
-    internal const string ResearchNote = "research_note";
-    internal const string ResearchNoteLink = "research_note_link";
+    internal const string Memo = "memo";
+    internal const string MemoLink = "memo_link";
     internal const string DismissedIssue = "dismissed_issue";
 
     // Every kind of record with a page.
-    internal static readonly IReadOnlyList<string> WithPage = [Person, Place, Source, Citation, Repository, ResearchNote];
+    internal static readonly IReadOnlyList<string> WithPage = [Person, Place, Source, Citation, Repository, Memo];
 
     private static readonly Dictionary<Type, string> ByType = new()
     {
@@ -58,13 +58,13 @@ internal static class RecordTypes
         [typeof(Model.CitationImage)] = CitationImage,
         [typeof(Model.SourceFileHolding)] = SourceFileHolding,
         [typeof(Model.InstanceSetting)] = InstanceSetting,
-        [typeof(Model.ResearchNote)] = ResearchNote,
-        [typeof(Model.ResearchNoteLink)] = ResearchNoteLink,
+        [typeof(Model.Memo)] = Memo,
+        [typeof(Model.MemoLink)] = MemoLink,
         [typeof(Model.DismissedIssue)] = DismissedIssue,
     };
 
     internal static string For(Type type) => ByType[type];
 
     // Whether a record of this type can be hidden from visitors and viewers.
-    internal static bool CanBePrivate(string type) => type is Source or Citation or ResearchNote;
+    internal static bool CanBePrivate(string type) => type is Source or Citation or Memo;
 }

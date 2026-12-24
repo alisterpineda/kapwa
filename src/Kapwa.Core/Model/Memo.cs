@@ -1,7 +1,7 @@
 namespace Kapwa.Core.Model;
 
 // A titled, optionally dated text about the research: a question, a proof summary, a search or a diary entry.
-public class ResearchNote : TreeRecord, IDated
+public class Memo : TreeRecord, IDated
 {
     public required string Title { get; set; }
 

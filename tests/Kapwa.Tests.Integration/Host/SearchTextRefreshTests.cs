@@ -89,7 +89,7 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_research_notes_search_text_is_made_again_from_its_title_and_text()
+    public async Task A_memos_search_text_is_made_again_from_its_title_and_text()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
@@ -97,7 +97,7 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            db.ResearchNotes.Add(new() { Title = "Joséphum", Text = "Son of the Fisherman", SearchText = "wrong", CreatedAt = DateTimeOffset.UtcNow });
+            db.Memos.Add(new() { Title = "Joséphum", Text = "Son of the Fisherman", SearchText = "wrong", CreatedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(ct);
         }
 
@@ -107,6 +107,6 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
             Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
         }
 
-        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "ResearchNotes" WHERE "SearchText" = @text""", ct, ("text", "josephum son of the fisherman")));
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Memos" WHERE "SearchText" = @text""", ct, ("text", "josephum son of the fisherman")));
     }
 }

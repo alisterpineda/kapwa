@@ -1,28 +1,28 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ResearchNoteCitationView } from '../core/models';
-import { citationName } from './research-lines';
+import { MemoCitationView } from '../core/models';
+import { citationName } from './memo-lines';
 
-/** A run of a note's text: a marker that has a citation, or plain text. */
+/** A run of a memo's text: a marker that has a citation, or plain text. */
 interface Piece {
   text: string;
-  citation?: ResearchNoteCitationView;
+  citation?: MemoCitationView;
 }
 
 /**
- * A research note's text as written, line breaks kept, with each marker such as `[1]` that one of the citations is
+ * A memo's text as written, line breaks kept, with each marker such as `[1]` that one of the citations is
  * numbered drawn as a link to it. A marker with no such citation stays plain text.
  */
 @Component({
-  selector: 'app-research-text',
+  selector: 'app-memo-text',
   imports: [RouterLink],
   host: { class: 'block' },
   // The blocks sit against each other: whitespace between them would show, since the paragraph keeps the text's own.
   template: `<p class="whitespace-pre-line break-words text-sm leading-relaxed">@for (piece of pieces(); track $index) {@if (piece.citation; as citation) {<a class="inline-link" [routerLink]="['/citations', citation.citationId]" [attr.aria-label]="citationName(citation)">{{ piece.text }}</a>} @else {<span>{{ piece.text }}</span>}}</p>`,
 })
-export class ResearchText {
+export class MemoText {
   readonly text = input.required<string>();
-  readonly citations = input.required<ResearchNoteCitationView[]>();
+  readonly citations = input.required<MemoCitationView[]>();
 
   protected readonly pieces = computed<Piece[]>(() => {
     const numbered = new Map(this.citations().map((c) => [c.number, c]));

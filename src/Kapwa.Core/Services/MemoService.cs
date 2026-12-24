@@ -6,42 +6,42 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection, ReadAudience audience)
+public class MemoService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, IReadProjection projection, ReadAudience audience)
 {
     // The most links one write may add.
     private const int MaxLinks = 50;
 
-    public async Task<ResearchNoteView?> GetAsync(Actor actor, Guid noteId, CancellationToken ct)
+    public async Task<MemoView?> GetAsync(Actor actor, Guid memoId, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        ResearchNote? note = await db.ResearchNotes.AsNoTracking().FirstOrDefaultAsync(n => n.Id == noteId, ct);
-        if (note is null)
+        Memo? memo = await db.Memos.AsNoTracking().FirstOrDefaultAsync(m => m.Id == memoId, ct);
+        if (memo is null)
         {
             return null;
         }
 
-        return projection.Project(rules, await ViewAsync(rules, note, ct));
+        return projection.Project(rules, await ViewAsync(rules, memo, ct));
     }
 
-    public async Task<CreateResearchNoteResult> CreateAsync(Actor actor, NewResearchNote note, CancellationToken ct)
+    public async Task<CreateMemoResult> CreateAsync(Actor actor, NewMemo memo, CancellationToken ct)
     {
-        IReadOnlyList<ResearchNoteTarget> targets = note.Links ?? [];
+        IReadOnlyList<MemoTarget> targets = memo.Links ?? [];
         CheckTargets(targets);
 
-        (Guid? batchId, Guid noteId) = await writer.RunAsync(
+        (Guid? batchId, Guid memoId) = await writer.RunAsync(
             actor,
             async ct =>
             {
-                Guid id = await writes.CreateResearchNoteAsync(new(note.Title, note.Text, note.Date, note.State, note.IsPrivate), ct);
+                Guid id = await writes.CreateMemoAsync(new(memo.Title, memo.Text, memo.Date, memo.State, memo.IsPrivate), ct);
                 await LinkAsync(id, targets, ct);
                 return id;
             },
             ct);
-        return new CreateResearchNoteResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), noteId);
+        return new CreateMemoResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), memoId);
     }
 
-    // Links the note to each record in one batch, and answers the links' IDs in the order the records were given.
-    public async Task<IReadOnlyList<Guid>> AddLinksAsync(Actor actor, Guid noteId, IReadOnlyList<ResearchNoteTarget>? targets, CancellationToken ct)
+    // Links the memo to each record in one batch, and answers the links' IDs in the order the records were given.
+    public async Task<IReadOnlyList<Guid>> AddLinksAsync(Actor actor, Guid memoId, IReadOnlyList<MemoTarget>? targets, CancellationToken ct)
     {
         if (targets is not { Count: > 0 })
         {
@@ -49,43 +49,43 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         }
 
         CheckTargets(targets);
-        (_, List<Guid> linkIds) = await writer.RunAsync(actor, ct => LinkAsync(noteId, targets, ct), ct);
+        (_, List<Guid> linkIds) = await writer.RunAsync(actor, ct => LinkAsync(memoId, targets, ct), ct);
         return linkIds;
     }
 
-    // Removes a link of this note: one it holds, or one another note holds to it.
-    public async Task RemoveLinkAsync(Actor actor, Guid noteId, Guid linkId, CancellationToken ct) =>
-        await writer.RunAsync(actor, ct => RemoveOwnLinkAsync(noteId, linkId, ct), ct);
+    // Removes a link of this memo: one it holds, or one another memo holds to it.
+    public async Task RemoveLinkAsync(Actor actor, Guid memoId, Guid linkId, CancellationToken ct) =>
+        await writer.RunAsync(actor, ct => RemoveOwnLinkAsync(memoId, linkId, ct), ct);
 
-    // Replaces the note's title, text, date and state: one the edit leaves out is emptied. Whether the note is private stays as
+    // Replaces the memo's title, text, date and state: one the edit leaves out is emptied. Whether the memo is private stays as
     // it is stored unless the edit says.
-    public async Task UpdateAsync(Actor actor, Guid noteId, ResearchNoteEdit edit, CancellationToken ct) =>
+    public async Task UpdateAsync(Actor actor, Guid memoId, MemoEdit edit, CancellationToken ct) =>
         await writer.RunAsync(
             actor,
             async ct =>
             {
-                ResearchNote stored = await db.ResearchNotes.AsNoTracking().SingleOrDefaultAsync(n => n.Id == noteId, ct)
-                    ?? throw new WriteRejectedException("record_not_found", "The research note does not exist.");
-                await writes.UpdateResearchNoteAsync(noteId, new(edit.Title, edit.Text, edit.Date, edit.State, edit.IsPrivate ?? stored.IsPrivate), ct);
+                Memo stored = await db.Memos.AsNoTracking().SingleOrDefaultAsync(m => m.Id == memoId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The memo does not exist.");
+                await writes.UpdateMemoAsync(memoId, new(edit.Title, edit.Text, edit.Date, edit.State, edit.IsPrivate ?? stored.IsPrivate), ct);
             },
             ct);
 
     // Changes the values the patch gives, empties those Clear lists and keeps the rest, then removes the links it names and adds
     // the new ones, all in one batch.
-    public async Task<UpdateResult> PatchAsync(Actor actor, Guid noteId, ResearchNotePatch patch, CancellationToken ct)
+    public async Task<UpdateResult> PatchAsync(Actor actor, Guid memoId, MemoPatch patch, CancellationToken ct)
     {
         HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["text", "date", "state"]);
-        IReadOnlyList<ResearchNoteTarget> targets = patch.AddLinks ?? [];
+        IReadOnlyList<MemoTarget> targets = patch.AddLinks ?? [];
         CheckTargets(targets);
 
         Guid? batchId = await writer.RunAsync(
             actor,
             async ct =>
             {
-                ResearchNote stored = await db.ResearchNotes.AsNoTracking().SingleOrDefaultAsync(n => n.Id == noteId, ct)
-                    ?? throw new WriteRejectedException("record_not_found", "The research note does not exist.");
-                await writes.UpdateResearchNoteAsync(
-                    noteId,
+                Memo stored = await db.Memos.AsNoTracking().SingleOrDefaultAsync(m => m.Id == memoId, ct)
+                    ?? throw new WriteRejectedException("record_not_found", "The memo does not exist.");
+                await writes.UpdateMemoAsync(
+                    memoId,
                     new(
                         patch.Title ?? stored.Title,
                         PatchValues.Overlay("text", patch.Text, stored.Text, clear),
@@ -95,20 +95,20 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
                     ct);
                 foreach (Guid linkId in patch.RemoveLinkIds ?? [])
                 {
-                    await RemoveOwnLinkAsync(noteId, linkId, ct);
+                    await RemoveOwnLinkAsync(memoId, linkId, ct);
                 }
 
-                await LinkAsync(noteId, targets, ct);
+                await LinkAsync(memoId, targets, ct);
             },
             ct);
-        return new UpdateResult(batchId, noteId);
+        return new UpdateResult(batchId, memoId);
     }
 
-    // Deletes a note with its links.
-    public async Task<DeleteResult> DeleteAsync(Actor actor, Guid noteId, CancellationToken ct) =>
-        new(await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.ResearchNote, noteId, ct), ct));
+    // Deletes a memo with its links.
+    public async Task<DeleteResult> DeleteAsync(Actor actor, Guid memoId, CancellationToken ct) =>
+        new(await writer.RunAsync(actor, ct => writes.DeleteAsync(RecordTypes.Memo, memoId, ct), ct));
 
-    private static void CheckTargets(IReadOnlyList<ResearchNoteTarget> targets)
+    private static void CheckTargets(IReadOnlyList<MemoTarget> targets)
     {
         if (targets.Count > MaxLinks)
         {
@@ -121,32 +121,32 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
         }
     }
 
-    // Removes a link that has the note at either end, and refuses any other.
-    private async Task RemoveOwnLinkAsync(Guid noteId, Guid linkId, CancellationToken ct)
+    // Removes a link that has the memo at either end, and refuses any other.
+    private async Task RemoveOwnLinkAsync(Guid memoId, Guid linkId, CancellationToken ct)
     {
-        if (!await db.ResearchNoteLinks.AnyAsync(l => l.Id == linkId && (l.NoteId == noteId || l.LinkedNoteId == noteId), ct))
+        if (!await db.MemoLinks.AnyAsync(l => l.Id == linkId && (l.MemoId == memoId || l.LinkedMemoId == memoId), ct))
         {
-            throw new WriteRejectedException("record_not_found", "The research note has no such link.");
+            throw new WriteRejectedException("record_not_found", "The memo has no such link.");
         }
 
-        await writes.DeleteAsync(RecordTypes.ResearchNoteLink, linkId, ct);
+        await writes.DeleteAsync(RecordTypes.MemoLink, linkId, ct);
     }
 
-    private async Task<List<Guid>> LinkAsync(Guid noteId, IReadOnlyList<ResearchNoteTarget> targets, CancellationToken ct)
+    private async Task<List<Guid>> LinkAsync(Guid memoId, IReadOnlyList<MemoTarget> targets, CancellationToken ct)
     {
         List<Guid> linkIds = [];
-        foreach (ResearchNoteTarget target in targets)
+        foreach (MemoTarget target in targets)
         {
-            linkIds.Add(await writes.CreateResearchNoteLinkAsync(noteId, target, ct));
+            linkIds.Add(await writes.CreateMemoLinkAsync(memoId, target, ct));
         }
 
         return linkIds;
     }
 
     // Each list follows the order the links were made in, the citations the order of their numbers.
-    private async Task<ResearchNoteView> ViewAsync(AudienceRules rules, ResearchNote note, CancellationToken ct)
+    private async Task<MemoView> ViewAsync(AudienceRules rules, Memo memo, CancellationToken ct)
     {
-        IQueryable<ResearchNoteLink> links = db.ResearchNoteLinks.AsNoTracking().Where(l => l.NoteId == note.Id);
+        IQueryable<MemoLink> links = db.MemoLinks.AsNoTracking().Where(l => l.MemoId == memo.Id);
 
         var personRows = await (
             from l in links
@@ -209,35 +209,35 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             orderby l.CreatedAt, l.Id
             select new { LinkId = l.Id, r.Id, r.Name })
             .ToListAsync(ct);
-        var noteRows = await (
-            from l in db.ResearchNoteLinks.AsNoTracking()
-            from n in db.ResearchNotes.AsNoTracking()
-            where (l.NoteId == note.Id && n.Id == l.LinkedNoteId) || (l.LinkedNoteId == note.Id && n.Id == l.NoteId)
+        var memoRows = await (
+            from l in db.MemoLinks.AsNoTracking()
+            from m in db.Memos.AsNoTracking()
+            where (l.MemoId == memo.Id && m.Id == l.LinkedMemoId) || (l.LinkedMemoId == memo.Id && m.Id == l.MemoId)
             orderby l.CreatedAt, l.Id
-            select new { LinkId = l.Id, n.Id, n.State, n.Date, n.Title })
+            select new { LinkId = l.Id, m.Id, m.State, m.Date, m.Title })
             .ToListAsync(ct);
 
-        return new ResearchNoteView(
-            note.Id,
-            note.Version,
-            note.State,
-            note.Date,
-            note.CreatedAt,
-            await ReadQueries.NextCitationNumberAsync(db, note.Id, ct),
-            People: [.. personRows.Select(r => new ResearchNotePersonView(r.LinkId, Related(r.PersonId)))],
+        return new MemoView(
+            memo.Id,
+            memo.Version,
+            memo.State,
+            memo.Date,
+            memo.CreatedAt,
+            await ReadQueries.NextCitationNumberAsync(db, memo.Id, ct),
+            People: [.. personRows.Select(r => new MemoPersonView(r.LinkId, Related(r.PersonId)))],
             Facts:
             [
-                .. sharedFacts.Select(r => new ResearchNoteFactView(
+                .. sharedFacts.Select(r => new MemoFactView(
                     r.LinkId,
                     r.Fact.Id,
                     r.Fact.Type,
                     r.Share == FactShare.Stripped ? null : ReadQueries.ViewDate(r.Fact),
                     [.. participantsOf[r.Fact.Id].Select(p => p.PersonId).Distinct().Select(Related)],
-                    new UntrustedResearchNoteFactText(r.Share == FactShare.Stripped ? null : r.Fact.Value))),
+                    new UntrustedMemoFactText(r.Share == FactShare.Stripped ? null : r.Fact.Value))),
             ],
             Relationships:
             [
-                .. relationshipRows.Select(r => new ResearchNoteRelationshipView(
+                .. relationshipRows.Select(r => new MemoRelationshipView(
                     r.LinkId,
                     r.Relationship.Id,
                     r.Relationship.RelationshipType,
@@ -247,34 +247,34 @@ public class ResearchNoteService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             ],
             Citations:
             [
-                .. citationRows.Select(r => new ResearchNoteCitationView(
+                .. citationRows.Select(r => new MemoCitationView(
                     r.LinkId,
                     r.Number!.Value,
                     r.Citation.Id,
                     r.Source.Id,
                     ReadQueries.RecordDate(r.Citation, r.Source),
-                    new UntrustedResearchNoteCitationText(r.Source.Title, r.Citation.Locator))),
+                    new UntrustedMemoCitationText(r.Source.Title, r.Citation.Locator))),
             ],
-            Sources: [.. sourceRows.Select(r => new ResearchNoteSourceView(r.LinkId, r.Id, new UntrustedResearchNoteSourceText(r.Title)))],
-            Repositories: [.. repositoryRows.Select(r => new ResearchNoteRepositoryView(r.LinkId, r.Id, new UntrustedResearchNoteRepositoryText(r.Name)))],
-            Notes: [.. noteRows.Select(r => new LinkedResearchNoteView(r.LinkId, r.Id, r.State, r.Date, new UntrustedLinkedResearchNoteText(r.Title)))],
-            new UntrustedResearchNoteText(note.Title, note.Text),
-            note.IsPrivate);
+            Sources: [.. sourceRows.Select(r => new MemoSourceView(r.LinkId, r.Id, new UntrustedMemoSourceText(r.Title)))],
+            Repositories: [.. repositoryRows.Select(r => new MemoRepositoryView(r.LinkId, r.Id, new UntrustedMemoRepositoryText(r.Name)))],
+            Memos: [.. memoRows.Select(r => new LinkedMemoView(r.LinkId, r.Id, r.State, r.Date, new UntrustedLinkedMemoText(r.Title)))],
+            new UntrustedMemoText(memo.Title, memo.Text),
+            memo.IsPrivate);
     }
 }
 
-public sealed record NewResearchNote(
-    string Title, string? Text = null, string? Date = null, string? State = null, IReadOnlyList<ResearchNoteTarget>? Links = null, bool IsPrivate = false);
+public sealed record NewMemo(
+    string Title, string? Text = null, string? Date = null, string? State = null, IReadOnlyList<MemoTarget>? Links = null, bool IsPrivate = false);
 
-public sealed record ResearchNoteEdit(string Title, string? Text = null, string? Date = null, string? State = null, bool? IsPrivate = null);
+public sealed record MemoEdit(string Title, string? Text = null, string? Date = null, string? State = null, bool? IsPrivate = null);
 
-// The values a change to a research note gives; a value left null keeps what is stored, and a name listed in Clear empties its value.
-public sealed record ResearchNotePatch(
+// The values a change to a memo gives; a value left null keeps what is stored, and a name listed in Clear empties its value.
+public sealed record MemoPatch(
     string? Title = null,
     string? Text = null,
     string? Date = null,
     string? State = null,
     IReadOnlyList<string>? Clear = null,
-    IReadOnlyList<ResearchNoteTarget>? AddLinks = null,
+    IReadOnlyList<MemoTarget>? AddLinks = null,
     IReadOnlyList<Guid>? RemoveLinkIds = null,
     bool? IsPrivate = null);

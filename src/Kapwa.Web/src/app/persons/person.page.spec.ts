@@ -6,14 +6,14 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PersonPage } from './person.page';
-import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, ResearchNoteTableItem, IssueView } from '../core/models';
+import { AssociationView, CitationLinkView, CoupleMarkView, LifeDatesView, PersonView, RelatedPersonView, MemoTableItem, IssueView } from '../core/models';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
-import { answerLinkedResearch, researchNoteItem as note } from '../testing/research-note';
+import { answerLinkedMemos, memoItem as memo } from '../testing/memo';
 import { Toasts } from '../core/toasts';
 
 const url = '/api/persons/p1';
@@ -202,16 +202,16 @@ describe('PersonPage', () => {
   /** The harness of the page the last `open` drew. */
   let harness: RouterTestingHarness;
 
-  /** Answers the page's read of the research notes linked to the person, and draws them. */
-  async function answerResearch(notes: ResearchNoteTableItem[]): Promise<void> {
-    await answerLinkedResearch(http, notes);
+  /** Answers the page's read of the memos linked to the person, and draws them. */
+  async function answerMemos(memos: MemoTableItem[]): Promise<void> {
+    await answerLinkedMemos(http, memos);
     await harness.fixture.whenStable();
     harness.detectChanges();
   }
 
-  /** Where the research notes a row names lead. */
-  const researchNamed = (row: ParentNode) =>
-    Array.from(row.querySelectorAll('app-research-line a')).map((a) => a.getAttribute('href'));
+  /** Where the memos a row names lead. */
+  const memosNamed = (row: ParentNode) =>
+    Array.from(row.querySelectorAll('app-memo-line a')).map((a) => a.getAttribute('href'));
 
   /** The page's read of the issues that show on the record, from the last `open`. */
   let issuesRead: TestRequest;
@@ -219,7 +219,7 @@ describe('PersonPage', () => {
   async function open(
     body: PersonView | null,
     address = '/persons/p1',
-    notes: ResearchNoteTableItem[] = [],
+    memos: MemoTableItem[] = [],
     issues: IssueView[] = [],
   ): Promise<HTMLElement> {
     harness = await RouterTestingHarness.create(address);
@@ -235,7 +235,7 @@ describe('PersonPage', () => {
       if (TestBed.inject(SessionService).canEdit()) {
         issuesRead = await answerRecordIssues(http, issues);
       }
-      await answerResearch(notes);
+      await answerMemos(memos);
     }
     return harness.routeNativeElement as HTMLElement;
   }
@@ -812,17 +812,17 @@ describe('PersonPage', () => {
     expect(menus).toEqual([]);
   });
 
-  it('names the research notes linked to a fact and to a relationship on their rows', async () => {
-    const el = await open(person(), '/persons/p1', [note('nf', { factIds: ['f1'] }), note('nr', { relationshipIds: ['r1'] }), note('np')]);
+  it('names the memos linked to a fact and to a relationship on their rows', async () => {
+    const el = await open(person(), '/persons/p1', [memo('nf', { factIds: ['f1'] }), memo('nr', { relationshipIds: ['r1'] }), memo('np')]);
 
-    expect(researchNamed(el.querySelector('#fact-f1')!)).toEqual(['/research/nf']);
-    expect(textOf(el.querySelector('#fact-f1 app-research-line')!)).toBe('Research: Note nf');
-    expect(researchNamed(el.querySelector('#relationship-r1')!)).toEqual(['/research/nr']);
-    expect(researchNamed(el.querySelector('#fact-f2')!)).toEqual([]);
-    expect(textOf(el.querySelector('#fact-f2')!)).not.toContain('Research');
+    expect(memosNamed(el.querySelector('#fact-f1')!)).toEqual(['/memos/nf']);
+    expect(textOf(el.querySelector('#fact-f1 app-memo-line')!)).toBe('Memos: Memo nf');
+    expect(memosNamed(el.querySelector('#relationship-r1')!)).toEqual(['/memos/nr']);
+    expect(memosNamed(el.querySelector('#fact-f2')!)).toEqual([]);
+    expect(textOf(el.querySelector('#fact-f2')!)).not.toContain('Memos');
   });
 
-  it("names a fact's research notes on its row of the versions table", async () => {
+  it("names a fact's memos on its row of the versions table", async () => {
     const el = await open(
       person({
         facts: [
@@ -831,30 +831,30 @@ describe('PersonPage', () => {
         ],
       }),
       '/persons/p1',
-      [note('nb', { factIds: ['b2'] })],
+      [memo('nb', { factIds: ['b2'] })],
     );
     el.querySelector<HTMLButtonElement>('button.versions-toggle')!.click();
     TestBed.tick();
     const versions = Array.from(el.querySelectorAll('.versions tr.version'));
-    expect(versions.map(researchNamed)).toEqual([[], ['/research/nb']]);
+    expect(versions.map(memosNamed)).toEqual([[], ['/memos/nb']]);
   });
 
-  it("keeps one person's research notes off the next person's rows while theirs are read", async () => {
-    await open(person(), '/persons/p1', [note('nf', { factIds: ['f1'] })]);
+  it("keeps one person's memos off the next person's rows while theirs are read", async () => {
+    await open(person(), '/persons/p1', [memo('nf', { factIds: ['f1'] })]);
     const navigation = harness.navigateByUrl('/persons/p2');
     (await pendingRequest(http, '/api/persons/p2')).flush(person({ id: 'p2' }));
     await navigation;
     await harness.fixture.whenStable();
     harness.detectChanges();
     const el = harness.routeNativeElement as HTMLElement;
-    expect(researchNamed(el.querySelector('#fact-f1')!)).toEqual([]);
-    await answerResearch([]);
+    expect(memosNamed(el.querySelector('#fact-f1')!)).toEqual([]);
+    await answerMemos([]);
   });
 
-  it('lays the person out as Life, then a flat rail of Family, Names, External IDs and Research', async () => {
+  it('lays the person out as Life, then a flat rail of Family, Names, External IDs and Memos', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(titles).toEqual(['Family', 'Associations', 'Names', 'External IDs', 'Research']);
+    expect(titles).toEqual(['Family', 'Associations', 'Names', 'External IDs', 'Memos']);
     expect(el.querySelectorAll('[hlmCard]').length).toBe(0);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_19rem]');
@@ -2719,9 +2719,9 @@ describe('PersonPage', () => {
       expect(del.request.method).toBe('DELETE');
     });
 
-    it('reads the research notes again after a fact is deleted, keeping those drawn until the new ones land', async () => {
-      const el = await open(person(), '/persons/p1', [note('nf', { factIds: ['f1'] }), note('gone', { factIds: ['f1'] })]);
-      const listed = () => Array.from(el.querySelectorAll('section.research li a')).map((a) => a.getAttribute('href'));
+    it('reads the memos again after a fact is deleted, keeping those drawn until the new ones land', async () => {
+      const el = await open(person(), '/persons/p1', [memo('nf', { factIds: ['f1'] }), memo('gone', { factIds: ['f1'] })]);
+      const listed = () => Array.from(el.querySelectorAll('section.memos li a')).map((a) => a.getAttribute('href'));
 
       rowAction(el.querySelector('#fact-f1')!).click();
       await settle(el);
@@ -2732,12 +2732,12 @@ describe('PersonPage', () => {
       (await pendingRequest(http, url)).flush(person());
       await closed();
       harness.detectChanges();
-      expect(listed()).toEqual(['/research/nf', '/research/gone']);
-      expect(researchNamed(el.querySelector('#fact-f1')!)).toEqual(['/research/nf', '/research/gone']);
+      expect(listed()).toEqual(['/memos/nf', '/memos/gone']);
+      expect(memosNamed(el.querySelector('#fact-f1')!)).toEqual(['/memos/nf', '/memos/gone']);
 
-      await answerResearch([note('nf', { factIds: ['f1'] })]);
-      expect(listed()).toEqual(['/research/nf']);
-      expect(researchNamed(el.querySelector('#fact-f1')!)).toEqual(['/research/nf']);
+      await answerMemos([memo('nf', { factIds: ['f1'] })]);
+      expect(listed()).toEqual(['/memos/nf']);
+      expect(memosNamed(el.querySelector('#fact-f1')!)).toEqual(['/memos/nf']);
     });
 
     it('deletes a relationship and its citation links from inside its edit dialog', async () => {

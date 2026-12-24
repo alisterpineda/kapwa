@@ -13,7 +13,7 @@ namespace Kapwa.Tests.Integration.Rest;
 public class PrivateRecordTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task An_editor_marks_a_source_a_citation_and_a_note_private_and_reads_it_back()
+    public async Task An_editor_marks_a_source_a_citation_and_a_memo_private_and_reads_it_back()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -38,7 +38,7 @@ public class PrivateRecordTests(PostgresFixture postgres)
         }
 
         Guid citationId = (await PostAsync("/api/citations", new { sourceId, citation = new { locator = "no. 1" } })).GetProperty("citationId").GetGuid();
-        Guid noteId = (await PostAsync("/api/research-notes", new { title = "Who were the parents?" })).GetProperty("id").GetGuid();
+        Guid memoId = (await PostAsync("/api/memos", new { title = "Who were the parents?" })).GetProperty("id").GetGuid();
 
         async Task<bool> OnPageAsync(string url) => (await WebTestClient.GetOkAsync(web, url, ct)).GetProperty("isPrivate").GetBoolean();
 
@@ -51,7 +51,7 @@ public class PrivateRecordTests(PostgresFixture postgres)
         {
             Assert.Equal(isPrivate, await OnPageAsync($"/api/sources/{sourceId}"));
             Assert.Equal(isPrivate, await OnPageAsync($"/api/citations/{citationId}"));
-            Assert.Equal(isPrivate, await OnPageAsync($"/api/research-notes/{noteId}"));
+            Assert.Equal(isPrivate, await OnPageAsync($"/api/memos/{memoId}"));
         }
 
         Task<bool> CitationInListAsync() => InListAsync("/api/citations/list", citationId);
@@ -67,8 +67,8 @@ public class PrivateRecordTests(PostgresFixture postgres)
         Assert.False(await CitationInListAsync());
         Assert.False(await CitationInRecentAsync());
         Assert.False(await CitationOnSourcePageAsync());
-        Assert.False(await OnPageAsync($"/api/research-notes/{noteId}"));
-        Assert.False(await InListAsync("/api/research-notes/list", noteId));
+        Assert.False(await OnPageAsync($"/api/memos/{memoId}"));
+        Assert.False(await InListAsync("/api/memos/list", memoId));
 
         await PutAsync($"/api/sources/{sourceId}", new { title = "Register", isPrivate = true });
         Assert.True(await OnPageAsync($"/api/sources/{sourceId}"));
@@ -87,25 +87,25 @@ public class PrivateRecordTests(PostgresFixture postgres)
         Assert.True(await CitationInRecentAsync());
         Assert.True(await CitationOnSourcePageAsync());
 
-        await PutAsync($"/api/research-notes/{noteId}", new { title = "Who were the parents?", isPrivate = true });
-        Assert.True(await OnPageAsync($"/api/research-notes/{noteId}"));
-        Assert.True(await InListAsync("/api/research-notes/list", noteId));
+        await PutAsync($"/api/memos/{memoId}", new { title = "Who were the parents?", isPrivate = true });
+        Assert.True(await OnPageAsync($"/api/memos/{memoId}"));
+        Assert.True(await InListAsync("/api/memos/list", memoId));
 
         // A change that does not mention it keeps what is stored.
         await PutAsync($"/api/sources/{sourceId}", new { title = "Register", isPrivate = true });
         await McpTestClient.CallOkAsync(client, "update_source", $$$"""{"sourceId": "{{{sourceId}}}", "title": "Parish register"}""", ct);
         await McpTestClient.CallOkAsync(client, "update_citation", $$$"""{"citationId": "{{{citationId}}}", "notes": "checked"}""", ct);
-        await McpTestClient.CallOkAsync(client, "update_research_note", $$$"""{"noteId": "{{{noteId}}}", "text": "Not yet known."}""", ct);
+        await McpTestClient.CallOkAsync(client, "update_memo", $$$"""{"memoId": "{{{memoId}}}", "text": "Not yet known."}""", ct);
         await AssertAllAsync(isPrivate: true);
 
         await PutAsync($"/api/sources/{sourceId}", new { title = "Register" });
         await PutAsync($"/api/citations/{citationId}", new { citation = new { locator = "no. 2" } });
-        await PutAsync($"/api/research-notes/{noteId}", new { title = "Who were they?" });
+        await PutAsync($"/api/memos/{memoId}", new { title = "Who were they?" });
         await AssertAllAsync(isPrivate: true);
 
         await PutAsync($"/api/sources/{sourceId}", new { title = "Register", isPrivate = false });
         await PutAsync($"/api/citations/{citationId}", new { citation = new { locator = "no. 2", isPrivate = false } });
-        await PutAsync($"/api/research-notes/{noteId}", new { title = "Who were they?", isPrivate = false });
+        await PutAsync($"/api/memos/{memoId}", new { title = "Who were they?", isPrivate = false });
         await AssertAllAsync(isPrivate: false);
     }
 }

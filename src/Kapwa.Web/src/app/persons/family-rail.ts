@@ -8,12 +8,12 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { coupleMarks } from '../core/couples';
 import { kinWord, label } from '../core/labels';
-import { CitationLinkView, CoupleView, NewRelative, PersonView, RelationshipView, ResearchNoteTableItem } from '../core/models';
+import { CitationLinkView, CoupleView, NewRelative, PersonView, RelationshipView, MemoTableItem } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
 import { coupleFactTypes } from './couple-fact-dialog';
 import { EvidencePanel, EvidenceToggle, OpenRows, evidenceLabel } from './evidence';
-import { ResearchLine } from './research-line';
+import { MemoLine } from './memo-line';
 import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
 /**
@@ -23,7 +23,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu, ResearchLine],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu, MemoLine],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
@@ -140,7 +140,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
         @if (isOpen(rel.id)) {
           <ng-container *ngTemplateOutlet="panel; context: { links: rel.citations, notes: rel.untrusted.notes }" />
         }
-        <app-research-line [research]="research()" by="relationshipIds" [recordId]="rel.id" />
+        <app-memo-line [memos]="memos()" by="relationshipIds" [recordId]="rel.id" />
       </article>
     </ng-template>
 
@@ -220,8 +220,8 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
 export class FamilyRail {
   protected readonly session = inject(SessionService);
   readonly person = input.required<PersonView>();
-  /** The research notes linked to the person, each named on the rows of the relationships it links to. */
-  readonly research = input<ResearchNoteTableItem[]>([]);
+  /** The memos linked to the person, each named on the rows of the relationships it links to. */
+  readonly memos = input<MemoTableItem[]>([]);
   protected readonly backing = computed(() => backingOf(this.person()));
   /** A relationship's Edit button was pressed. */
   readonly edit = output<RelationshipView>();

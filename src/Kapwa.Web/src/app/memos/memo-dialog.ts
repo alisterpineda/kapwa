@@ -12,43 +12,43 @@ import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { dateFormsMessage, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
-import { ResearchNoteDetails, ResearchNoteTarget, ResearchNoteView } from '../core/models';
+import { MemoDetails, MemoTarget, MemoView } from '../core/models';
 import { turnedPrivacy } from '../core/privacy';
-import { researchNoteStates } from '../core/vocabulary';
+import { memoStates } from '../core/vocabulary';
 import { DateInput } from '../edit/date-input';
 import { SaveState, textOrNull } from '../edit/save-state';
-import { citationName, citationsByNumber } from './research-lines';
+import { citationName, citationsByNumber } from './memo-lines';
 
-/** The note being edited, or nothing for a new one, which is linked to `links` as it is created. */
-export interface ResearchNoteContext {
-  note?: ResearchNoteView;
-  links?: ResearchNoteTarget[];
+/** The memo being edited, or nothing for a new one, which is linked to `links` as it is created. */
+export interface MemoContext {
+  memo?: MemoView;
+  links?: MemoTarget[];
 }
 
 /**
- * Creates a research note, or edits its title, state, date, text and whether it is private. Closes with the note's ID once the server has
- * saved it, which is the new note's ID for a new one.
+ * Creates a memo, or edits its title, state, date, text and whether it is private. Closes with the memo's ID once the server has
+ * saved it, which is the new memo's ID for a new one.
  */
 @Component({
-  selector: 'app-research-note-dialog',
+  selector: 'app-memo-dialog',
   imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmSwitchImports, HlmTextarea, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.note ? 'Edit research note' : 'New research note' }}</h2>
+      <h2 hlmDialogTitle>{{ context.memo ? 'Edit memo' : 'New memo' }}</h2>
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
       <hlm-field>
-        <label hlmFieldLabel for="research-note-title">Title</label>
-        <input hlmInput id="research-note-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
+        <label hlmFieldLabel for="memo-title">Title</label>
+        <input hlmInput id="memo-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
         @if (showBlankTitle()) {
           <hlm-field-error forceShow>Enter a title.</hlm-field-error>
         }
       </hlm-field>
       <div class="grid items-start gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
         <hlm-field>
-          <label hlmFieldLabel for="research-note-state">State</label>
-          <hlm-native-select selectId="research-note-state" formControlName="state">
+          <label hlmFieldLabel for="memo-state">State</label>
+          <hlm-native-select selectId="memo-state" formControlName="state">
             <option hlmNativeSelectOption value="">No state</option>
             @for (state of states; track state) {
               <option hlmNativeSelectOption [value]="state">{{ label(state) }}</option>
@@ -56,13 +56,13 @@ export interface ResearchNoteContext {
           </hlm-native-select>
         </hlm-field>
         <hlm-field>
-          <label hlmFieldLabel for="research-note-date">Date</label>
-          <app-date-input inputId="research-note-date" formControlName="date" />
+          <label hlmFieldLabel for="memo-date">Date</label>
+          <app-date-input inputId="memo-date" formControlName="date" />
         </hlm-field>
       </div>
       <hlm-field>
-        <label hlmFieldLabel for="research-note-text">Text</label>
-        <textarea hlmTextarea id="research-note-text" rows="10" class="min-h-[calc(10lh+1rem)]" formControlName="text"></textarea>
+        <label hlmFieldLabel for="memo-text">Text</label>
+        <textarea hlmTextarea id="memo-text" rows="10" class="min-h-[calc(10lh+1rem)]" formControlName="text"></textarea>
         @if (citations.length > 0) {
           <p hlmFieldDescription>Type [{{ citations[0].number }}] to point to citation {{ citations[0].number }}.</p>
           <ul class="citations space-y-1 text-sm text-muted-foreground">
@@ -77,10 +77,10 @@ export interface ResearchNoteContext {
       </hlm-field>
       <hlm-field orientation="horizontal">
         <hlm-field-content>
-          <label hlmFieldLabel class="cursor-pointer" for="research-note-private">Private</label>
+          <label hlmFieldLabel class="cursor-pointer" for="memo-private">Private</label>
           <hlm-field-description>Only editors and admins see it.</hlm-field-description>
         </hlm-field-content>
-        <hlm-switch inputId="research-note-private" formControlName="isPrivate" />
+        <hlm-switch inputId="memo-private" formControlName="isPrivate" />
       </hlm-field>
       @if (message(); as text) {
         <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
@@ -92,22 +92,22 @@ export interface ResearchNoteContext {
     </form>
   `,
 })
-export class ResearchNoteDialog {
+export class MemoDialog {
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<string>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<ResearchNoteContext>();
+  protected readonly context = injectBrnDialogContext<MemoContext>();
 
-  protected readonly states = researchNoteStates;
+  protected readonly states = memoStates;
   protected readonly label = label;
   protected readonly citationName = citationName;
-  protected readonly citations = citationsByNumber(this.context.note);
+  protected readonly citations = citationsByNumber(this.context.memo);
 
   protected readonly form = new FormGroup({
-    title: new FormControl(this.context.note?.untrusted.title ?? '', { nonNullable: true }),
-    state: new FormControl(this.context.note?.state ?? '', { nonNullable: true }),
-    date: new FormControl(this.context.note?.date ?? '', { nonNullable: true }),
-    text: new FormControl(this.context.note?.untrusted.text ?? '', { nonNullable: true }),
-    isPrivate: new FormControl(this.context.note?.isPrivate ?? false, { nonNullable: true }),
+    title: new FormControl(this.context.memo?.untrusted.title ?? '', { nonNullable: true }),
+    state: new FormControl(this.context.memo?.state ?? '', { nonNullable: true }),
+    date: new FormControl(this.context.memo?.date ?? '', { nonNullable: true }),
+    text: new FormControl(this.context.memo?.untrusted.text ?? '', { nonNullable: true }),
+    isPrivate: new FormControl(this.context.memo?.isPrivate ?? false, { nonNullable: true }),
   });
 
   /** Whether Save was pressed while the title is blank. */
@@ -130,13 +130,13 @@ export class ResearchNoteDialog {
       this.message.set(dateFormsMessage);
       return;
     }
-    const note = this.context.note;
-    const privacy = turnedPrivacy(isPrivate, note?.isPrivate ?? false);
-    const details: ResearchNoteDetails = { title, text: textOrNull(text), date, state: textOrNull(state), ...privacy };
-    if (note) {
-      this.write.run(this.edits.updateResearchNote(note.id, details), () => this.ref.close(note.id));
+    const memo = this.context.memo;
+    const privacy = turnedPrivacy(isPrivate, memo?.isPrivate ?? false);
+    const details: MemoDetails = { title, text: textOrNull(text), date, state: textOrNull(state), ...privacy };
+    if (memo) {
+      this.write.run(this.edits.updateMemo(memo.id, details), () => this.ref.close(memo.id));
     } else {
-      this.write.run(this.edits.createResearchNote(details, this.context.links), ({ id }) => this.ref.close(id));
+      this.write.run(this.edits.createMemo(details, this.context.links), ({ id }) => this.ref.close(id));
     }
   }
 }

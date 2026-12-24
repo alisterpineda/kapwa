@@ -638,14 +638,14 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Sources_citations_and_research_notes_hold_whether_they_are_private()
+    public async Task Sources_citations_and_memos_hold_whether_they_are_private()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestDb testDb = new(database.ConnectionString);
 
         Assert.All(
-            await Task.WhenAll(new[] { "Sources", "Citations", "ResearchNotes" }.Select(t => ColumnsAsync(testDb, t, ct))),
+            await Task.WhenAll(new[] { "Sources", "Citations", "Memos" }.Select(t => ColumnsAsync(testDb, t, ct))),
             columns => Assert.Contains("IsPrivate", columns));
     }
 
@@ -712,6 +712,8 @@ public class SchemaTests(PostgresFixture postgres)
                 "IssueRecords",
                 "Issues",
                 "Media",
+                "MemoLinks",
+                "Memos",
                 "NameParts",
                 "PersonNames",
                 "Persons",
@@ -719,8 +721,6 @@ public class SchemaTests(PostgresFixture postgres)
                 "Places",
                 "Relationships",
                 "Repositories",
-                "ResearchNoteLinks",
-                "ResearchNotes",
                 "SourceFileHoldings",
                 "Sources",
                 "Users",

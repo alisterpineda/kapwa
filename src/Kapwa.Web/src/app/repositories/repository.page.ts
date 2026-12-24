@@ -12,7 +12,7 @@ import { countText } from '../core/counts';
 import { EditService } from '../core/edit.service';
 import { LoadFailed } from '../core/load-failed';
 import { RailNotes } from '../core/rail-notes';
-import { LinkedResearch } from '../research/linked-research';
+import { LinkedMemos } from '../memos/linked-memos';
 import { RepositoryPageView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -25,7 +25,7 @@ import { IssueNotice } from '../issues/issue-notice';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedResearch],
+  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedMemos],
   providers: [provideIcons({ lucideEllipsis, lucidePencil })],
   template: `
     @switch (state().status) {
@@ -102,7 +102,7 @@ import { IssueNotice } from '../issues/issue-notice';
                 }
               </section>
 
-              <app-linked-research [record]="{ repositoryId: repository.id }" />
+              <app-linked-memos [record]="{ repositoryId: repository.id }" />
             </div>
 
             @if (hasRail(repository) && repository.untrusted.notes; as notes) {

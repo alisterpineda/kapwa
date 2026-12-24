@@ -34,7 +34,7 @@ import { FactDialog, factContext } from '../edit/fact-dialog';
 import { openEditDialog, openReloadingDialog } from '../edit/open-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { factTitle, personName } from '../persons/person-lines';
-import { LinkedResearch } from '../research/linked-research';
+import { LinkedMemos } from '../memos/linked-memos';
 import { RowMenu } from '../edit/row-menu';
 import {
   CitationForm,
@@ -140,7 +140,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     HlmSwitchImports,
     HlmTextarea,
     WebLink,
-    LinkedResearch,
+    LinkedMemos,
   ],
   providers: [CitationPersons, provideIcons({ lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
   templateUrl: './citation.page.html',

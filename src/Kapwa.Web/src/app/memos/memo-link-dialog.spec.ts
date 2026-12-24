@@ -4,22 +4,22 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
-import { PersonView, ResearchNoteView, SearchHit } from '../core/models';
+import { PersonView, MemoView, SearchHit } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { clearOverlays, dialogDrawn, findButton, menuItem, noContent, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
-import { openResearchNote, researchNote } from '../testing/research-note';
+import { openMemo, memo } from '../testing/memo';
 
-const url = '/api/research-notes/n1';
+const url = '/api/memos/n1';
 const linksUrl = `${url}/links`;
 
 function related(personId: string, nameAsWritten: string) {
   return { personId, sex: 'female', untrusted: { nameAsWritten } };
 }
 
-/** A note with one link of every kind, each link's ID naming its kind. */
-function linked(): ResearchNoteView {
-  return researchNote({
+/** A memo with one link of every kind, each link's ID naming its kind. */
+function linked(): MemoView {
+  return memo({
     people: [{ linkId: 'lp', person: related('p1', 'Ana Cruz') }],
     facts: [{ linkId: 'lf', factId: 'f1', type: 'birth', date: null, participants: [related('p1', 'Ana Cruz')], untrusted: { value: null } }],
     relationships: [
@@ -30,7 +30,7 @@ function linked(): ResearchNoteView {
     ],
     sources: [{ linkId: 'ls', sourceId: 's1', untrusted: { title: 'Loay baptisms' } }],
     repositories: [{ linkId: 'la', repositoryId: 'a1', untrusted: { name: 'Archivo de Bohol' } }],
-    notes: [{ linkId: 'ln', noteId: 'n2', state: null, date: null, untrusted: { title: 'Searched the burials' } }],
+    memos: [{ linkId: 'ln', memoId: 'n2', state: null, date: null, untrusted: { title: 'Searched the burials' } }],
   });
 }
 
@@ -97,7 +97,7 @@ const ana = personView('p1', {
   ],
 });
 
-describe('ResearchLinkDialog', () => {
+describe('MemoLinkDialog', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
@@ -109,9 +109,9 @@ describe('ResearchLinkDialog', () => {
 
   afterEach(() => clearOverlays());
 
-  const open = (body = researchNote(), role = 'editor') => openResearchNote(http, body, role);
+  const open = (body = memo(), role = 'editor') => openMemo(http, body, role);
 
-  const dialog = () => document.body.querySelector<HTMLElement>('app-research-link-dialog')!;
+  const dialog = () => document.body.querySelector<HTMLElement>('app-memo-link-dialog')!;
   const box = <T extends HTMLElement = HTMLElement>(selector: string) => dialog().querySelector<T>(selector)!;
   const save = () => box<HTMLButtonElement>('button[type="submit"]').click();
   const alert = () => box('[role="alert"][hlmAlert]')?.textContent?.trim();
@@ -128,14 +128,14 @@ describe('ResearchLinkDialog', () => {
 
   async function openDialog(el: HTMLElement, kind?: string): Promise<void> {
     findButton(el, 'Add link')!.click();
-    await dialogDrawn('app-research-link-dialog');
+    await dialogDrawn('app-memo-link-dialog');
     if (kind) {
       chooseKind(kind);
     }
   }
 
   function chooseKind(kind: string): void {
-    const select = box<HTMLSelectElement>('#research-link-kind');
+    const select = box<HTMLSelectElement>('#memo-link-kind');
     select.value = kind;
     select.dispatchEvent(new Event('change'));
     TestBed.tick();
@@ -143,7 +143,7 @@ describe('ResearchLinkDialog', () => {
 
   /** Searches with the person picker and chooses the one hit. */
   async function choosePerson(id: string, name: string): Promise<void> {
-    typeInto('app-research-link-dialog #person-picker-search', name);
+    typeInto('app-memo-link-dialog #person-picker-search', name);
     box<HTMLButtonElement>('#person-picker-search + button').click();
     http.expectOne(`/api/search?q=${encodeURIComponent(name)}&kind=person`).flush({ kind: 'person', truncated: false, results: [hit(id, name)] });
     (await drawn(() => box<HTMLButtonElement>('button.hit'))).click();
@@ -152,7 +152,7 @@ describe('ResearchLinkDialog', () => {
 
   /** Types into the autocomplete of the dialog and gives the request the search sends. */
   async function search(text: string, matching: string) {
-    typeInto('app-research-link-dialog input[role="combobox"]', text);
+    typeInto('app-memo-link-dialog input[role="combobox"]', text);
     TestBed.tick();
     return vi.waitFor(() => http.expectOne(matching));
   }
@@ -171,7 +171,7 @@ describe('ResearchLinkDialog', () => {
     expect(post.request.method).toBe('POST');
     expect(post.request.body).toEqual({ links });
     post.flush({ ids: links.map((_, i) => `new${i}`) });
-    (await pendingRequest(http, url)).flush(researchNote());
+    (await pendingRequest(http, url)).flush(memo());
     await vi.waitFor(() => {
       TestBed.tick();
       expect(dialog()).toBeNull();
@@ -206,13 +206,13 @@ describe('ResearchLinkDialog', () => {
   it("links a person by the person's ID, after saying to choose one", async () => {
     const el = await open();
     await openDialog(el);
-    expect(Array.from(box<HTMLSelectElement>('#research-link-kind').options, (o) => o.textContent!.trim())).toEqual([
+    expect(Array.from(box<HTMLSelectElement>('#memo-link-kind').options, (o) => o.textContent!.trim())).toEqual([
       'Person',
       'Fact or relationship',
       'Citation',
       'Source',
       'Repository',
-      'Research note',
+      'Memo',
     ]);
     expect(findButton(dialog(), 'New person')).toBeUndefined();
     save();
@@ -244,14 +244,14 @@ describe('ResearchLinkDialog', () => {
     http.expectNone(linksUrl);
     expect(alert()).toBe('Choose a fact or relationship.');
 
-    box('label[for="research-link-choice-f2"]').click();
+    box('label[for="memo-link-choice-f2"]').click();
     TestBed.tick();
     await saved([{ factId: 'f2' }]);
 
     await openDialog(el, 'factOrRelationship');
     await choosePerson('p1', 'Ana Cruz');
     (await pendingRequest(http, '/api/persons/p1')).flush(ana);
-    (await drawn(() => box('label[for="research-link-choice-r1"]'))).click();
+    (await drawn(() => box('label[for="memo-link-choice-r1"]'))).click();
     TestBed.tick();
     await saved([{ relationshipId: 'r1' }]);
   });
@@ -270,7 +270,7 @@ describe('ResearchLinkDialog', () => {
 
     await choosePerson('p1', 'Ana Cruz');
     (await pendingRequest(http, '/api/persons/p1')).flush(ana);
-    (await drawn(() => box('label[for="research-link-choice-f1"]'))).click();
+    (await drawn(() => box('label[for="memo-link-choice-f1"]'))).click();
     TestBed.tick();
     await choosePerson('p4', 'Rosa Cruz');
     (await pendingRequest(http, '/api/persons/p4')).flush(personView('p4'));
@@ -311,8 +311,8 @@ describe('ResearchLinkDialog', () => {
     save();
     const post = http.expectOne(linksUrl);
     expect(post.request.body).toEqual({ links: [{ sourceId: 's1' }] });
-    post.flush({ code: 'already_linked', message: 'The note already links to it.' }, { status: 409, statusText: 'Conflict' });
-    await drawn(() => alert() === 'The note already links to it.');
+    post.flush({ code: 'already_linked', message: 'The memo already links to it.' }, { status: 409, statusText: 'Conflict' });
+    await drawn(() => alert() === 'The memo already links to it.');
 
     await saved([{ sourceId: 's1' }]);
   });
@@ -329,7 +329,7 @@ describe('ResearchLinkDialog', () => {
 
     (await search('bohol', '/api/search?q=bohol&kind=repository')).flush({ kind: 'repository', truncated: false, results: [hit('a1', 'Archivo de Bohol')] });
     await chooseOption('Archivo de Bohol');
-    typeInto('app-research-link-dialog input[role="combobox"]', 'x');
+    typeInto('app-memo-link-dialog input[role="combobox"]', 'x');
     TestBed.tick();
     save();
     TestBed.tick();
@@ -341,15 +341,15 @@ describe('ResearchLinkDialog', () => {
     await saved([{ repositoryId: 'a1' }]);
   });
 
-  it('links another research note, and does not offer the note itself', async () => {
+  it('links another memo, and does not offer the memo itself', async () => {
     const el = await open();
-    await openDialog(el, 'noteId');
+    await openDialog(el, 'memoId');
     save();
     TestBed.tick();
-    expect(alert()).toBe('Choose a research note.');
+    expect(alert()).toBe('Choose a memo.');
 
     const item = (id: string, title: string) => ({ id, state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title } });
-    (await search('bur', '/api/research-notes/list?q=bur&pageSize=8')).flush({
+    (await search('bur', '/api/memos/list?q=bur&pageSize=8')).flush({
       results: [item('n1', 'When was Ana born?'), item('n2', 'Searched the burials')],
       total: 2,
       page: 1,
@@ -358,7 +358,7 @@ describe('ResearchLinkDialog', () => {
     await drawn(() => options().length > 0);
     expect(options().map((o) => o.textContent!.trim())).toEqual(['Searched the burials']);
     await chooseOption('Searched the burials');
-    await saved([{ noteId: 'n2' }]);
+    await saved([{ memoId: 'n2' }]);
   });
 
   it("removes each row's link by its link ID", async () => {

@@ -26,13 +26,13 @@ import { confirmThen, openEditDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
 import { HoldingDialog } from './holding-dialog';
 import { SourceFiles } from './source-files';
-import { LinkedResearch } from '../research/linked-research';
+import { LinkedMemos } from '../memos/linked-memos';
 import { Confirmations } from '../edit/confirm-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedResearch],
+  imports: [IssueNotice, LoadFailed, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
   providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
   template: `
     @switch (state().status) {
@@ -116,7 +116,7 @@ import { IssueNotice } from '../issues/issue-notice';
 
               <app-source-files class="source-files" [sourceId]="source.id" [files]="source.files" [holdings]="source.holdings" (changed)="saved.next()" />
 
-              <app-linked-research [record]="{ sourceId: source.id }" />
+              <app-linked-memos [record]="{ sourceId: source.id }" />
             </div>
 
             @if (hasRail(source)) {

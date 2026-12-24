@@ -26,9 +26,9 @@ public static partial class TextNormalizer
     public static string FileSearchText(string? name, string? originalFileName) =>
         Normalize(name ?? "") + "\n" + Normalize(originalFileName ?? "");
 
-    // The search text of a research note: its title and its text, joined by a line break and normalised as one, so a
+    // The search text of a memo: its title and its text, joined by a line break and normalised as one, so a
     // search matches words that run from the one into the other.
-    public static string ResearchNoteSearchText(string title, string? text) => Normalize(title + "\n" + text);
+    public static string MemoSearchText(string title, string? text) => Normalize(title + "\n" + text);
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();

@@ -11,26 +11,26 @@ import { catchError, map, of, startWith, switchMap } from 'rxjs';
 import { Typeahead } from '../citations/typeahead';
 import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
-import { PersonView, ResearchNoteTarget } from '../core/models';
+import { PersonView, MemoTarget } from '../core/models';
 import { CitationChooser } from '../edit/citation-chooser';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
 import { personFactText, relationshipText } from '../persons/person-lines';
-import { ResearchNotePicker } from './research-note-picker';
+import { MemoPicker } from './memo-picker';
 
-export interface ResearchLinkContext {
-  noteId: string;
+export interface MemoLinkContext {
+  memoId: string;
 }
 
 /** What the dialog can link to; a fact and a relationship are chosen from a person, so they share one. */
-type LinkKind = 'personId' | 'factOrRelationship' | 'citationId' | 'sourceId' | 'repositoryId' | 'noteId';
+type LinkKind = 'personId' | 'factOrRelationship' | 'citationId' | 'sourceId' | 'repositoryId' | 'memoId';
 
 /** One fact or relationship of the chosen person, as the radio group offers it. */
 interface FactOrRelationship {
   id: string;
   words: string;
-  target: ResearchNoteTarget;
+  target: MemoTarget;
 }
 
 type PersonRows = { personId: string } & ({ status: 'loading' | 'failed' } | { status: 'ready'; rows: FactOrRelationship[] });
@@ -43,15 +43,15 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
 }
 
 /**
- * Links a research note to one record of the kind chosen, or to several citations at once. Changing the kind drops what
+ * Links a memo to one record of the kind chosen, or to several citations at once. Changing the kind drops what
  * was chosen under the other, so only what shows is sent. Closes with `true` once the server has saved the links.
  */
 @Component({
-  selector: 'app-research-link-dialog',
+  selector: 'app-memo-link-dialog',
   imports: [
     CitationChooser,
     PersonPicker,
-    ResearchNotePicker,
+    MemoPicker,
     Typeahead,
     HlmAlert,
     HlmButton,
@@ -67,8 +67,8 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
     </hlm-dialog-header>
     <form hlmFieldGroup novalidate (submit)="save($event)">
       <hlm-field>
-        <label hlmFieldLabel for="research-link-kind">Link to</label>
-        <hlm-native-select selectId="research-link-kind" [value]="kind()" (valueChange)="chooseKind($any($event))">
+        <label hlmFieldLabel for="memo-link-kind">Link to</label>
+        <hlm-native-select selectId="memo-link-kind" [value]="kind()" (valueChange)="chooseKind($any($event))">
           @for (option of kinds; track option.value) {
             <option hlmNativeSelectOption [value]="option.value">{{ option.label }}</option>
           }
@@ -92,11 +92,11 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
                 @if (rows().length > 0) {
                   <fieldset hlmFieldSet>
                     <legend hlmFieldLegend variant="label">Fact or relationship</legend>
-                    <hlm-radio-group name="research-link-choice" [value]="choice()" (valueChange)="choice.set($any($event))">
+                    <hlm-radio-group name="memo-link-choice" [value]="choice()" (valueChange)="choice.set($any($event))">
                       @for (row of rows(); track row.id) {
                         <hlm-field orientation="horizontal">
-                          <hlm-radio [value]="row.id" [inputId]="'research-link-choice-' + row.id"><hlm-radio-indicator indicator /></hlm-radio>
-                          <label hlmFieldLabel class="font-normal" [for]="'research-link-choice-' + row.id">{{ row.words }}</label>
+                          <hlm-radio [value]="row.id" [inputId]="'memo-link-choice-' + row.id"><hlm-radio-indicator indicator /></hlm-radio>
+                          <label hlmFieldLabel class="font-normal" [for]="'memo-link-choice-' + row.id">{{ row.words }}</label>
                         </hlm-field>
                       }
                     </hlm-radio-group>
@@ -129,8 +129,8 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
             (typed)="record.set(null)"
           />
         }
-        @case ('noteId') {
-          <app-research-note-picker [exclude]="context.noteId" (picked)="record.set($event.id)" (typed)="record.set(null)" />
+        @case ('memoId') {
+          <app-memo-picker [exclude]="context.memoId" (picked)="record.set($event.id)" (typed)="record.set(null)" />
         }
       }
       @if (message(); as text) {
@@ -143,11 +143,11 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
     </form>
   `,
 })
-export class ResearchLinkDialog {
+export class MemoLinkDialog {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   protected readonly ref = inject<BrnDialogRef<boolean>>(BrnDialogRef);
-  protected readonly context = injectBrnDialogContext<ResearchLinkContext & SavesWhileOpen>();
+  protected readonly context = injectBrnDialogContext<MemoLinkContext & SavesWhileOpen>();
   private readonly picker = viewChild(PersonPicker);
   private readonly chooser = viewChild(CitationChooser);
 
@@ -157,10 +157,10 @@ export class ResearchLinkDialog {
     { value: 'citationId', label: 'Citation' },
     { value: 'sourceId', label: 'Source' },
     { value: 'repositoryId', label: 'Repository' },
-    { value: 'noteId', label: 'Research note' },
+    { value: 'memoId', label: 'Memo' },
   ];
   protected readonly kind = signal<LinkKind>('personId');
-  /** The source, repository or research note chosen. */
+  /** The source, repository or memo chosen. */
   protected readonly record = signal<string | null>(null);
 
   /** The person whose facts and relationships are offered. */
@@ -208,11 +208,11 @@ export class ResearchLinkDialog {
       this.message.set(links);
       return;
     }
-    this.write.run(this.edits.addResearchNoteLinks(this.context.noteId, links), () => this.ref.close(true));
+    this.write.run(this.edits.addMemoLinks(this.context.memoId, links), () => this.ref.close(true));
   }
 
   /** The links the choice on screen stands for, or what to tell the user to choose. */
-  private links(): ResearchNoteTarget[] | string {
+  private links(): MemoTarget[] | string {
     const record = this.record();
     switch (this.kind()) {
       case 'personId': {
@@ -234,8 +234,8 @@ export class ResearchLinkDialog {
         return record ? [{ sourceId: record }] : 'Choose a source.';
       case 'repositoryId':
         return record ? [{ repositoryId: record }] : 'Choose a repository.';
-      case 'noteId':
-        return record ? [{ noteId: record }] : 'Choose a research note.';
+      case 'memoId':
+        return record ? [{ memoId: record }] : 'Choose a memo.';
     }
   }
 }

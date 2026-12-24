@@ -56,7 +56,7 @@ internal static class PrivacyIssues
         List<Guid> openCitations = await ReadQueries.OpenCitations(db).Select(c => c.Id).ToListAsync(ct);
 
         List<Issue> issues = [.. await CitationsAsync(db, ties, openCitations, livingNamedOn, ct)];
-        issues.AddRange(await NotesAsync(db, ties, livingNamedOn, ct));
+        issues.AddRange(await MemosAsync(db, ties, livingNamedOn, ct));
         if (sourceFiles)
         {
             issues.AddRange(await PhotoOriginalsAsync(db, ties.Living, ct));
@@ -64,7 +64,7 @@ internal static class PrivacyIssues
 
         // The people a record is already reported for linking to are not reported on it again for their names.
         Dictionary<IssueRecordView, HashSet<Guid>> reported = issues
-            .Where(i => i.Kind is IssueKinds.CitationAboutLiving or IssueKinds.NoteAboutLiving)
+            .Where(i => i.Kind is IssueKinds.CitationAboutLiving or IssueKinds.MemoAboutLiving)
             .ToDictionary(i => i.Record, i => i.PersonIds.ToHashSet());
         issues.AddRange(await NamesInTextAsync(db, ties, openCitations.ToHashSet(), sourceFiles, reported, ct));
         return issues;
@@ -126,18 +126,18 @@ internal static class PrivacyIssues
                 c));
     }
 
-    // A note's links to a person, a fact they are on or a relationship of theirs, and to a citation naming them. A private
-    // citation counts too, since the note's own text still shows.
-    private static async Task<IEnumerable<Issue>> NotesAsync(
+    // A memo's links to a person, a fact they are on or a relationship of theirs, and to a citation naming them. A private
+    // citation counts too, since the memo's own text still shows.
+    private static async Task<IEnumerable<Issue>> MemosAsync(
         KapwaDbContext db, Ties ties, ILookup<Guid, Guid> livingNamedOn, CancellationToken ct)
     {
-        var about = await ReadQueries.ResearchNoteLinksAbout(db, ties.LivingIds)
+        var about = await ReadQueries.MemoLinksAbout(db, ties.LivingIds)
             .AsNoTracking()
-            .Select(l => new { l.NoteId, l.PersonId, l.FactId, l.RelationshipId })
+            .Select(l => new { l.MemoId, l.PersonId, l.FactId, l.RelationshipId })
             .ToListAsync(ct);
-        var cited = await db.ResearchNoteLinks.AsNoTracking()
+        var cited = await db.MemoLinks.AsNoTracking()
             .Where(l => l.CitationId != null)
-            .Select(l => new { l.NoteId, CitationId = l.CitationId!.Value })
+            .Select(l => new { l.MemoId, CitationId = l.CitationId!.Value })
             .ToListAsync(ct);
         // A link to a person leads nowhere beyond that person, so it has no record of its own.
         var led = about
@@ -146,24 +146,24 @@ internal static class PrivacyIssues
                     : l.FactId is { } fact ? ties.InFact[fact]
                     : ties.EndsOfRelationship(l.RelationshipId!.Value),
                 (l, person) => (
-                    l.NoteId,
+                    l.MemoId,
                     Person: person,
                     Record: Target(l.FactId, l.RelationshipId, null)))
             .Where(l => ties.Living.Contains(l.Person))
             .Concat(cited.SelectMany(
                 l => livingNamedOn[l.CitationId],
-                (l, person) => (l.NoteId, Person: person, Record: (IssueRecordView?)new(RecordTypes.Citation, l.CitationId))))
+                (l, person) => (l.MemoId, Person: person, Record: (IssueRecordView?)new(RecordTypes.Citation, l.CitationId))))
             .ToList();
-        ILookup<Guid, Guid> peopleOfNote = led.ToLookup(l => l.NoteId, l => l.Person);
-        ILookup<Guid, IssueRecordView> recordsOfNote = led
+        ILookup<Guid, Guid> peopleOfMemo = led.ToLookup(l => l.MemoId, l => l.Person);
+        ILookup<Guid, IssueRecordView> recordsOfMemo = led
             .Where(l => l.Record is not null)
-            .ToLookup(l => l.NoteId, l => l.Record!);
+            .ToLookup(l => l.MemoId, l => l.Record!);
 
-        List<Guid> openNotes = await db.ResearchNotes.AsNoTracking().Where(n => !n.IsPrivate).Select(n => n.Id).ToListAsync(ct);
-        return openNotes
-            .Where(peopleOfNote.Contains)
-            .Select(note => Found(
-                IssueKinds.NoteAboutLiving, null, new(RecordTypes.ResearchNote, note), peopleOfNote[note], recordsOfNote[note], note));
+        List<Guid> openMemos = await db.Memos.AsNoTracking().Where(m => !m.IsPrivate).Select(m => m.Id).ToListAsync(ct);
+        return openMemos
+            .Where(peopleOfMemo.Contains)
+            .Select(memo => Found(
+                IssueKinds.MemoAboutLiving, null, new(RecordTypes.Memo, memo), peopleOfMemo[memo], recordsOfMemo[memo], memo));
     }
 
     // The source files a living person's photo was framed from, which anyone who may open source files can see whole.
@@ -348,15 +348,15 @@ internal static class PrivacyIssues
             .Where(a => !ties.Living.Contains(a.FromPersonId) && !ties.Living.Contains(a.ToPersonId))
             .Select(a => new Text(Notes, new(RecordTypes.Association, a.Id), new(RecordTypes.Person, a.FromPersonId), a.Notes)));
 
-        var notes = await db.ResearchNotes.AsNoTracking()
-            .Where(n => !n.IsPrivate)
-            .Select(n => new { n.Id, n.Title, n.Text })
+        var memos = await db.Memos.AsNoTracking()
+            .Where(m => !m.IsPrivate)
+            .Select(m => new { m.Id, m.Title, m.Text })
             .ToListAsync(ct);
-        foreach (var note in notes)
+        foreach (var memo in memos)
         {
-            IssueRecordView record = new(RecordTypes.ResearchNote, note.Id);
-            texts.Add(new Text(Title, record, record, note.Title));
-            texts.Add(new Text(Body, record, record, note.Text));
+            IssueRecordView record = new(RecordTypes.Memo, memo.Id);
+            texts.Add(new Text(Title, record, record, memo.Title));
+            texts.Add(new Text(Body, record, record, memo.Text));
         }
 
         return texts;

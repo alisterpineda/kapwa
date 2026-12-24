@@ -62,8 +62,8 @@ export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster'
 
 export const parentChildStatuses: readonly string[] = ['challenged', 'disproven'];
 
-/** Whether the question a research note asks is still open; a note may leave it unsaid. */
-export const researchNoteStates: readonly string[] = ['open', 'closed'];
+/** Whether the question a memo asks is still open; a memo may leave it unsaid. */
+export const memoStates: readonly string[] = ['open', 'closed'];
 
 /** The boxes of a fact that a type uses. */
 export type FactBox = 'value' | 'date' | 'place';

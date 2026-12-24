@@ -13,7 +13,7 @@ export const issueCategoryLabels: Record<IssueCategory, string> = {
 /** What each kind of issue is called where one is picked, in the order the list sorts them. */
 export const issueKindLabels: Record<IssueKind, string> = {
   citation_about_living: 'Citation about a living person',
-  note_about_living: 'Research note about a living person',
+  memo_about_living: 'Memo about a living person',
   photo_original: 'Original of a living person’s photo',
   living_name_in_text: 'Living person named in text',
   fact_before_birth: 'Dated before birth',
@@ -51,7 +51,7 @@ const recordPages = {
   source: recordKinds.sources,
   citation: recordKinds.citations,
   repository: recordKinds.repositories,
-  research_note: recordKinds.researchNotes,
+  memo: recordKinds.memos,
 };
 
 /** A piece of an issue's sentence: text, which leads to a record's page when it names one. */
@@ -151,7 +151,7 @@ export function issueSentence(issue: IssueView, here: IssueView['record']): Sent
       return say('May be the same person as ', people);
     case 'citation_about_living':
       return say(issue.detail === 'backs' ? `Backs a fact or relationship of ${living}: ` : `Names ${living}: `, people);
-    case 'note_about_living':
+    case 'memo_about_living':
       return say(`Links to ${living}: `, people);
     case 'photo_original':
       return say(`Holds the original photo of ${living}: `, people);

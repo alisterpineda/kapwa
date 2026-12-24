@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Reads;
 
 // Turns an actor into the rules for its audience, loading them once per audience for the scope. A read asks before its first
-// query on a source, citation or research note, since this also sets whether the context leaves out the private ones.
+// query on a source, citation or memo, since this also sets whether the context leaves out the private ones.
 public sealed class ReadAudience(KapwaDbContext db, InstanceSettings settings, TimeProvider clock)
 {
     private readonly Dictionary<Audience, Task<AudienceRules>> loaded = [];

@@ -14,7 +14,7 @@ import { formatDate } from '../core/dates';
 import { EditService, writeMessage } from '../core/edit.service';
 import { kinWord, label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
-import { ResearchNoteFactView, ResearchNoteRelationshipView, ResearchNoteView } from '../core/models';
+import { MemoFactView, MemoRelationshipView, MemoView } from '../core/models';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -22,13 +22,13 @@ import { Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog, openReloadingDialog } from '../edit/open-dialog';
 import { RowMenu } from '../edit/row-menu';
 import { factText, joinKnown, relatedName } from '../persons/person-lines';
-import { citationsByNumber, noteMeta } from './research-lines';
-import { ResearchLinkDialog } from './research-link-dialog';
-import { ResearchNoteDialog } from './research-note-dialog';
-import { ResearchText } from './research-text';
+import { citationsByNumber, memoMeta } from './memo-lines';
+import { MemoLinkDialog } from './memo-link-dialog';
+import { MemoDialog } from './memo-dialog';
+import { MemoText } from './memo-text';
 import { IssueNotice } from '../issues/issue-notice';
 
-/** One thing a note links to: what it is called, the page it opens, if any, and what is said under it. */
+/** One thing a memo links to: what it is called, the page it opens, if any, and what is said under it. */
 interface RailRow {
   linkId: string;
   words: string;
@@ -44,7 +44,7 @@ interface RailSection {
 }
 
 /** A fact opens on the page of the first person it is about; one about nobody opens nothing. */
-function factRow(fact: ResearchNoteFactView): RailRow {
+function factRow(fact: MemoFactView): RailRow {
   const [first] = fact.participants;
   return {
     linkId: fact.linkId,
@@ -56,7 +56,7 @@ function factRow(fact: ResearchNoteFactView): RailRow {
 }
 
 /** "Ana Cruz, daughter of Juan Cruz", on the child's page, over the type when not birth and the status when there is one. */
-function relationshipRow({ linkId, relationshipId, relationshipType, status, parent, child }: ResearchNoteRelationshipView): RailRow {
+function relationshipRow({ linkId, relationshipId, relationshipType, status, parent, child }: MemoRelationshipView): RailRow {
   return {
     linkId,
     words: `${relatedName(child)}, ${kinWord('child', child.sex).toLowerCase()} of ${relatedName(parent)}`,
@@ -66,66 +66,66 @@ function relationshipRow({ linkId, relationshipId, relationshipType, status, par
   };
 }
 
-/** What a note links to besides citations, a section for each kind it has. */
-function railOf(note: ResearchNoteView): RailSection[] {
+/** What a memo links to besides citations, a section for each kind it has. */
+function railOf(memo: MemoView): RailSection[] {
   const sections: RailSection[] = [
-    { key: 'people', heading: 'People', rows: note.people.map(({ linkId, person }) => ({ linkId, words: relatedName(person), route: ['/persons', person.personId] })) },
-    { key: 'facts', heading: 'Facts and relationships', rows: [...note.facts.map(factRow), ...note.relationships.map(relationshipRow)] },
-    { key: 'sources', heading: 'Sources', rows: note.sources.map(({ linkId, sourceId, untrusted }) => ({ linkId, words: untrusted.title, route: ['/sources', sourceId] })) },
+    { key: 'people', heading: 'People', rows: memo.people.map(({ linkId, person }) => ({ linkId, words: relatedName(person), route: ['/persons', person.personId] })) },
+    { key: 'facts', heading: 'Facts and relationships', rows: [...memo.facts.map(factRow), ...memo.relationships.map(relationshipRow)] },
+    { key: 'sources', heading: 'Sources', rows: memo.sources.map(({ linkId, sourceId, untrusted }) => ({ linkId, words: untrusted.title, route: ['/sources', sourceId] })) },
     {
       key: 'repositories',
       heading: 'Repositories',
-      rows: note.repositories.map(({ linkId, repositoryId, untrusted }) => ({ linkId, words: untrusted.name, route: ['/repositories', repositoryId] })),
+      rows: memo.repositories.map(({ linkId, repositoryId, untrusted }) => ({ linkId, words: untrusted.name, route: ['/repositories', repositoryId] })),
     },
     {
       key: 'related',
-      heading: 'Related notes',
-      rows: note.notes.map((other) => ({ linkId: other.linkId, words: other.untrusted.title, route: ['/research', other.noteId], meta: noteMeta(other) })),
+      heading: 'Related memos',
+      rows: memo.memos.map((other) => ({ linkId: other.linkId, words: other.untrusted.title, route: ['/memos', other.memoId], meta: memoMeta(other) })),
     },
   ];
   return sections.filter((section) => section.rows.length > 0);
 }
 
-/** One research note: its text, the citations the text cites by number, and everything else it links to. */
+/** One memo: its text, the citations the text cites by number, and everything else it links to. */
 @Component({
-  imports: [IssueNotice, LoadFailed, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, ResearchText, RowMenu],
+  imports: [IssueNotice, LoadFailed, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, MemoText, RowMenu],
   providers: [provideIcons({ lucideEllipsis, lucideLink, lucidePencil })],
   template: `
     @switch (state().status) {
       @case ('missing') {
-        <p class="text-sm text-muted-foreground">No such research note.</p>
+        <p class="text-sm text-muted-foreground">No such memo.</p>
       }
       @case ('failed') {
         <app-load-failed />
       }
       @case ('ready') {
-        @if (ready(); as note) {
+        @if (ready(); as memo) {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ note.untrusted.title }}</h1>
-                @if (note.isPrivate) {
+                <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ memo.untrusted.title }}</h1>
+                @if (memo.isPrivate) {
                   <span hlmBadge variant="secondary">Private</span>
                 }
               </div>
-              @if (note.state || note.date) {
+              @if (memo.state || memo.date) {
                 <p class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  @if (note.state) {
-                    <span hlmBadge variant="outline">{{ label(note.state) }}</span>
+                  @if (memo.state) {
+                    <span hlmBadge variant="outline">{{ label(memo.state) }}</span>
                   }
-                  @if (note.date) {
-                    <span class="tabular-nums">{{ formatDate(note.date) }}</span>
+                  @if (memo.date) {
+                    <span class="tabular-nums">{{ formatDate(memo.date) }}</span>
                   }
                 </p>
               }
             </div>
             @if (session.canEdit()) {
               <div hlmButtonGroup class="shrink-0">
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(note)">
+                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(memo)">
                   <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
                   <span>Edit</span>
                 </button>
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="addLink(note)">
+                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="addLink(memo)">
                   <ng-icon name="lucideLink" class="text-xs" aria-hidden="true" />
                   <span>Add link</span>
                 </button>
@@ -135,8 +135,8 @@ function railOf(note: ResearchNoteView): RailSection[] {
                   variant="outline"
                   size="icon-sm"
                   class="row-menu"
-                  [attr.aria-label]="'More actions for ' + note.untrusted.title"
-                  [hlmDropdownMenuTrigger]="noteMenu"
+                  [attr.aria-label]="'More actions for ' + memo.untrusted.title"
+                  [hlmDropdownMenuTrigger]="memoMenu"
                   align="end"
                 >
                   <ng-icon name="lucideEllipsis" />
@@ -144,18 +144,18 @@ function railOf(note: ResearchNoteView): RailSection[] {
               </div>
             }
           </header>
-          <app-issue-notice type="research_note" [recordId]="note.id" class="mb-6 block" />
+          <app-issue-notice type="memo" [recordId]="memo.id" class="mb-6 block" />
 
           <div [class]="rail().length > 0 ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]' : 'max-w-3xl'">
             <div class="min-w-0 space-y-8">
-              @if (note.untrusted.text; as text) {
-                <app-research-text [text]="text" [citations]="note.citations" />
+              @if (memo.untrusted.text; as text) {
+                <app-memo-text [text]="text" [citations]="memo.citations" />
               }
 
               @if (citations().length > 0) {
-                <section class="cited space-y-3" aria-labelledby="note-citations-heading">
+                <section class="cited space-y-3" aria-labelledby="memo-citations-heading">
                   <header class="flex items-baseline gap-2">
-                    <h2 id="note-citations-heading" class="text-sm font-semibold">Citations</h2>
+                    <h2 id="memo-citations-heading" class="text-sm font-semibold">Citations</h2>
                     <span class="text-xs tabular-nums text-muted-foreground">{{ citations().length }}</span>
                   </header>
                   <ul class="divide-y divide-border/70 border-t border-border/70">
@@ -182,8 +182,8 @@ function railOf(note: ResearchNoteView): RailSection[] {
             @if (rail().length > 0) {
               <aside class="rail min-w-0 space-y-6 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
                 @for (section of rail(); track section.key) {
-                  <section class="space-y-2" [class]="section.key" [attr.aria-labelledby]="'note-' + section.key + '-heading'">
-                    <h2 [id]="'note-' + section.key + '-heading'" class="text-sm font-semibold">{{ section.heading }}</h2>
+                  <section class="space-y-2" [class]="section.key" [attr.aria-labelledby]="'memo-' + section.key + '-heading'">
+                    <h2 [id]="'memo-' + section.key + '-heading'" class="text-sm font-semibold">{{ section.heading }}</h2>
                     <ul class="divide-y divide-border/70">
                       @for (row of section.rows; track row.linkId) {
                         <li class="flex items-start gap-2 py-2 first:pt-0">
@@ -222,14 +222,14 @@ function railOf(note: ResearchNoteView): RailSection[] {
       </hlm-dropdown-menu>
     </ng-template>
 
-    <ng-template #noteMenu>
+    <ng-template #memoMenu>
       <hlm-dropdown-menu class="min-w-52">
-        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove()">Delete research note</button>
+        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="remove()">Delete memo</button>
       </hlm-dropdown-menu>
     </ng-template>
   `,
 })
-export class ResearchNotePage {
+export class MemoPage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
@@ -240,51 +240,51 @@ export class ResearchNotePage {
   /** Fires when a write has succeeded, so the page loads again. */
   private readonly saved = new Subject<void>();
 
-  protected readonly state = loadByRoute((params) => this.api.researchNote(params.get('noteId') ?? ''), this.saved);
+  protected readonly state = loadByRoute((params) => this.api.memo(params.get('memoId') ?? ''), this.saved);
   protected readonly ready = readyValue(this.state);
   protected readonly citations = computed(() => citationsByNumber(this.ready()));
   /** The rail's sections, each only when it has rows. */
   protected readonly rail = computed(() => {
-    const note = this.ready();
-    return note ? railOf(note) : [];
+    const memo = this.ready();
+    return memo ? railOf(memo) : [];
   });
 
   protected readonly label = label;
   protected readonly formatDate = formatDate;
 
   constructor() {
-    namePageWhenLoaded(this.state, 'noteId', (note) => note.untrusted.title);
+    namePageWhenLoaded(this.state, 'memoId', (memo) => memo.untrusted.title);
   }
 
-  protected edit(note: ResearchNoteView): void {
-    openEditDialog<string>(this.dialogs, ResearchNoteDialog, { note }, () => this.saved.next());
+  protected edit(memo: MemoView): void {
+    openEditDialog<string>(this.dialogs, MemoDialog, { memo }, () => this.saved.next());
   }
 
-  protected addLink(note: ResearchNoteView): void {
-    openReloadingDialog(this.dialogs, ResearchLinkDialog, { noteId: note.id }, () => this.saved.next());
+  protected addLink(memo: MemoView): void {
+    openReloadingDialog(this.dialogs, MemoLinkDialog, { memoId: memo.id }, () => this.saved.next());
   }
 
   /** Removes the link alone, leaving what it linked to; a refusal shows in a toast. */
   protected removeLink(linkId: string): void {
-    this.edits.removeResearchNoteLink(this.ready()!.id, linkId).subscribe({
+    this.edits.removeMemoLink(this.ready()!.id, linkId).subscribe({
       next: () => this.saved.next(),
       error: (error: unknown) => this.toasts.error('Could not remove the link', writeMessage(error)),
     });
   }
 
-  /** Asks, then deletes the note and opens the list; a refusal shows in a toast. */
+  /** Asks, then deletes the memo and opens the list; a refusal shows in a toast. */
   protected remove(): void {
-    // Read here and not from the menu's data, since the menu holds on to the note it first opened with.
-    const note = this.ready();
-    if (!note) {
+    // Read here and not from the menu's data, since the menu holds on to the memo it first opened with.
+    const memo = this.ready();
+    if (!memo) {
       return;
     }
     confirmThen(
       this.confirmations,
-      { title: 'Delete research note', text: `Delete ${note.untrusted.title}? What it links to stays.`, confirmLabel: 'Delete' },
-      () => this.edits.deleteResearchNote(note.id),
-      () => void this.router.navigateByUrl('/research'),
-      (message) => this.toasts.error('Could not delete the research note', message),
+      { title: 'Delete memo', text: `Delete ${memo.untrusted.title}? What it links to stays.`, confirmLabel: 'Delete' },
+      () => this.edits.deleteMemo(memo.id),
+      () => void this.router.navigateByUrl('/memos'),
+      (message) => this.toasts.error('Could not delete the memo', message),
     );
   }
 }

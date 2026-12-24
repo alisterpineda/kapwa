@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, PlaceService places, BrowseService browse, ResearchNoteListService researchNotes, TimeProvider clock)
+public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, PlaceService places, BrowseService browse, MemoListService memos, TimeProvider clock)
 {
     public const int MaxLimit = ListRules.MaxLimit;
 
@@ -151,22 +151,22 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     {
         SearchResult persons = await SearchAsync(actor, "person", query, limit, ct);
         CitationListResult citations = await browse.CitationsAsync(actor, query, limit, ct);
-        SearchResult notes = await ResearchNotesAsync(actor, query, limit, ct);
+        SearchResult memoGroup = await MemosAsync(actor, query, limit, ct);
         SearchResult placesFound = await SearchAsync(actor, "place", query, limit, ct);
         SearchResult sources = await SearchAsync(actor, "source", query, limit, ct);
         SearchResult repositories = await SearchAsync(actor, "repository", query, limit, ct);
         SearchResult files = await SearchAsync(actor, "file", query, limit, ct);
-        return new SearchAllResult(persons, citations, notes, placesFound, sources, repositories, files);
+        return new SearchAllResult(persons, citations, memoGroup, placesFound, sources, repositories, files);
     }
 
-    // The research notes' group, found as the notes list finds them, newest first. It is no kind of SearchAsync, so no other search
-    // answers it. The list already leaves out every note the audience may not see.
-    private async Task<SearchResult> ResearchNotesAsync(Actor actor, string query, int limit, CancellationToken ct)
+    // The memos' group, found as the memo list finds them, newest first. It is no kind of SearchAsync, so no other search
+    // answers it. The list already leaves out every memo the audience may not see.
+    private async Task<SearchResult> MemosAsync(Actor actor, string query, int limit, CancellationToken ct)
     {
-        ResearchNoteTableResult found = await researchNotes.ListAsync(
-            actor, ResearchNoteListQuery.Of(text: query, pageSize: limit, maxPageSize: MaxLimit), ct);
+        MemoTableResult found = await memos.ListAsync(
+            actor, MemoListQuery.Of(text: query, pageSize: limit, maxPageSize: MaxLimit), ct);
         List<SearchHit> hits = [.. found.Results.Select(n => new SearchHit(n.Id, null, null, new UntrustedSearchHit(n.Untrusted.Title)))];
-        return new SearchResult("research_note", hits, found.Total > limit);
+        return new SearchResult("memo", hits, found.Total > limit);
     }
 
     // A person a search found, with their first name and the key it sorts by.

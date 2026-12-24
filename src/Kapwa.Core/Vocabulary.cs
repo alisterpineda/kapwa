@@ -94,7 +94,7 @@ public static class Vocabulary
 
     public const string Unknown = "unknown";
 
-    // A research note's states.
+    // A memo's states.
     public const string Open = "open";
 
     public const string Closed = "closed";
@@ -204,9 +204,9 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
 
-    public const string ResearchNoteStateTerms = $"{Open}, {Closed}";
+    public const string MemoStateTerms = $"{Open}, {Closed}";
 
-    public static IReadOnlyList<string> ResearchNoteStates { get; } = SplitTerms(ResearchNoteStateTerms);
+    public static IReadOnlyList<string> MemoStates { get; } = SplitTerms(MemoStateTerms);
 
     // What a citation's transcription is, for the MCP tool descriptions.
     public const string TranscriptionMeaning =

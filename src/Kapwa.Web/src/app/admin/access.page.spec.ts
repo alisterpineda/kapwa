@@ -189,7 +189,7 @@ describe('AccessPage', () => {
     const visitors = root.querySelector('app-audience-fields')!;
     const link = visitors.querySelector<HTMLAnchorElement>('a[href="/issues"]')!;
     expect(link.textContent!.trim()).toBe('Issues');
-    expect(visitors.textContent).toContain('Citations and research notes about living people show unless they are private.');
+    expect(visitors.textContent).toContain('Citations and memos about living people show unless they are private.');
     expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
     expect(root.querySelectorAll('app-audience-fields')[1].querySelector('a[href="/issues"]')).toBeNull();
 

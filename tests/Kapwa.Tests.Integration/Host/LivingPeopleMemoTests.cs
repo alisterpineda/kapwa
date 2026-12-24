@@ -14,10 +14,10 @@ using static Kapwa.Tests.Integration.Support.LivingSettings;
 
 namespace Kapwa.Tests.Integration.Host;
 
-public class LivingPeopleResearchNoteTests(PostgresFixture postgres)
+public class LivingPeopleMemoTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task A_note_about_a_living_person_is_read_with_the_person_masked()
+    public async Task A_memo_about_a_living_person_is_read_with_the_person_masked()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -66,29 +66,29 @@ public class LivingPeopleResearchNoteTests(PostgresFixture postgres)
                 ct);
         }
 
-        Task<Guid> NoteAsync(string title, params object[] links) =>
-            WebTestClient.CreateAsync(editorWeb, "/api/research-notes", new { title, links }, ct);
+        Task<Guid> MemoAsync(string title, params object[] links) =>
+            WebTestClient.CreateAsync(editorWeb, "/api/memos", new { title, links }, ct);
 
-        Guid byPerson = await NoteAsync("Where is she now?", new { personId = maria });
-        Guid byFact = await NoteAsync("Was she born at home?", new { factId = birth });
-        Guid byRelationship = await NoteAsync("Is Jose her parent?", new { relationshipId = relationship });
-        Guid byCitation = await NoteAsync("Who wrote the entry?", new { citationId = citation });
-        Guid byMarriage = await NoteAsync("Where did they marry?", new { factId = marriage });
-        Guid open = await NoteAsync("When did Jose die?", new { personId = jose }, new { noteId = byPerson });
+        Guid byPerson = await MemoAsync("Where is she now?", new { personId = maria });
+        Guid byFact = await MemoAsync("Was she born at home?", new { factId = birth });
+        Guid byRelationship = await MemoAsync("Is Jose her parent?", new { relationshipId = relationship });
+        Guid byCitation = await MemoAsync("Who wrote the entry?", new { citationId = citation });
+        Guid byMarriage = await MemoAsync("Where did they marry?", new { factId = marriage });
+        Guid open = await MemoAsync("When did Jose die?", new { personId = jose }, new { memoId = byPerson });
 
         Assert.Equal(
             HttpStatusCode.NoContent,
             (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
 
-        Task<JsonElement> ReadAsync(HttpClient web, Guid id) => WebTestClient.GetOkAsync(web, $"/api/research-notes/{id}", ct);
+        Task<JsonElement> ReadAsync(HttpClient web, Guid id) => WebTestClient.GetOkAsync(web, $"/api/memos/{id}", ct);
 
         async Task<Guid[]> ListedAsync(HttpClient web, string query = "") =>
-            (await WebTestClient.GetOkAsync(web, $"/api/research-notes/list?sort=added&dir=asc&{query}", ct)).GetProperty("results")
+            (await WebTestClient.GetOkAsync(web, $"/api/memos/list?sort=added&dir=asc&{query}", ct)).GetProperty("results")
                 .EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToArray();
 
         async Task<Guid[]> ListedFactsAsync(HttpClient web) =>
-            (await WebTestClient.GetOkAsync(web, "/api/research-notes/list?sort=added&dir=asc", ct)).GetProperty("results")
+            (await WebTestClient.GetOkAsync(web, "/api/memos/list?sort=added&dir=asc", ct)).GetProperty("results")
                 .EnumerateArray().SelectMany(r => r.GetProperty("factIds").EnumerateArray().Select(f => f.GetGuid())).ToArray();
 
         JsonElement person = await ReadAsync(anonymous, byPerson);
@@ -127,7 +127,7 @@ public class LivingPeopleResearchNoteTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_palette_search_finds_notes_by_text_and_leaves_out_private_ones()
+    public async Task The_palette_search_finds_memos_by_text_and_leaves_out_private_ones()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -150,19 +150,19 @@ public class LivingPeopleResearchNoteTests(PostgresFixture postgres)
         }
 
         Guid open = await WebTestClient.CreateAsync(
-            editorWeb, "/api/research-notes", new { title = "Baptism search", text = "Looked through the parola register." }, ct);
+            editorWeb, "/api/memos", new { title = "Baptism search", text = "Looked through the parola register." }, ct);
         Guid living = await WebTestClient.CreateAsync(
-            editorWeb, "/api/research-notes", new { title = "Where now?", text = "The Parola neighbours may know.", links = new[] { new { personId = maria } } }, ct);
+            editorWeb, "/api/memos", new { title = "Where now?", text = "The Parola neighbours may know.", links = new[] { new { personId = maria } } }, ct);
         Guid hidden = await WebTestClient.CreateAsync(
-            editorWeb, "/api/research-notes", new { title = "Family talk", text = "Asked about the parola.", isPrivate = true }, ct);
+            editorWeb, "/api/memos", new { title = "Family talk", text = "Asked about the parola.", isPrivate = true }, ct);
         Assert.Equal(
             HttpStatusCode.NoContent,
             (await PutLivingAsync(adminWeb, Audience("visible"), Audience("masked"), ct)).StatusCode);
 
         async Task<(Guid[] Ids, bool Truncated)> FindAsync(HttpClient web, string rest = "")
         {
-            JsonElement group = (await WebTestClient.GetOkAsync(web, $"/api/search/all?q=parola{rest}", ct)).GetProperty("researchNotes");
-            Assert.Equal("research_note", group.GetProperty("kind").GetString());
+            JsonElement group = (await WebTestClient.GetOkAsync(web, $"/api/search/all?q=parola{rest}", ct)).GetProperty("memos");
+            Assert.Equal("memo", group.GetProperty("kind").GetString());
             return (
                 group.GetProperty("results").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).ToArray(),
                 group.GetProperty("truncated").GetBoolean());
@@ -181,7 +181,7 @@ public class LivingPeopleResearchNoteTests(PostgresFixture postgres)
         Assert.False(seenTruncated);
 
         JsonElement hit = (await WebTestClient.GetOkAsync(viewerWeb, "/api/search/all?q=parola", ct))
-            .GetProperty("researchNotes").GetProperty("results")[0];
+            .GetProperty("memos").GetProperty("results")[0];
         Assert.Equal("Where now?", hit.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
     }
 }

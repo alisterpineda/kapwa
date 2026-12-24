@@ -80,13 +80,13 @@ public class PersonMergeTests(PostgresFixture postgres)
         Guid marriage = (await RelativeAsync(web, a, new { relation = "spouse", personId = b }, ct)).GetProperty("factId").GetGuid();
         Guid association = await AssociationAsync(web, b, a, "friend", ct);
 
-        // A has a name, an external ID and a research note link that B has too, and one of each that B lacks.
+        // A has a name, an external ID and a memo link that B has too, and one of each that B lacks.
         await OkAsync(web, $"/api/persons/{a}/names", new { nameAsWritten = "Mario Santos" }, ct);
         await OkAsync(web, $"/api/persons/{a}/external-ids", new { system = "familysearch", value = "AAAA-111" }, ct);
         await OkAsync(web, $"/api/persons/{a}/external-ids", new { system = "familysearch", value = "BBBB-222" }, ct);
         await OkAsync(web, $"/api/persons/{b}/external-ids", new { system = "familysearch", value = "AAAA-111" }, ct);
-        await OkAsync(web, "/api/research-notes", new { title = "Both", links = new[] { new { personId = a }, new { personId = b } } }, ct);
-        await OkAsync(web, "/api/research-notes", new { title = "One", links = new[] { new { personId = a } } }, ct);
+        await OkAsync(web, "/api/memos", new { title = "Both", links = new[] { new { personId = a }, new { personId = b } } }, ct);
+        await OkAsync(web, "/api/memos", new { title = "One", links = new[] { new { personId = a } } }, ct);
         Guid child = await PersonAsync(web, "Ben Cruz", ct);
         await RelativeAsync(web, a, new { relation = "child", personId = child }, ct);
         Guid citation = await CitationAsync(web, "no. 1", ct);
@@ -102,7 +102,7 @@ public class PersonMergeTests(PostgresFixture postgres)
         Assert.Equal([association], Ids(removed, "associationIds"));
         JsonElement moved = preview.GetProperty("moved");
         Assert.Equal((0, 1, 0), Counts(moved, "facts", "relationships", "associations"));
-        Assert.Equal((1, 1, 1), Counts(moved, "names", "externalIds", "researchNotes"));
+        Assert.Equal((1, 1, 1), Counts(moved, "names", "externalIds", "memos"));
         Assert.Equal(1, moved.GetProperty("citations").GetInt32());
         Assert.Equal((0, 0, 0), Counts(preview.GetProperty("combined"), "facts", "relationships", "associations"));
 
@@ -166,8 +166,8 @@ public class PersonMergeTests(PostgresFixture postgres)
         Guid association = await AssociationAsync(web, a, friend, "friend", ct);
         Guid citation = await CitationAsync(web, "no. 1", ct);
         await NameOnCitationAsync(web, citation, "Maria", a, ct);
-        Guid shared = await WebTestClient.CreateAsync(web, "/api/research-notes", new { title = "Both", links = new[] { new { personId = a }, new { personId = b } } }, ct);
-        Guid own = await WebTestClient.CreateAsync(web, "/api/research-notes", new { title = "One", links = new[] { new { personId = a } } }, ct);
+        Guid shared = await WebTestClient.CreateAsync(web, "/api/memos", new { title = "Both", links = new[] { new { personId = a }, new { personId = b } } }, ct);
+        Guid own = await WebTestClient.CreateAsync(web, "/api/memos", new { title = "One", links = new[] { new { personId = a } } }, ct);
         HashSet<Guid> audited = [.. (await TestAudit.EntriesAsync(factory, ct)).Select(e => e.Id)];
 
         await MergeOkAsync(web, a, b, ct);
@@ -187,10 +187,10 @@ public class PersonMergeTests(PostgresFixture postgres)
         Assert.Equal(association, tie.GetProperty("associationId").GetGuid());
         Assert.Equal(friend, tie.GetProperty("otherPerson").GetProperty("personId").GetGuid());
         Assert.Equal(citation, Assert.Single(kept.GetProperty("namedIn").EnumerateArray()).GetProperty("citationId").GetGuid());
-        foreach (Guid noteId in new[] { shared, own })
+        foreach (Guid memoId in new[] { shared, own })
         {
-            JsonElement note = await WebTestClient.GetOkAsync(web, $"/api/research-notes/{noteId}", ct);
-            Assert.Equal(b, Assert.Single(note.GetProperty("people").EnumerateArray()).GetProperty("person").GetProperty("personId").GetGuid());
+            JsonElement memo = await WebTestClient.GetOkAsync(web, $"/api/memos/{memoId}", ct);
+            Assert.Equal(b, Assert.Single(memo.GetProperty("people").EnumerateArray()).GetProperty("person").GetProperty("personId").GetGuid());
         }
 
         JsonElement pedigree = await WebTestClient.GetOkAsync(web, $"/api/persons/{b}/pedigree", ct);
@@ -228,7 +228,7 @@ public class PersonMergeTests(PostgresFixture postgres)
         await FactAsync(web, a, new { type = "marriage", otherPersonId = b, citations }, ct);
         await WebTestClient.CreateAsync(web, $"/api/persons/{a}/associations", new { toPersonId = b, role = "friend", citations }, ct);
         Guid marriage = await FactAsync(web, a, new { type = "marriage", otherPersonId = husband }, ct);
-        await OkAsync(web, "/api/research-notes", new { title = "Marriage", links = new[] { new { factId = marriage } } }, ct);
+        await OkAsync(web, "/api/memos", new { title = "Marriage", links = new[] { new { factId = marriage } } }, ct);
         Assert.Equal(3, (await WebTestClient.GetOkAsync(web, $"/api/citations/{citation}", ct)).GetProperty("cites").GetArrayLength());
 
         await MergeOkAsync(web, a, b, ct);
@@ -352,7 +352,7 @@ public class PersonMergeTests(PostgresFixture postgres)
         await WebTestClient.CreateAsync(web, $"/api/persons/{a}/associations", new { toPersonId = friend, role = "friend", notes = "A's", citations = Citing(4) }, ct);
         Guid bAssociation = await WebTestClient.CreateAsync(
             web, $"/api/persons/{b}/associations", new { toPersonId = friend, role = "friend", notes = "B's", citations = Citing(5) }, ct);
-        Guid note = await WebTestClient.CreateAsync(web, "/api/research-notes", new { title = "Baptism", links = new[] { new { factId = aBaptism } } }, ct);
+        Guid memo = await WebTestClient.CreateAsync(web, "/api/memos", new { title = "Baptism", links = new[] { new { factId = aBaptism } } }, ct);
 
         await MergeOkAsync(web, a, b, ct);
 
@@ -367,7 +367,7 @@ public class PersonMergeTests(PostgresFixture postgres)
         IsKept(Assert.Single(kept.GetProperty("facts").EnumerateArray()), "id", bBaptism, citations[0], citations[1], citations[6]);
         IsKept(Assert.Single(kept.GetProperty("relationships").EnumerateArray()), "id", bRelationship, citations[2], citations[3]);
         IsKept(Assert.Single(kept.GetProperty("associations").EnumerateArray()), "associationId", bAssociation, citations[4], citations[5]);
-        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/research-notes/{note}", ct);
+        JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/memos/{memo}", ct);
         Assert.Equal(bBaptism, Assert.Single(read.GetProperty("facts").EnumerateArray()).GetProperty("factId").GetGuid());
     }
 

@@ -39,15 +39,15 @@ public class PersonMergeBatchTests(PostgresFixture postgres)
             await writes.CreatePersonNameAsync(named, "Maria Santos", 0, null, null, ct);
             bare = await writes.CreatePersonAsync("unknown", null, ct);
             kept = await writes.CreatePersonAsync("female", null, ct);
-            Guid note = await writes.CreateResearchNoteAsync(new ResearchNoteValues("Who was Maria?"), ct);
-            link = await writes.CreateResearchNoteLinkAsync(note, new ResearchNoteTarget(PersonId: bare), ct);
+            Guid memo = await writes.CreateMemoAsync(new MemoValues("Who was Maria?"), ct);
+            link = await writes.CreateMemoLinkAsync(memo, new MemoTarget(PersonId: bare), ct);
         });
 
         await RefusedAsync("record_in_use", (writes, ct) => writes.MergePersonAsync(named, kept, ct));
         await RefusedAsync("record_in_use", (writes, ct) => writes.MergePersonAsync(bare, kept, ct));
         await RefusedAsync("invalid_merge", (writes, ct) => writes.MergePersonAsync(bare, bare, ct));
 
-        await Run((writes, ct) => writes.DeleteAsync("research_note_link", link, ct));
+        await Run((writes, ct) => writes.DeleteAsync("memo_link", link, ct));
         Guid mergedBatchId = await Run((writes, ct) => writes.MergePersonAsync(bare, kept, ct));
 
         await RefusedAsync("person_merged", (writes, ct) => writes.MergePersonAsync(bare, kept, ct));
@@ -97,9 +97,9 @@ public class PersonMergeBatchTests(PostgresFixture postgres)
         Guid citationName = Guid.Empty;
         Guid unlinkedName = Guid.Empty;
         Guid citationLink = Guid.Empty;
-        Guid note = Guid.Empty;
-        Guid noteLink = Guid.Empty;
-        Guid sourceNoteLink = Guid.Empty;
+        Guid memo = Guid.Empty;
+        Guid memoLink = Guid.Empty;
+        Guid sourceMemoLink = Guid.Empty;
         await Run(async (writes, ct) =>
         {
             a = await writes.CreatePersonAsync("unknown", null, ct);
@@ -122,17 +122,17 @@ public class PersonMergeBatchTests(PostgresFixture postgres)
             unlinkedName = await writes.CreateCitationNameAsync(citation, 1, "Juan", null, null, null, ct);
             citationLink = await writes.CreateCitationLinkAsync(citation, 0, fact, null, true, ct);
             await writes.CreateCitationLinkAsync(citation, 1, citedFact, null, false, ct);
-            note = await writes.CreateResearchNoteAsync(new ResearchNoteValues("Who was Maria?"), ct);
-            noteLink = await writes.CreateResearchNoteLinkAsync(note, new ResearchNoteTarget(PersonId: a), ct);
-            await writes.CreateResearchNoteLinkAsync(note, new ResearchNoteTarget(PersonId: c), ct);
-            sourceNoteLink = await writes.CreateResearchNoteLinkAsync(note, new ResearchNoteTarget(SourceId: source), ct);
+            memo = await writes.CreateMemoAsync(new MemoValues("Who was Maria?"), ct);
+            memoLink = await writes.CreateMemoLinkAsync(memo, new MemoTarget(PersonId: a), ct);
+            await writes.CreateMemoLinkAsync(memo, new MemoTarget(PersonId: c), ct);
+            sourceMemoLink = await writes.CreateMemoLinkAsync(memo, new MemoTarget(SourceId: source), ct);
         });
 
         await RefusedAsync("already_cited", (writes, ct) => writes.MoveCitationLinkAsync(citationLink, citedFact, null, null, ct));
         await RefusedAsync("invalid_value", (writes, ct) => writes.MoveCitationLinkAsync(citationLink, fact, relationship, null, ct));
-        await RefusedAsync("already_linked", (writes, ct) => writes.MoveResearchNoteLinkAsync(noteLink, new ResearchNoteTarget(PersonId: c), ct));
-        await RefusedAsync("invalid_value", (writes, ct) => writes.MoveResearchNoteLinkAsync(noteLink, new ResearchNoteTarget(CitationId: citation), ct));
-        await RefusedAsync("invalid_value", (writes, ct) => writes.MoveResearchNoteLinkAsync(sourceNoteLink, new ResearchNoteTarget(PersonId: b), ct));
+        await RefusedAsync("already_linked", (writes, ct) => writes.MoveMemoLinkAsync(memoLink, new MemoTarget(PersonId: c), ct));
+        await RefusedAsync("invalid_value", (writes, ct) => writes.MoveMemoLinkAsync(memoLink, new MemoTarget(CitationId: citation), ct));
+        await RefusedAsync("invalid_value", (writes, ct) => writes.MoveMemoLinkAsync(sourceMemoLink, new MemoTarget(PersonId: b), ct));
         await RefusedAsync("external_id_exists", (writes, ct) => writes.MoveExternalIdAsync(sharedExternalId, b, ct));
         await RefusedAsync("invalid_relationship", (writes, ct) => writes.MoveRelationshipAsync(relationship, c, c, 0, ct));
         await RefusedAsync("invalid_association", (writes, ct) => writes.MoveAssociationAsync(association, c, c, ct));
@@ -149,7 +149,7 @@ public class PersonMergeBatchTests(PostgresFixture postgres)
             await writes.MoveExternalIdAsync(externalId, b, ct);
             await writes.MoveCitationNameAsync(citationName, b, ct);
             await writes.MoveCitationLinkAsync(citationLink, null, relationship, null, ct);
-            await writes.MoveResearchNoteLinkAsync(noteLink, new ResearchNoteTarget(PersonId: b), ct);
+            await writes.MoveMemoLinkAsync(memoLink, new MemoTarget(PersonId: b), ct);
         });
 
         await using KapwaDbContext read = database.CreateDbContext();
@@ -164,7 +164,7 @@ public class PersonMergeBatchTests(PostgresFixture postgres)
         Assert.Equal(b, (await read.CitationNames.SingleAsync(n => n.Id == citationName, ct)).PersonId);
         CitationLink movedLink = await read.CitationLinks.SingleAsync(l => l.Id == citationLink, ct);
         Assert.Equal((citation, 0, null, relationship, true), (movedLink.CitationId, movedLink.Position, movedLink.FactId, movedLink.RelationshipId, movedLink.CreatedTarget));
-        Assert.Equal(b, (await read.ResearchNoteLinks.SingleAsync(l => l.Id == noteLink, ct)).PersonId);
+        Assert.Equal(b, (await read.MemoLinks.SingleAsync(l => l.Id == memoLink, ct)).PersonId);
         AuditEntry relinked = await read.AuditEntries.SingleAsync(e => e.BatchId == movedBatchId && e.RecordId == citationName, ct);
         Assert.Equal(AuditOperationType.Update, relinked.OperationType);
     }

@@ -214,7 +214,7 @@ describe('issue words', () => {
     const ana = 'Ana Reyes /persons/p1';
     expect(onCitation('citation_about_living', 'names')).toEqual(['Names a living person: Ana Reyes', ana]);
     expect(onCitation('citation_about_living', 'backs')).toEqual(['Backs a fact or relationship of a living person: Ana Reyes', ana]);
-    expect(onCitation('note_about_living')).toEqual(['Links to a living person: Ana Reyes', ana]);
+    expect(onCitation('memo_about_living')).toEqual(['Links to a living person: Ana Reyes', ana]);
     expect(onCitation('photo_original')).toEqual(['Holds the original photo of a living person: Ana Reyes', ana]);
     // The notice on the record's page names them, where the list leaves them out.
     expect(onCitation('living_name_in_text', 'title')).toEqual(['Title names a living person: Ana Reyes', ana]);
@@ -226,7 +226,7 @@ describe('issue words', () => {
     expect(problem({ kind: 'citation_about_living', detail: 'backs', ...people('Ana Reyes') })).toBe(
       'Backs a fact or relationship of a living person: Ana Reyes',
     );
-    expect(problem({ kind: 'note_about_living', ...people('Ana Reyes') })).toBe('Links to a living person: Ana Reyes');
+    expect(problem({ kind: 'memo_about_living', ...people('Ana Reyes') })).toBe('Links to a living person: Ana Reyes');
     expect(problem({ kind: 'photo_original', ...people('Ana Reyes') })).toBe('Holds the original photo of a living person: Ana Reyes');
     // The unnamed sort first, as the server gives them.
     expect(problem({ kind: 'citation_about_living', detail: 'names', ...people('', 'Ana Reyes', 'Ben Cruz') })).toBe(
@@ -255,6 +255,6 @@ describe('issue words', () => {
     expect(record('citation', 'Baptisms', 'p4')).toEqual({ text: 'Citation · Baptisms p4', path: '/citations' });
     expect(record('citation', 'Baptisms')).toEqual({ text: 'Citation · Baptisms', path: '/citations' });
     expect(record('repository', 'Archive')).toEqual({ text: 'Repository · Archive', path: '/repositories' });
-    expect(record('research_note', 'Where was Ana married?')).toEqual({ text: 'Research note · Where was Ana married?', path: '/research' });
+    expect(record('memo', 'Where was Ana married?')).toEqual({ text: 'Memo · Where was Ana married?', path: '/memos' });
   });
 });

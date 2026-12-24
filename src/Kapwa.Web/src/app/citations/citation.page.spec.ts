@@ -12,7 +12,7 @@ import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, confirmDialog, dialogDrawn, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
-import { answerLinkedResearch } from '../testing/research-note';
+import { answerLinkedMemos } from '../testing/memo';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 
 let http: HttpTestingController;
@@ -1613,7 +1613,7 @@ describe('CitationPage on an existing citation', () => {
     (await pendingRequest(http, '/api/citations/c1')).flush(body);
     await navigation;
     await settle();
-    await answerLinkedResearch(http);
+    await answerLinkedMemos(http);
     if (role === 'editor' || role === 'admin') {
       issuesRead = await answerRecordIssues(http, issues);
     }

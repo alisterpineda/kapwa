@@ -20,7 +20,7 @@ export function visitorAccessSummary(visitors: AudienceSettingsView, openPrivacy
     return `Anyone with this site's address will see every person in the tree, living people included: their names, dates, places and record images. No sign-in is needed. ${ending}`;
   }
   const living =
-    "Living people will show as 'Living' and their surname, with their sex and family ties. Citations and research notes about them show unless they are private.";
+    "Living people will show as 'Living' and their surname, with their sex and family ties. Citations and memos about them show unless they are private.";
   const files = visitors.sourceFiles ? 'Source files will show.' : 'No source files will show.';
   return `Anyone with this site's address will be able to read the tree without signing in. ${living} ${files} ${ending}`;
 }

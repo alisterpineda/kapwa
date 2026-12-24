@@ -41,7 +41,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PlaceService>();
         services.AddScoped<RepositoryService>();
         services.AddScoped<CitationService>();
-        services.AddScoped<ResearchNoteService>();
+        services.AddScoped<MemoService>();
         services.AddScoped<TreePeopleReader>();
         services.AddScoped<DrawnParentsReader>();
         services.AddScoped<PedigreeService>();
@@ -55,7 +55,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SourceListService>();
         services.AddScoped<RepositoryListService>();
         services.AddScoped<FileListService>();
-        services.AddScoped<ResearchNoteListService>();
+        services.AddScoped<MemoListService>();
         services.AddScoped<IssueCheck>();
         services.AddSingleton<IssueCheckLoop>();
         services.AddScoped<IssueService>();

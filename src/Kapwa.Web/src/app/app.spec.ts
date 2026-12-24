@@ -191,7 +191,7 @@ describe('App', () => {
     expect(sidebarItems(root)).toEqual([
       ['People', '/persons'],
       ['Places', '/places'],
-      ['Research notes', '/research'],
+      ['Memos', '/memos'],
       ['Citations', '/citations'],
       ['Sources', '/sources'],
       ['Repositories', '/repositories'],
@@ -205,7 +205,7 @@ describe('App', () => {
         ...Array.from(group.querySelectorAll('a')).map((a) => a.textContent?.trim()),
       ]),
     ).toEqual([
-      [undefined, 'People', 'Places', 'Research notes'],
+      [undefined, 'People', 'Places', 'Memos'],
       ['Evidence', 'Citations', 'Sources', 'Repositories', 'Files'],
       [undefined, 'Issues'],
     ]);
@@ -485,7 +485,7 @@ describe('App', () => {
     await visitorFixture.whenStable();
     visitorFixture.detectChanges();
     const visitor = visitorFixture.nativeElement as HTMLElement;
-    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Research notes', 'Citations', 'Sources', 'Repositories', 'Files']);
+    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Memos', 'Citations', 'Sources', 'Repositories', 'Files']);
     const signIn = Array.from(visitor.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
     expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();

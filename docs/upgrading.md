@@ -38,7 +38,7 @@ back always needs a backup restore.
 
 ## Before upgrading to the simpler masking of living people
 
-Kapwa used to mask citations and research notes about living people. It no longer does: visitors and viewers read them in full unless they are private, including names as written, text, dates and images. Check your tree before you take that version.
+Kapwa used to mask citations and memos (then called research notes) about living people. It no longer does: visitors and viewers read them in full unless they are private, including names as written, text, dates and images. Check your tree before you take that version.
 
 No release is tagged, so the two versions are main builds. The one to check with has Issues in the sidebar and still has choices for a masked name's given name and surname on Admin › Access. An install that follows `latest` can skip past it, so set `KAPWA_IMAGE` in `.env` to `ghcr.io/alisterpineda/kapwa:<the full commit SHA>`, naming that build's commit: the last one on main before the one that removed those choices. Upgrade to it as described under "Upgrade".
 

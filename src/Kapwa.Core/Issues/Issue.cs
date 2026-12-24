@@ -21,7 +21,7 @@ public static class IssueKinds
     public const string SharedExternalId = "shared_external_id";
     public const string PossibleDuplicatePeople = "possible_duplicate_people";
     public const string CitationAboutLiving = "citation_about_living";
-    public const string NoteAboutLiving = "note_about_living";
+    public const string MemoAboutLiving = "memo_about_living";
     public const string PhotoOriginal = "photo_original";
     public const string LivingNameInText = "living_name_in_text";
 
@@ -34,7 +34,7 @@ public static class IssueKinds
         DuplicateCoupleFact, SharedExternalId, PossibleDuplicatePeople,
     ];
 
-    private static readonly string[] PrivacyKinds = [CitationAboutLiving, NoteAboutLiving, PhotoOriginal, LivingNameInText];
+    private static readonly string[] PrivacyKinds = [CitationAboutLiving, MemoAboutLiving, PhotoOriginal, LivingNameInText];
 
     private static readonly string[] Ordered = [.. PrivacyKinds, .. DataKinds];
 

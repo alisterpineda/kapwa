@@ -13,7 +13,7 @@ public sealed record PersonMergeFactChoice(string Type, Guid PersonFactId, Guid 
 
 public sealed record PersonMergeTies(IReadOnlyList<Guid> RelationshipIds, IReadOnlyList<Guid> FactIds, IReadOnlyList<Guid> AssociationIds);
 
-// Citations and ResearchNotes count each citation that names the person and each note that links to them once.
-public sealed record PersonMergeMoves(int Facts, int Relationships, int Associations, int Names, int ExternalIds, int Citations, int ResearchNotes);
+// Citations and Memos count each citation that names the person and each memo that links to them once.
+public sealed record PersonMergeMoves(int Facts, int Relationships, int Associations, int Names, int ExternalIds, int Citations, int Memos);
 
 public sealed record PersonMergeCombined(int Facts, int Relationships, int Associations);

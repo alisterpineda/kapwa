@@ -9,7 +9,7 @@ import { PageNames } from '../core/page-names';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, menuItem, noContent, openRowMenu, typeInto } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
-import { answerLinkedResearch } from '../testing/research-note';
+import { answerLinkedMemos } from '../testing/memo';
 
 const url = '/api/repositories/r1';
 
@@ -57,7 +57,7 @@ describe('RepositoryPage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     if (body) {
-      await answerLinkedResearch(http);
+      await answerLinkedMemos(http);
       await harness.fixture.whenStable();
       harness.detectChanges();
     }

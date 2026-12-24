@@ -91,6 +91,16 @@ public class PersonLivesTests
         Assert.Equal("unknown", tree.Status("his").Status);
     }
 
+    // The labels say "by" that year, so it is the last one the date can mean, ten years after an "about" date.
+    [Fact]
+    public void A_relatives_year_is_the_last_their_date_can_mean()
+    {
+        Tree tree = new Tree().Person("parent", "male").Person("child", "male", "birth about 1900", "death about 1890")
+            .Person("grandchild", "male").Parent("parent", "child").Parent("child", "grandchild");
+        Assert.Equal(new LifeStatusView("deceased", "child", 1910), tree.Status("parent"));
+        Assert.Equal(new LifeStatusView("deceased", "parent_death", 1900), tree.Status("grandchild"));
+    }
+
     [Fact]
     public void A_parents_limit_reaches_the_other_children()
     {

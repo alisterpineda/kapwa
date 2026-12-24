@@ -19,6 +19,7 @@ public class PersonLife
     // What BornBy rests on: a birth or baptism of their own, or else what it was inferred from. A conflict has no BornBy.
     public string? BornByReason { get; set; }
 
-    // The year written in the date BornBy rests on.
+    // The year to say with the reason: the one written in the date of an own fact, or the last year that the relative's birth or
+    // death can have been, which no date need write.
     public int? BornByYear { get; set; }
 }

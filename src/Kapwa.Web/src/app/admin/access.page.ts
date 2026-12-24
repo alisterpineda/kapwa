@@ -171,7 +171,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                   <hlm-field-content>
                     <label hlmFieldLabel class="cursor-pointer" for="infers-deaths">Infer deaths</label>
                     <hlm-field-description>
-                      Show people with no recorded death in full when their facts or close family put their birth more than 110 years
+                      Show people with no date of death in full when their facts or close family put their birth more than 110 years
                       ago. Off, only their own birth or baptism counts.{{ inferredText() }}
                     </hlm-field-description>
                   </hlm-field-content>

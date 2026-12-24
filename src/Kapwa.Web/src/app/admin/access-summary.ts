@@ -40,7 +40,7 @@ export function visitorAccessSummary(
     "Living people will show as 'Living' and their surname, with their sex and family ties. Citations about them show unless they are private.";
   const count = inferred && inferred.count !== null ? `: ${countText(inferred.count, 'person', 'people')} now` : '';
   const inferredShown = inferred
-    ? ` People with no recorded death show in full when their facts or family put their birth more than 110 years ago${count}.`
+    ? ` People with no date of death show in full when their facts or family put their birth more than 110 years ago${count}.`
     : '';
   const files = visitors.sourceFiles ? 'Source files will show.' : 'No source files will show.';
   return `Anyone with this site's address will be able to read the tree without signing in. ${living}${inferredShown} ${files} ${memos} ${ending}`;

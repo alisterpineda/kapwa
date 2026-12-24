@@ -33,7 +33,8 @@ public static class PersonLives
     public const int FactYears = 90;
     public const int DeathYears = 110;
 
-    // The latest day a person can have been born, and what it rests on.
+    // The latest day a person can have been born, what it rests on and the year to say with that: the one written in a fact of
+    // their own, or the last year that a relative's birth or death can have been.
     private sealed record Limit(DateOnly Day, string Reason, int? Year);
 
     // The ties are those of parents by birth, without any in doubt.
@@ -86,7 +87,7 @@ public static class PersonLives
                 [
                     .. factsOf[person].Select(FromFact),
                     .. childrenOf[person].Select(c => limits.GetValueOrDefault(c) is { } child
-                        ? new Limit(DateParser.AddYears(child.Day, -LeastAdultAge), LifeStatus.Child, YearOf(c, child))
+                        ? new Limit(DateParser.AddYears(child.Day, -LeastAdultAge), LifeStatus.Child, child.Day.Year)
                         : null),
                     .. parentsOf[person].Select(p => FromParentDeath(factsOf[p], sexes[p])),
                 ]);
@@ -101,14 +102,11 @@ public static class PersonLives
                         ? new Limit(
                             DateParser.AddYears(parent.Day, sexes[p] == Vocabulary.Female ? MotherYears : ParentYears),
                             LifeStatus.Parent,
-                            YearOf(p, parent))
+                            parent.Day.Year)
                         : null),
                 ]);
             }
         }
-
-        // The year to name a relative's birth by: the one written, or the last it can have been when it was inferred.
-        int? YearOf(Guid relative, Limit limit) => born.ContainsKey(relative) ? limit.Year : limit.Day.Year;
 
         // Gives the person the earliest of the limits, or none when their life goes on too long after it.
         void Settle(Guid person, IEnumerable<Limit?> found)
@@ -155,8 +153,8 @@ public static class PersonLives
 
     // A child is born by the mother's death, or within the year after any other parent's.
     private static Limit? FromParentDeath(IEnumerable<LifeFact> parentFacts, string parentSex) =>
-        LatestDeath(parentFacts) is { Span.Latest: { } died } death
-            ? new Limit(LastBirthDay(died, parentSex), LifeStatus.ParentDeath, death.Year)
+        LatestDeath(parentFacts) is { Span.Latest: { } died }
+            ? new Limit(LastBirthDay(died, parentSex), LifeStatus.ParentDeath, died.Year)
             : null;
 
     // The death whose last day is latest, or with none that has one, the burial.

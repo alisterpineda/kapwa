@@ -9,7 +9,10 @@ export interface LifeStatusView {
    * inferred from; or, when unknown, that nothing dates them or that what does is contradicted.
    */
   reason: 'death' | 'burial' | 'birth' | 'baptism' | 'own_fact' | 'child' | 'parent_death' | 'parent' | 'no_dates' | 'conflict';
-  /** The year behind any reason but a death, a burial and those of an unknown status, else null. */
+  /**
+   * The year written in the date of an own fact, or the last year that the relative's birth or death can have been; null for
+   * a death, a burial and an unknown status.
+   */
   year: number | null;
 }
 

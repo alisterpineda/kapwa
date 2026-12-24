@@ -4,7 +4,8 @@ namespace Kapwa.Core.Reads;
 
 // Status is living, deceased or unknown. Reason is what it rests on: death, burial, birth or baptism, a fact of the person's
 // own; own_fact, child, parent_death or parent, what a birth more than 110 years ago was inferred from; or, for unknown alone,
-// no_dates or conflict. Year is the year written in the date behind the reason, null for a death, a burial and an unknown status.
+// no_dates or conflict. Year is the year written in the date of an own fact, or the last year
+// that the relative's birth or death can have been; it is null for a death, a burial and an unknown status.
 public sealed record LifeStatusView(string Status, string Reason, int? Year);
 
 public static class LifeStatus

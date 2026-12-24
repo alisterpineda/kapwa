@@ -11,10 +11,11 @@ There are no prereleases. The `main` image, which every push to main publishes, 
 
 ## What CI does on every push
 
-`.github/workflows/ci.yml` runs on every pull request and every push to main. It runs the API's tests and the
-web app's tests. On main it then builds the image, starts it with `compose.yaml` and checks that it answers
-and reports its version, and publishes it for amd64 and arm64 under the commit's full SHA and under `main`.
-Until the first release it publishes it under `latest` as well, so `compose.yaml` has an image to pull.
+`.github/workflows/ci.yml` runs on every pull request and every push to main. It tests the API and the web app
+side by side, in the jobs `api` and `web`, whose steps show how long the build and each set of tests took. On
+main it then builds the image, starts it with `compose.yaml` and checks that it answers and reports its
+version, and publishes it for amd64 and arm64 under the commit's full SHA and under `main`. Until the first
+release it publishes it under `latest` as well, so `compose.yaml` has an image to pull.
 
 A run that finishes after main has moved on publishes under its SHA alone, so `main` never goes back to an
 older commit.

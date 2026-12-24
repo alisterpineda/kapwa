@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # Each stage is a step of its own, so the run shows how long each took.
+  api:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,6 +27,27 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'Directory.Build.props', 'global.json', '.config/dotnet-tools.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Restore packages
+        run: dotnet restore
+
+      - name: Build
+        id: build
+        run: dotnet build --no-restore
+
+      - name: Unit tests
+        run: dotnet test --project tests/Kapwa.Tests.Unit --no-build
+
+      # The tests start Postgres in Docker, which the runner has. They run even when a unit test failed, so one
+      # run shows every failure.
+      - name: Integration tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test --project tests/Kapwa.Tests.Integration --no-build
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       # The Node version the Dockerfile builds the web app with.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -33,15 +55,11 @@ jobs:
           cache: npm
           cache-dependency-path: src/Kapwa.Web/package-lock.json
 
-      # The tests start Postgres in Docker, which the runner has.
-      - name: Test the API
-        run: dotnet test
-
-      - name: Install the web app's packages
+      - name: Install packages
         working-directory: src/Kapwa.Web
         run: npm ci
 
-      - name: Test the web app
+      - name: Build and test
         working-directory: src/Kapwa.Web
         run: npm run test:ci
 
@@ -51,7 +69,7 @@ jobs:
   # latest. A pull request publishes nothing, and neither does a manual run on another branch.
   # docs/releasing.md says how a release is made.
   image:
-    needs: test
+    needs: [api, web]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:

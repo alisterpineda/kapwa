@@ -58,24 +58,22 @@ function walk(path: string): { stretches: Stretch[]; points: { x: number; y: num
   return { stretches, points };
 }
 
+/** The straight stretches of every link, each with its link's key. */
+function stretchesOf(links: readonly TreeLink[]): (Stretch & { key: string })[] {
+  return links.flatMap(({ key, path }) => walk(path).stretches.map((stretch) => ({ ...stretch, key })));
+}
+
 /** Every place a level stretch of one link passes through an upright of another, which reads as a join. */
 function crossings(links: readonly TreeLink[]): string[] {
-  const found: string[] = [];
-  for (const a of links) {
-    for (const b of links) {
-      if (a === b) {
-        continue;
-      }
-      for (const level of walk(a.path).stretches.filter((s) => !s.upright)) {
-        for (const upright of walk(b.path).stretches.filter((s) => s.upright)) {
-          if (upright.at > level.from && upright.at < level.to && level.at >= upright.from && level.at <= upright.to) {
-            found.push(`${a.key} crosses ${b.key} at ${upright.at},${level.at}`);
-          }
-        }
-      }
-    }
-  }
-  return found;
+  const all = stretchesOf(links);
+  const uprights = all.filter((s) => s.upright);
+  return all
+    .filter((s) => !s.upright)
+    .flatMap((level) =>
+      uprights
+        .filter((u) => u.key !== level.key && u.at > level.from && u.at < level.to && level.at >= u.from && level.at <= u.to)
+        .map((u) => `${level.key} crosses ${u.key} at ${u.at},${level.at}`),
+    );
 }
 
 /** The x of a link's upright. */
@@ -85,6 +83,15 @@ const spineOf = (link: TreeLink) => walk(link.path).stretches.find((s) => s.upri
 function ends(link: TreeLink): string[] {
   const spine = spineOf(link);
   return walk(link.path).points.filter((p) => p.x !== spine).map((p) => `${p.x},${p.y}`).sort();
+}
+
+/** The items in groups that share a number, as an x. */
+function grouped<T>(items: readonly T[], by: (item: T) => number): T[][] {
+  const groups = new Map<number, T[]>();
+  for (const item of items) {
+    groups.set(by(item), [...(groups.get(by(item)) ?? []), item]);
+  }
+  return [...groups.values()];
 }
 
 const leftMiddle = (n: TreeNode) => `${n.x},${middle(n)}`;
@@ -151,12 +158,11 @@ describe('layoutTree', () => {
     expect(ends(family('family:0.0'))).toEqual([leftMiddle(stack[0]), child('down:0.0.0'), child('down:0.0.1')].sort());
     expect(ends(family('family:0.1'))).toEqual([leftMiddle(stack[1]), leftMiddle(stack[2]), child('down:0.1.0')].sort());
     expect(ends(family('family:0.2'))).toEqual([leftMiddle(stack[3]), child('down:0.2.0')].sort());
-    // Each family's upright stands apart in the gap, the first nearest the children.
-    const spines = ['family:0.0', 'family:0.1', 'family:0.2'].map((key) => spineOf(family(key)));
-    expect(spines[0]).toBeGreaterThan(a.x + a.width);
-    expect(spines[1]).toBeGreaterThan(spines[0]);
-    expect(spines[2]).toBeGreaterThan(spines[1]);
-    expect(spines[2]).toBeLessThan(rootBox.x);
+    // Every family's upright stands in the middle of the gap, one family under another.
+    const uprights = ['family:0.0', 'family:0.1', 'family:0.2'].map((key) => walk(family(key).path).stretches.find((s) => s.upright)!);
+    expect(uprights.map((u) => u.at)).toEqual([rootBox.x - 24, rootBox.x - 24, rootBox.x - 24]);
+    expect(uprights[1].from).toBeGreaterThan(uprights[0].to);
+    expect(uprights[2].from).toBeGreaterThan(uprights[1].to);
 
     expect(a.name).toBe('Child of p1: a');
     expect(box(nodes, 'partner:0.0.0').name).toBe('Spouse of p1: W1');
@@ -204,7 +210,7 @@ describe('layoutTree', () => {
     expect(halfway('down:0.0.0', 'down:0.0.2')).toBeCloseTo(halfway('root', 'partner:0.0.0'));
     expect(middle(box(nodes, 'down:0.0.1.0.0'))).toBeCloseTo(halfway('down:0.0.1', 'partner:0.0.1.0.0'));
 
-    // With several families, the children are centred between the first and the last family's boxes.
+    // With several families, each one's children are centred on its own boxes.
     const twice = descendant('p1', [
       { ...spouseCouple, coParents: [partner('w1')], children: [descendant('a')] },
       { ...spouseCouple, coParents: [partner('w2')], children: [] },
@@ -212,7 +218,104 @@ describe('layoutTree', () => {
     ]);
     const spread = layoutTree(slots(1), twice, true).nodes;
     const middleOf = (key: string) => middle(box(spread, key));
-    expect((middleOf('down:0.0.0') + middleOf('down:0.2.0')) / 2).toBeCloseTo((middleOf('partner:0.0.0') + middleOf('partner:0.2.0')) / 2);
+    expect(middleOf('down:0.0.0')).toBe(middleOf('partner:0.0.0'));
+    expect(middleOf('down:0.2.0')).toBe(middleOf('partner:0.2.0'));
+  });
+
+  it('draws two children level with their parents', () => {
+    const root = descendant('p1', [{ ...spouseCouple, coParents: [partner('w')], children: [descendant('a'), descendant('b', [], true)] }]);
+    for (const sizes of [wideSizes, narrowSizes]) {
+      const { nodes, links } = layoutTree(slots(1), root, false, new Map(), sizes);
+      expect(middle(box(nodes, 'down:0.0.0'))).toBe(middle(box(nodes, 'root')));
+      expect(middle(box(nodes, 'down:0.0.1'))).toBe(middle(box(nodes, 'partner:0.0.0')));
+      // The line shows who the partner is, so nothing else ties the two.
+      expect(links.some((l) => l.key.startsWith('tie:'))).toBe(false);
+      expect(box(nodes, 'partner:0.0.0').width).toBe(sizes.boxWidth);
+    }
+  });
+
+  it("ties partners to the person down the right of the column, where the children's line does not show whose they are", () => {
+    const family = (id: string, ...children: ReturnType<typeof descendant>[]) => ({ ...spouseCouple, coParents: [partner(id)], children });
+    const several = layoutTree(slots(1), descendant('p1', [family('w1', descendant('a')), family('w2')]), false);
+    const root = box(several.nodes, 'root');
+    const [first, second] = ['partner:0.0.0', 'partner:0.1.0'].map((key) => box(several.nodes, key));
+    expect([first.x, first.width, second.width]).toEqual([root.x, root.width - 20, root.width - 20]);
+    const { stretches, points } = walk(linkOf(several.links, 'tie:0').path);
+    expect(stretches.filter((s) => s.upright)).toEqual([{ upright: true, at: root.x + root.width - 10, from: root.y + root.height, to: middle(second) }]);
+    for (const other of [first, second]) {
+      expect(points).toContainEqual({ x: other.x + other.width, y: middle(other) });
+    }
+
+    const tied = (families: ReturnType<typeof family>[]) => layoutTree(slots(1), descendant('p1', families), false).links.filter((l) => l.key.startsWith('tie:')).map((l) => l.key);
+    // A child's one partner stands among the siblings, whether or not they have children.
+    expect(tied([family('w', descendant('a', [family('x')]), descendant('b', [family('y', descendant('c'))]), descendant('d'))])).toEqual(['tie:0.0.0', 'tie:0.0.1']);
+    // No line to children joins the root to a partner without any.
+    expect(tied([family('w')])).toEqual(['tie:0']);
+  });
+
+  it('keeps boxes, lines and toggles clear of each other in trees of every shape', () => {
+    // A small generator with a fixed seed, so a failure can be run again.
+    let seed = 20261224;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const upTo = (n: number) => Math.floor(random() * (n + 1));
+    let people = 0;
+    const grow = (depth: number): ReturnType<typeof descendant> => {
+      const families = Array.from({ length: random() < 0.4 ? 0 : 1 + (random() < 0.3 ? upTo(3) : 0) }, () => {
+        const coParents = Array.from({ length: random() < 0.2 ? 0 : random() < 0.1 ? 2 : 1 }, () => partner(`w${people++}`));
+        const children = Array.from({ length: depth === 0 ? 0 : upTo(4) }, () => grow(depth - 1));
+        return { ...spouseCouple, coParents, children };
+      });
+      const several = families.length > 1;
+      return descendant(
+        `d${people++}`,
+        families.map((f) => (several && random() < 0.2 ? { ...f, children: [], closed: true } : f)),
+        families.length === 0 ? random() < 0.3 : families.some((f) => f.children.length > 0),
+      );
+    };
+    for (let tree = 0; tree < 60; tree++) {
+      const sizes = tree % 2 === 0 ? wideSizes : narrowSizes;
+      const { nodes, links } = layoutTree(slots(1), grow(4), false, new Map(), sizes);
+      const found: string[] = [...crossings(links)];
+      for (const column of grouped(nodes, (n) => n.x)) {
+        column.sort((a, b) => a.y - b.y);
+        column.slice(1).forEach((n, i) => {
+          if (n.y - (column[i].y + column[i].height) < 16) {
+            found.push(`${n.key} is too close to ${column[i].key}`);
+          }
+        });
+      }
+      const uprights = stretchesOf(links).filter((s) => s.upright);
+      for (const same of grouped(uprights, (u) => u.at)) {
+        same.sort((a, b) => a.from - b.from);
+        same.slice(1).forEach((u, i) => {
+          if (u.from - same[i].to < 16) {
+            found.push(`${u.key} runs into ${same[i].key}`);
+          }
+        });
+      }
+      // The runs that meet an upright are level or at least half a row apart.
+      for (const link of links.filter((l) => l.key.startsWith('family:'))) {
+        const ys = walk(link.path).stretches.filter((s) => !s.upright).map((s) => s.at).sort((a, b) => a - b);
+        ys.slice(1).forEach((y, i) => {
+          if (y !== ys[i] && y - ys[i] < (sizes.boxHeight + 16) / 2) {
+            found.push(`${link.key} has a kink of ${y - ys[i]}`);
+          }
+        });
+      }
+      // A toggle stands clear of every upright but its own line's, and of the next toggle.
+      const toggles = nodes.flatMap((n) => n.toggles.map((t) => ({ key: n.key, x: n.x + t.x + 14, y: n.y + t.y + 14 })));
+      for (const t of toggles) {
+        const on = uprights.filter((u) => u.at === t.x && u.from <= t.y + 14 && u.to >= t.y - 14);
+        const near = toggles.filter((o) => o.x === t.x && Math.abs(o.y - t.y) < 28);
+        if (on.length > 1 || near.length > 1) {
+          found.push(`the toggle of ${t.key} is on ${[...on, ...near].map((o) => o.key).join(', ')}`);
+        }
+      }
+      expect(found, `tree ${tree}`).toEqual([]);
+    }
   });
 
   it('keeps every box apart when one branch is opened far deeper than the rest', () => {
@@ -243,7 +346,7 @@ describe('layoutTree', () => {
       }
     }
     // No stretch of line is drawn twice, within one line or across two.
-    const stretches = links.flatMap((link) => walk(link.path).stretches.map((stretch) => ({ ...stretch, key: link.key })));
+    const stretches = stretchesOf(links);
     for (let i = 0; i < stretches.length; i++) {
       for (let j = i + 1; j < stretches.length; j++) {
         const [s, t] = [stretches[i], stretches[j]];
@@ -255,7 +358,7 @@ describe('layoutTree', () => {
     expect(nodes.every((n) => n.x >= 0 && n.y >= 0 && n.x + n.width <= width && n.y + n.height <= height)).toBe(true);
   });
 
-  it("stands a person's families' uprights so that no family's line crosses another's", () => {
+  it("stands a person's families one under another so that no family's line crosses another's", () => {
     const children = (id: string, count: number) => Array.from({ length: count }, (_, i) => descendant(`${id}${i}`));
     const shapes = [
       // A later family's children reach above the earlier one's box.
@@ -291,12 +394,12 @@ describe('layoutTree', () => {
     expect(root.toggles.map((t) => `${t.direction}:${t.x},${t.y}`)).toEqual([`up:266,${boxHeight / 2 - 14}`, `down:-38,${boxHeight / 2 - 14}`]);
   });
 
-  it('stands an open toggle downward level with the box, on the line from it to the children', () => {
+  it('stands an open toggle downward midway between the parents, on the line from them to the children', () => {
     const family = { ...spouseCouple, coParents: [partner('w')], children: [descendant('c')] };
     const { nodes, links } = layoutTree(slots(1), descendant('p1', [family], true), false);
     const root = box(nodes, 'root');
     const toggle = root.toggles.find((t) => t.direction === 'down')!;
-    expect(root.y + toggle.y + toggle.height / 2).toBe(middle(root));
+    expect(root.y + toggle.y + toggle.height / 2).toBe((middle(root) + middle(box(nodes, 'partner:0.0.0'))) / 2);
     expect(root.x + toggle.x + toggle.width / 2).toBe(spineOf(linkOf(links, 'family:0.0')));
     expect(links.some((l) => l.key === 'toggle:root:down')).toBe(false);
   });
@@ -308,11 +411,11 @@ describe('layoutTree', () => {
       descendant('p1', counts.map((count, f) => ({ ...spouseCouple, coParents: [partner(`w${f}`)], children: children(`c${f}_`, Math.max(count, 0)), closed: count < 0 })), true);
     const partnerBox = (nodes: TreeNode[], f: number) => box(nodes, `partner:0.${f}.0`);
 
-    it("stand one on each family's line, by the other parent's box, and none by the person's", () => {
+    it("stand one on each family's line, level with the other parent's box, and none by the person's", () => {
       const { nodes } = layoutTree(slots(1), several(2, 0, -1), false);
       expect(box(nodes, 'root').toggles.filter((t) => t.direction === 'down')).toEqual([]);
       expect(partnerBox(nodes, 0).toggles).toEqual([
-        { direction: 'down', person: descendant('p1').person, family: { key: 'p1.w0', coParents: [partner('w0')] }, open: true, x: -30, y: boxHeight / 2 - 14, width: 28, height: 28 },
+        { direction: 'down', person: descendant('p1').person, family: { key: 'p1.w0', coParents: [partner('w0')] }, open: true, x: -38, y: boxHeight / 2 - 14, width: 28, height: 28 },
       ]);
       // One with no children has nothing to show or hide.
       expect(partnerBox(nodes, 1).toggles).toEqual([]);
@@ -336,7 +439,7 @@ describe('layoutTree', () => {
             expect(links.filter((l) => own.includes(l.key)).flatMap((l) => walk(l.path).stretches).some((st) => !st.upright && st.at === top + 14 && st.from <= left + 14 && st.to === other.x)).toBe(true);
             for (const link of links) {
               for (const { upright, at, from, to } of walk(link.path).stretches) {
-                if (own.includes(link.key) && !upright) {
+                if (own.includes(link.key)) {
                   continue;
                 }
                 const [across, along] = upright ? [left, top] : [top, left];
@@ -353,9 +456,10 @@ describe('layoutTree', () => {
       const pair = { kind: 'coParents' as const, coParents: [partner('x'), partner('y')], children: [], closed: true };
       const { nodes, links } = layoutTree(slots(1), descendant('p1', [...several(-2).families, pair], true), false);
       const [w, x, y] = ['partner:0.0.0', 'partner:0.1.0', 'partner:0.1.1'].map((key) => box(nodes, key));
-      expect(linkOf(links, 'closed:0.0').path).toBe(`M${w.x},${middle(w)}H${w.x - 16}`);
+      expect(linkOf(links, 'closed:0.0').path).toBe(`M${w.x},${middle(w)}H${w.x - 24}`);
       expect(ends(linkOf(links, 'closed:0.1'))).toEqual([leftMiddle(x), leftMiddle(y)].sort());
       expect([x.toggles.length, y.toggles.length]).toEqual([1, 0]);
+      expect(x.y + x.toggles[0].y + 14).toBe((middle(x) + middle(y)) / 2);
       expect(links.some((l) => l.key.startsWith('family:'))).toBe(false);
     });
   });
@@ -428,7 +532,7 @@ describe('layoutTree', () => {
       const open = new Map([2, 3, 5, 6].map((n) => [`p${n}`, rows('a', 'b', 'c', 'd')]));
       const { links } = layoutTree(drawn, lone, false, open);
       expect(links.filter((l) => l.key.startsWith('siblings:')).length).toBe(4);
-      const uprights = links.flatMap((l) => walk(l.path).stretches.filter((st) => st.upright).map((st) => ({ key: l.key, ...st })));
+      const uprights = stretchesOf(links).filter((st) => st.upright);
       for (const [i, one] of uprights.entries()) {
         for (const other of uprights.slice(i + 1)) {
           const meet = one.at === other.at && one.from < other.to && other.from < one.to;
@@ -467,7 +571,7 @@ describe('layoutTree', () => {
       const root = box(nodes, 'root');
       expect(box(nodes, 'sibling:1:b').y + rowHeight).toBe(root.y - 8 - rowHeight - 8);
       expect(box(nodes, 'sibling:1:a').y).toBeLessThan(box(nodes, 'sibling:1:b').y);
-      expect(box(nodes, 'partner:0.0.0').y).toBe(root.y + boxHeight + 8);
+      expect(box(nodes, 'partner:0.0.0').y).toBe(root.y + boxHeight + 16);
     });
 
     it('have a toggle next to the box, as wide as it, with their number, for whoever offers them', () => {

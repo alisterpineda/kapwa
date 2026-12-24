@@ -6,7 +6,7 @@ import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, si
 
 /** The sizes of the boxes the layout places, in CSS pixels before zoom. */
 export interface TreeSizes {
-  /** Everything in a column is as wide as a box. */
+  /** The width of a column and of what stands in it, but for the boxes of partners tied to the person, which end short of it. */
   boxWidth: number;
   /** A person's box, and the dashed one of an other parent not recorded. */
   boxHeight: number;
@@ -19,24 +19,24 @@ export const wideSizes: TreeSizes = { boxWidth: 256, boxHeight: 72, rowHeight: 3
  * are people on both sides. It has no photo, and its rows are taller, for fingers.
  */
 export const narrowSizes: TreeSizes = { boxWidth: 144, boxHeight: 68, rowHeight: 36 };
-/** The space between the boxes of one person's stack, and between a person's box, the siblings toggle and their siblings' rows. */
+/** The space between a person's box, the siblings toggle and their siblings' rows. */
 const stackGap = 8;
-/** The space between siblings, doubled between cousins, on both sides of the root. */
+/** The space between siblings and between partners, doubled between cousins, on both sides of the root. */
 const rowGap = 16;
 const columnGap = 48;
 /**
- * A toggle for parents or children stands level with the middle of its box, clear of it, in the middle of the gap to
- * the next generation, where the line to that generation forks: `toggleReach` is how far its centre is from the box's
- * edge, and `toggleSize` its width and height.
+ * A toggle for parents or children stands in the middle of the gap to the next generation, on the upright of the line
+ * to that generation: `toggleReach` is how far its centre is from the box's edge, and `toggleSize` its width and height.
  */
 const toggleReach = columnGap / 2;
 const toggleSize = 28;
 /**
- * The same for each family of someone with several, whose children's line leaves from the other parent's box: its toggle
- * stands on that line close by the box, and the families' uprights share what is left of the gap, so that none of them
- * passes under a toggle.
+ * Where the children's line does not show whose partners someone's are, a line down the right of the column ties them
+ * to the person. The partners' boxes end `tieIndent` short of the column's right edge to make room for it, and it runs
+ * `tieInset` in from that edge, clear of the box's rounded corner.
  */
-const familyToggleReach = toggleSize / 2 + 2;
+const tieIndent = 20;
+const tieInset = 10;
 /**
  * A person's sibling rows join an upright line of their own, this far right of the column, which ends at the person's
  * line to their parents. It stands clear of the toggles, and apart from the upright where that line forks: every
@@ -128,8 +128,8 @@ export interface TreeLayout {
   nodes: TreeNode[];
   /**
    * The connectors, as SVG path data: one from each person to their parents, one joining a person's sibling rows to
-   * that line, one per family to its children, a dashed
-   * one, `missing`, to each missing parent's place, and a short one out to each closed toggle.
+   * that line, one per family to its children, one tying a person to their partners, a dashed one, `missing`, to each
+   * missing parent's place, and a short one out to each closed toggle.
    */
   links: TreeLink[];
   width: number;
@@ -160,9 +160,6 @@ function siblingsBelow(slot: PedigreeSlotView): boolean {
   return slot.number > 1 && slot.number % 2 === 1;
 }
 
-/** A descendant and the stack of partners under them; `family` is the index of their parent's family they belong to. */
-type DownDatum = { node: DescendantView; parent: TreePersonView | null; path: string; family: number };
-
 interface Point {
   x: number;
   y: number;
@@ -181,50 +178,6 @@ function fork(spineX: number, ends: readonly Point[]): string {
   return `M${top.x},${top.y}H${spineX}V${bottom.y}H${bottom.x}${runs.join('')}`;
 }
 
-/** A family's line to its children: where it meets the boxes it joins, and its children's boxes. */
-interface FamilyLine {
-  key: string;
-  joined: Point[];
-  children: Point[];
-}
-
-/**
- * A person's families in the order their uprights stand across the gap, nearest the children first. A family's runs
- * to its own boxes pass every upright farther from the children than its own, and its children's runs every upright
- * nearer to them, so wherever one of those uprights spans such a run's height, the lines cross and the child reads as
- * the other family's too. Of two families, one order always crosses nothing: a later family's children above an
- * earlier family's boxes put it nearer the children, and an earlier family's children below a later family's boxes
- * put that one nearer. Otherwise the families keep their order, the first nearest.
- */
-function uprightOrder(families: readonly FamilyLine[]): FamilyLine[] {
-  const spans = families.map((family) => {
-    const ys = [...family.joined, ...family.children].map((p) => p.y);
-    return { top: Math.min(...ys), bottom: Math.max(...ys) };
-  });
-  const within = (p: Point, f: number) => p.y >= spans[f].top && p.y <= spans[f].bottom;
-  // Whether the lines cross with `near`'s upright nearer the children than `far`'s.
-  const crosses = (near: number, far: number) =>
-    families[near].joined.some((p) => within(p, far)) || families[far].children.some((p) => within(p, near));
-  // nearer[f] holds the families whose uprights must stand nearer the children than f's.
-  const nearer = families.map(() => new Set<number>());
-  families.forEach((_, f) => {
-    for (let g = f + 1; g < families.length; g++) {
-      if (crosses(f, g) && !crosses(g, f)) {
-        nearer[f].add(g);
-      } else if (crosses(g, f) && !crosses(f, g)) {
-        nearer[g].add(f);
-      }
-    }
-  });
-  // The first family not yet placed whose nearer families all are; with none, as a guard, the first not yet placed.
-  const placed = new Set<number>();
-  while (placed.size < families.length) {
-    const waiting = families.map((_, f) => f).filter((f) => !placed.has(f));
-    placed.add(waiting.find((f) => [...nearer[f]].every((g) => placed.has(g))) ?? waiting[0]);
-  }
-  return [...placed].map((f) => families[f]);
-}
-
 /** The middle of a node's left or right edge, where a line meets it. */
 function edgeMiddle(node: Placed, side: 'left' | 'right'): Point {
   return { x: side === 'left' ? node.x : node.x + node.width, y: node.y + node.height / 2 };
@@ -235,70 +188,152 @@ function partnerSlot(family: DescentFamilyView): (TreePersonView | null)[] {
   return family.coParents.length > 0 ? family.coParents : [null];
 }
 
-/** Where a box stands in a person's stack, from the stack's top. */
-interface StackBox {
+/** How far a person's branch reaches above and below the middle of their box, in one lane. */
+interface Extent {
   top: number;
-  height: number;
+  bottom: number;
 }
 
-/** The boxes of a person's stack, from its top: their own, then every family's partner boxes in family order. */
-function stackBoxes(node: DescendantView, { boxHeight }: TreeSizes): StackBox[] {
-  const boxes: StackBox[] = [{ top: 0, height: boxHeight }];
-  for (const family of node.families) {
-    for (const _ of partnerSlot(family)) {
-      const above = boxes[boxes.length - 1];
-      boxes.push({ top: above.top + above.height + stackGap, height: boxHeight });
+/**
+ * How far a branch reaches in each lane going out from the root: a column of boxes, then the gap beside it where the
+ * uprights and toggles stand, then the next column, and so on. A lane it has nothing in is left out.
+ */
+type Lanes = (Extent | undefined)[];
+
+/** Someone on the descendants' side and all below them, with each place measured down from the middle of their box. */
+interface Branch {
+  node: DescendantView;
+  families: BranchFamily[];
+  lanes: Lanes;
+}
+
+interface BranchFamily {
+  family: DescentFamilyView;
+  /** The middles of the other parents' boxes, or of the dashed one when none is recorded. */
+  partners: number[];
+  /** The middles of the boxes the children's line joins: the partners', and the person's too when this is their one family. */
+  joined: number[];
+  /** The middle of those, where the toggle stands and which the children are centred on. */
+  middle: number;
+  children: { at: number; branch: Branch }[];
+}
+
+/** Widens a lane so that it holds `top` to `bottom`. */
+function widen(lanes: Lanes, lane: number, top: number, bottom: number): void {
+  const held = lanes[lane];
+  lanes[lane] = held ? { top: Math.min(held.top, top), bottom: Math.max(held.bottom, bottom) } : { top, bottom };
+}
+
+/** Widens `lanes` so that they hold `added`, `down` lower and `out` lanes further out. */
+function widenBy(lanes: Lanes, added: Lanes, down: number, out: number): void {
+  added.forEach((extent, lane) => extent && widen(lanes, lane + out, extent.top + down, extent.bottom + down));
+}
+
+/**
+ * How far below `upper` the branch `lower` must stand for them to keep clear in every lane. Cousins' boxes stand twice
+ * as far apart as those of the nearest generation, and two families' uprights as far as siblings.
+ */
+function clearance(upper: Lanes, lower: Lanes): number {
+  let distance = 0;
+  upper.forEach((above, lane) => {
+    const below = lower[lane];
+    if (above && below) {
+      const gap = lane > 0 && lane % 2 === 0 ? 2 * rowGap : rowGap;
+      distance = Math.max(distance, above.bottom - below.top + gap);
+    }
+  });
+  return distance;
+}
+
+/**
+ * Places branches one under another, the first at 0, each clear of every other and those with room to spare midway
+ * between as high and as low as they can stand. Every place is a whole number of steps, and the last an even number.
+ */
+function spread(branches: readonly Lanes[], step: number): number[] {
+  const last = branches.length - 1;
+  // Counted in steps.
+  const apart = (upper: number, lower: number) => Math.ceil(clearance(branches[upper], branches[lower]) / step);
+  const highest = branches.map(() => 0);
+  for (let i = 1; i <= last; i++) {
+    for (let above = 0; above < i; above++) {
+      highest[i] = Math.max(highest[i], highest[above] + apart(above, i));
     }
   }
-  return boxes;
-}
-
-/** The height of a person's stack: their box with their partners' boxes under it. */
-function stackHeight(node: DescendantView, sizes: TreeSizes): number {
-  const bottom = stackBoxes(node, sizes).at(-1)!;
-  return bottom.top + bottom.height;
-}
-
-/** The partner boxes of each of a person's families, by family, as indexes into `stackBoxes`. */
-function partnerBoxes(node: DescendantView): number[][] {
-  let next = 1;
-  return node.families.map((family) => partnerSlot(family).map(() => next++));
-}
-
-/**
- * The boxes each family's children are joined to when they are drawn, by family, as indexes into `stackBoxes`: the
- * family's partner boxes, with the person's own box first when they have only the one family (with more, a line to the
- * person would merge every family's children into one). Null for a family with no children, or whose children are hidden.
- */
-function joinedBoxes(node: DescendantView): (number[] | null)[] {
-  return partnerBoxes(node).map((partners, f) => {
-    if (node.families[f].children.length === 0) {
-      return null;
+  const end = 2 * Math.ceil(highest[last] / 2);
+  const lowest = branches.map(() => end);
+  for (let i = last - 1; i >= 0; i--) {
+    for (let below = i + 1; below <= last; below++) {
+      lowest[i] = Math.min(lowest[i], lowest[below] - apart(i, below));
     }
-    return node.families.length === 1 ? [0, ...partners] : partners;
-  });
+  }
+  return branches.map((_, i) => (i === last ? end : Math.floor((highest[i] + lowest[i]) / 2)) * step);
 }
 
 /**
- * The point a person's children are centred on, from the top of their stack: the middle of the boxes a family's
- * children join. With several families, it is halfway between the first and the last family that has children, as
- * the children are centred from the first to the last.
+ * Lays out a person's branch. With one family, the partners stand under the person and the children are centred on
+ * them all. With several, each family is laid out by itself, its partners centred on its children, and the families
+ * stand one under another with the person over the first one's partners, so each keeps to its own height and no
+ * family's line passes another's.
  */
-function joinMiddle(node: DescendantView, sizes: TreeSizes): number {
-  const boxes = stackBoxes(node, sizes);
-  const middle = (i: number) => boxes[i].top + boxes[i].height / 2;
-  const middles = joinedBoxes(node)
-    .filter((joined) => joined !== null)
-    .map((joined) => (middle(joined[0]) + middle(joined[joined.length - 1])) / 2);
-  return middles.length === 0 ? middle(0) : (middles[0] + middles[middles.length - 1]) / 2;
+function layBranch(node: DescendantView, sizes: TreeSizes): Branch {
+  const { boxHeight } = sizes;
+  const row = boxHeight + rowGap;
+  const single = node.families.length === 1;
+
+  /** A family with its places measured from the middle of the first box in it, the person's when it is their only one. */
+  const layFamily = (family: DescentFamilyView): { placed: BranchFamily; lanes: Lanes } => {
+    const partners = partnerSlot(family).map((_, i) => (single ? i + 1 : i) * row);
+    const joined = single ? [0, ...partners] : partners;
+    const middle = (joined[0] + joined[joined.length - 1]) / 2;
+    const branches = family.children.map((child) => layBranch(child, sizes));
+    // In steps of half a row, a row being a box and its gap, the middle of the children is on a half row too: a parent
+    // is then level with a child or at least half a row off, never a few pixels.
+    const places = branches.length > 0 ? spread(branches.map((b) => b.lanes), row / 2) : [];
+    const top = middle - (places.at(-1) ?? 0) / 2;
+    const children = branches.map((branch, i) => ({ at: top + places[i], branch }));
+
+    const lanes: Lanes = [];
+    widen(lanes, 0, joined[0] - boxHeight / 2, joined[joined.length - 1] + boxHeight / 2);
+    if (children.length > 0 || family.closed) {
+      widen(lanes, 1, middle - toggleSize / 2, middle + toggleSize / 2);
+      const ends = [...joined, ...children.map((c) => c.at)];
+      widen(lanes, 1, Math.min(...ends), Math.max(...ends));
+    }
+    children.forEach(({ at, branch }) => widenBy(lanes, branch.lanes, at, 2));
+    return { placed: { family, partners, joined, middle, children }, lanes };
+  };
+
+  const lanes: Lanes = [];
+  widen(lanes, 0, -boxHeight / 2, boxHeight / 2);
+  if (node.families.length === 0) {
+    if (node.childrenBeyond) {
+      widen(lanes, 1, -toggleSize / 2, toggleSize / 2);
+    }
+    return { node, families: [], lanes };
+  }
+  const laid = node.families.map(layFamily);
+  // No family's line to its children joins another family's boxes, so these need no half rows and are placed to the pixel.
+  const starts = spread(laid.map((f) => f.lanes), 1);
+  const families = laid.map(({ placed, lanes: own }, f): BranchFamily => {
+    const down = starts[f] + (single ? 0 : row);
+    widenBy(lanes, own, down, 0);
+    return {
+      family: placed.family,
+      partners: placed.partners.map((y) => y + down),
+      joined: placed.joined.map((y) => y + down),
+      middle: placed.middle + down,
+      children: placed.children.map(({ at, branch }) => ({ at: at + down, branch })),
+    };
+  });
+  return { node, families, lanes };
 }
 
 /**
  * Places the root's ancestors to its right, each father above his child's mother, and its descendants to its left,
  * one generation per column on both sides. Under the root and each descendant stand their partners, one box per
- * family's other parent (a dashed one where it is not recorded), and each family's children hang from that box, and
- * from the person's too when they have only the one family, as a child's line forks to both parents. Both
- * sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
+ * family's other parent (a dashed one where it is not recorded). A person's one family hangs from the couple, as a
+ * child's line forks to both parents; each of several hangs from its other parent, who stands level with the children.
+ * Both sides are laid out as tidy trees, so a branch opened deep on one side does not spread the rest of the tree apart.
  * With `canAdd`, each end of line on the ancestors' side has a button to add a parent there.
  *
  * `siblings` holds the siblings to show of each person whose siblings are shown, in birth order. Their rows stand in
@@ -364,32 +399,7 @@ export function layoutTree(
       return reach(upper.data, true) + reach(lower.data, false) + (a.parent === b.parent ? rowGap : 2 * rowGap);
     })(upTree);
 
-  // Descendants: one hierarchy node per person's whole stack, its children every family's children in family order.
-  // d3 centres a parent's point between its first and last child's, so each stack's point is chosen to make that line
-  // the children's own boxes up with the boxes their lines join: a child's point sits as far from the middle of their
-  // own box as their parent's sits from the middle of the boxes the children join. The root's point is the middle of
-  // its box. Separation is in pixels, from the point of the stack above down to its bottom and from the top of the
-  // stack below down to its point, so neighbouring stacks of any height stay apart.
-  const downChildren = (datum: DownDatum): DownDatum[] =>
-    datum.node.families.flatMap((family, f) =>
-      family.children.map((node, i) => ({ node, parent: datum.node.person, path: `${datum.path}.${f}.${i}`, family: f })),
-    );
-  const downTree = hierarchy<DownDatum>({ node: descendants, parent: null, path: '0', family: 0 }, downChildren);
-  const point = new Map<HierarchyNode<DownDatum>, number>();
-  const order = new Map<HierarchyNode<DownDatum>, number>();
-  downTree.eachBefore((node) => {
-    const parent = node.parent;
-    point.set(node, parent ? point.get(parent)! - joinMiddle(parent.data.node, sizes) + boxHeight / 2 : boxHeight / 2);
-    order.set(node, order.size);
-  });
-  const down = tree<DownDatum>()
-    .nodeSize([1, pitch])
-    .separation((a, b) => {
-      // d3 passes neighbours in either order; depth-first order puts the upper of two in one generation first.
-      const [upper, lower] = order.get(a)! < order.get(b)! ? [a, b] : [b, a];
-      const below = stackHeight(upper.data.node, sizes) - point.get(upper)!;
-      return below + point.get(lower)! + (a.parent === b.parent ? rowGap : 2 * rowGap);
-    })(downTree);
+  const descent = layBranch(descendants, sizes);
 
   const nodes: TreeNode[] = [];
   const links: TreeLink[] = [];
@@ -404,7 +414,7 @@ export function layoutTree(
     slot: rootSlot,
     name: ancestorName(rootSlot, undefined),
     moreParents: rootSlot.moreParents,
-    toggles: upToggles(rootSlot, slots, siblings, sizes).concat(downToggles(descendants, sizes)),
+    toggles: upToggles(rootSlot, slots, siblings, sizes).concat(downToggles(descent, sizes)),
     x: -boxWidth / 2,
     y: -boxHeight / 2,
     width: boxWidth,
@@ -513,95 +523,83 @@ export function layoutTree(
   const slotOf = (node: TreeNode) => (node.kind === 'person' ? node.slot!.number : node.kind === 'add' ? node.action.slot : 0);
   nodes.push(...ancestors.sort((a, b) => slotOf(a) - slotOf(b)).flatMap((a) => [a, ...(rowsAt.get(slotOf(a)) ?? [])]));
 
-  // Descendants, depth first. d3 places each stack's point at `x`; everything moves so the root's box, the top of its
-  // own stack, keeps its centre at 0. A person k generations down sits k pitches left of the root, their partners
-  // under them.
-  const stackTop = (node: HierarchyPointNode<DownDatum>) => node.x - point.get(node)! - down.x;
-  /**
-   * One line per family that has children, by family: the boxes `joinedBoxes` gives and each child's box. A person's
-   * families are gathered with the left of the person's column and the part of the gap beside it that their uprights
-   * share, as those are placed once every child is.
-   */
-  const groups: { left: number; room: number; families: FamilyLine[] }[] = [];
-  const familiesOf = new Map<HierarchyPointNode<DownDatum>, (FamilyLine | null)[]>();
-  down.eachBefore((node) => {
-    const datum = node.data;
-    const left = -node.depth * pitch - boxWidth / 2;
-    const top = stackTop(node);
-    const person = datum.node.person;
-    // The person's own box: the root's, already placed, or a descendant's, placed here.
-    let self: PersonNode = root;
-    if (node.depth > 0) {
+  // Descendants, depth first, the root's box keeping its centre at 0. A person k generations down sits k pitches left
+  // of the root, their partners under them. Gives the person's box, for their parents' line to join.
+  const placeBranch = ({ node, families }: Branch, middle: number, depth: number, path: string, parent: TreePersonView | null): PersonNode => {
+    const { person } = node;
+    const left = -depth * pitch - boxWidth / 2;
+    const spineX = left - toggleReach;
+    let self = root;
+    if (parent) {
       self = {
         kind: 'person',
         side: 'down',
-        key: `down:${datum.path}`,
+        key: `down:${path}`,
         person,
-        name: descendantName(person, datum.parent!),
+        name: descendantName(person, parent),
         moreParents: 0,
-        toggles: downToggles(datum.node, sizes),
+        toggles: downToggles({ node, families }, sizes),
         x: left,
-        y: top,
+        y: middle - boxHeight / 2,
         width: boxWidth,
         height: boxHeight,
       };
       nodes.push(self);
-      familiesOf.get(node.parent!)![datum.family]!.children.push(edgeMiddle(self, 'right'));
     }
-    const offsets = stackBoxes(datum.node, sizes);
-    const stack: Placed[] = [self];
-    datum.node.families.forEach((family, f) => {
+    // The root's children's line alone shows who the root's one partner is. Anyone else has siblings or cousins in
+    // their column, and several partners may stand far apart.
+    const tied = families.length > 0 && (parent !== null || families.length > 1 || families[0].children.length === 0);
+    const partners: Placed[] = [];
+    families.forEach((placed, f) => {
+      const { family } = placed;
       partnerSlot(family).forEach((partner, i) => {
         const place = {
           // On the line from the first of a family's other parents, when it has several.
-          toggles: i === 0 ? familyToggles(datum.node, family, sizes) : [],
+          toggles: i === 0 && families.length > 1 ? familyToggles(node, placed, sizes) : [],
           x: left,
-          y: top + offsets[stack.length].top,
-          width: boxWidth,
+          y: middle + placed.partners[i] - boxHeight / 2,
+          width: tied ? boxWidth - tieIndent : boxWidth,
           height: boxHeight,
         };
         const box: PersonNode | UnrecordedNode = partner
           ? {
               kind: 'person',
               side: 'partner',
-              key: `partner:${datum.path}.${f}.${i}`,
+              key: `partner:${path}.${f}.${i}`,
               person: partner,
               name: partnerName(partner, person, family),
               moreParents: 0,
               ...place,
             }
-          : { kind: 'unrecorded', key: `unrecorded:${datum.path}.${f}`, ...place };
+          : { kind: 'unrecorded', key: `unrecorded:${path}.${f}`, ...place };
         nodes.push(box);
-        stack.push(box);
+        partners.push(box);
       });
     });
-    const lines = joinedBoxes(datum.node).map((boxes, f): FamilyLine | null =>
-      boxes && { key: `family:${datum.path}.${f}`, joined: boxes.map((i) => edgeMiddle(stack[i], 'left')), children: [] },
-    );
-    familiesOf.set(node, lines);
-    // Likewise on this side.
-    if (self.toggles.some((t) => t.direction === 'down' && !t.open)) {
-      const from = edgeMiddle(self, 'left');
-      links.push({ key: `toggle:${self.key}:down`, path: `M${from.x},${from.y}H${from.x - toggleReach}` });
+    if (tied) {
+      const x = left + boxWidth - tieInset;
+      const ends = partners.map((box) => edgeMiddle(box, 'right'));
+      const last = ends.pop()!;
+      const runs = ends.map((p) => `M${p.x},${p.y}H${x}`).join('');
+      links.push({ key: `tie:${path}`, path: `M${x},${self.y + boxHeight}V${last.y}H${last.x}${runs}` });
     }
-    // The same line for a closed family of someone with several, from the other parent, or joining them when it has more.
-    partnerBoxes(datum.node).forEach((partners, f) => {
-      if (datum.node.families[f].closed) {
-        const from = partners.map((i) => edgeMiddle(stack[i], 'left'));
-        const x = left - familyToggleReach;
-        links.push({ key: `closed:${datum.path}.${f}`, path: from.length > 1 ? fork(x, from) : `M${from[0].x},${from[0].y}H${x}` });
+    // A closed toggle has no line through it on this side either.
+    if (self.toggles.some((t) => t.direction === 'down' && !t.open)) {
+      links.push({ key: `toggle:${self.key}:down`, path: `M${left},${middle}H${spineX}` });
+    }
+    families.forEach(({ family, joined, children }, f) => {
+      const from = joined.map((y) => ({ x: left, y: middle + y }));
+      if (children.length > 0) {
+        const to = children.map(({ at, branch }, i) => edgeMiddle(placeBranch(branch, middle + at, depth + 1, `${path}.${f}.${i}`, person), 'right'));
+        links.push({ key: `family:${path}.${f}`, path: fork(spineX, [...from, ...to]) });
+      } else if (family.closed) {
+        // The same short line for a closed family, from the other parent, or joining them when it has more.
+        links.push({ key: `closed:${path}.${f}`, path: from.length > 1 ? fork(spineX, from) : `M${left},${from[0].y}H${spineX}` });
       }
     });
-    const room = datum.node.families.length > 1 ? columnGap - familyToggleReach - toggleSize / 2 : columnGap;
-    groups.push({ left, room, families: lines.filter((line) => line !== null) });
-  });
-  // Several families' uprights stand apart across the gap, in the order `uprightOrder` gives, so each reads as its own.
-  for (const { left, room, families } of groups) {
-    uprightOrder(families).forEach((family, rank) => {
-      const spineX = left - columnGap + (room * (rank + 1)) / (families.length + 1);
-      links.push({ key: family.key, path: fork(spineX, [...family.joined, ...family.children]) });
-    });
-  }
+    return self;
+  };
+  placeBranch(descent, 0, 0, '0', null);
 
   // Move everything so the chart starts at the padding.
   const bounds = boundsOf([...nodes, ...nodes.flatMap(toggleAreas)])!;
@@ -654,20 +652,24 @@ function upToggles(
 
 /**
  * The toggle beside a descendant or the root who has children, which shows or hides them with the other parent: open
- * once their family is drawn. Someone with several families has none once they are drawn, as each has its own.
+ * once their family is drawn, and then midway between the parents. Someone with several families has none once they are
+ * drawn, as each has its own.
  */
-function downToggles(node: DescendantView, { boxHeight }: TreeSizes): Toggle[] {
-  return node.childrenBeyond && node.families.length <= 1
-    ? [branchToggle('down', node.person, node.families.length > 0, { x: -toggleReach, y: boxHeight / 2 })]
+function downToggles({ node, families }: Pick<Branch, 'node' | 'families'>, { boxHeight }: TreeSizes): Toggle[] {
+  return node.childrenBeyond && families.length <= 1
+    ? [branchToggle('down', node.person, families.length > 0, { x: -toggleReach, y: boxHeight / 2 + (families[0]?.middle ?? 0) })]
     : [];
 }
 
-/** The toggle beside the other parent's box of one of a person's several families, which shows or hides its children alone. */
-function familyToggles(node: DescendantView, family: DescentFamilyView, { boxHeight }: TreeSizes): Toggle[] {
-  if (node.families.length <= 1 || (family.children.length === 0 && !family.closed)) {
+/**
+ * The toggle of one of a person's several families, which shows or hides its children alone. It is the first other
+ * parent's, and level with them, or midway between them when there are more.
+ */
+function familyToggles(node: DescendantView, { family, partners, middle }: BranchFamily, { boxHeight }: TreeSizes): Toggle[] {
+  if (family.children.length === 0 && !family.closed) {
     return [];
   }
-  const toggle = branchToggle('down', node.person, !family.closed, { x: -familyToggleReach, y: boxHeight / 2 });
+  const toggle = branchToggle('down', node.person, !family.closed, { x: -toggleReach, y: boxHeight / 2 + middle - partners[0] });
   return [{ ...toggle, family: { key: familyKey(node.person, family), coParents: family.coParents } }];
 }
 

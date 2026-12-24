@@ -90,13 +90,13 @@
                     }
                   }
                   <!--
-                    The toggles for parents and children stand clear of the box, in the middle of the gap beside
-                    it, where the line to the next generation forks, or, for one of several families, on its line
-                    beside the other parent's box. The one for siblings is a row over or under
-                    the box, next to where theirs open. Each says what a click does, a plus to show and a minus to
-                    hide, and is fainter while there is nothing more to show. It changes size and place at once, as
-                    the boxes do. Its background is opaque in both themes, so the lines under it don't show
-                    through, and the area that takes a tap reaches past the button.
+                    The toggles for parents and children stand clear of the box, in the middle of the gap beside it,
+                    on the upright of the line to the next generation. An open one for children stands midway between
+                    the parents, and one of several families' level with the other parent. The one for siblings is a
+                    row over or under the box, next to where theirs open. Each says what a click does, a plus to show
+                    and a minus to hide, and is fainter while there is nothing more to show. It changes size and place
+                    at once, as the boxes do. Its background is opaque in both themes, so the lines under it don't
+                    show through, and the area that takes a tap reaches past the button.
                   -->
                   @for (t of node.toggles; track t.direction) {
                     <button

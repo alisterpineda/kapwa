@@ -48,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PedigreeService>();
         services.AddScoped<DescendantsService>();
         services.AddScoped<SiblingsService>();
+        services.AddScoped<KinshipService>();
         services.AddScoped<SearchService>();
         services.AddScoped<BrowseService>();
         services.AddScoped<PersonListService>();

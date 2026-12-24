@@ -117,6 +117,31 @@ export function readyValue<T>(state: Signal<Loaded<T>>): Signal<T | null> {
   });
 }
 
+/** The record a page is of and the one chosen on it, by their IDs. */
+export interface Pair {
+  id: string;
+  chosenId: string;
+}
+
+/**
+ * The record of the address and the one chosen beside it, whose ID the query holds as `chosenParam`. Null while none is
+ * chosen, and until the record of the address, whose ID is the parameter `idParam`, is the one loaded. Call it while the
+ * page is being constructed.
+ */
+export function pairInAddress(record: Signal<{ id: string } | null>, idParam: string, chosenParam: string): Signal<Pair | null> {
+  const route = inject(ActivatedRoute);
+  const params = toSignal(route.paramMap, { requireSync: true });
+  const query = toSignal(route.queryParamMap, { requireSync: true });
+  return computed(
+    () => {
+      const id = record()?.id;
+      const chosenId = query().get(chosenParam);
+      return id && chosenId && id === params().get(idParam) ? { id, chosenId } : null;
+    },
+    { equal: (a, b) => a?.id === b?.id && a?.chosenId === b?.chosenId },
+  );
+}
+
 /**
  * Brings the element the URL fragment names into view once the page's record has rendered. It does so once for each
  * load that showed `loading` and each change of fragment, so a record loaded again in place leaves the page where the

@@ -239,6 +239,90 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 .ToArray());
     }
 
+    [Fact]
+    public async Task Kinship_shows_masked_people_by_their_masked_name_and_no_couple_of_two_of_them()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+
+        // Pedro died in 2010 and was married to Rosa; Ana is his daughter. Ana is married to Dan, and their daughter
+        // is Carla. Eva is married to Finn, with no children. Everyone but Pedro is living.
+        Guid pedro, rosa, ana, dan, carla, eva, finn;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(admin.Id, admin.UserName!, "test");
+            TestCreates creates = new(services);
+
+            async Task<Guid> LivingAsync(string given, string surname, string sex, string born)
+            {
+                Guid id = (await creates.PersonAsync(
+                    actor,
+                    new NewPerson($"{given} {surname}", sex, [new NewNamePart("given", given), new NewNamePart("paternal_surname", surname)]),
+                    ct)).PersonId;
+                await FactAsync(creates, actor, "birth", born, id, ct, "child");
+                return id;
+            }
+
+            async Task MarryAsync(Guid husband, Guid wife, string date) =>
+                await creates.FactAsync(actor, new NewFact("marriage", [new NewFactParticipant(husband, "spouse"), new NewFactParticipant(wife, "spouse")], Date: date), ct);
+
+            pedro = await TestTrees.AddPersonAsync(services, actor, "Pedro Reyes", "male", ct);
+            await FactAsync(creates, actor, "death", "2010", pedro, ct);
+            rosa = await LivingAsync("Rosa", "Lim", "female", "1940");
+            ana = await LivingAsync("Ana", "Reyes", "female", "1962");
+            dan = await LivingAsync("Dan", "Santos", "male", "1960");
+            carla = await LivingAsync("Carla", "Santos", "female", "1990");
+            eva = await LivingAsync("Eva", "Cruz", "female", "1970");
+            finn = await LivingAsync("Finn", "Gomez", "male", "1971");
+            await MarryAsync(pedro, rosa, "1960");
+            await MarryAsync(dan, ana, "1988");
+            await MarryAsync(finn, eva, "1995");
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    await writes.CreateRelationshipAsync(pedro, ana, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(ana, carla, Vocabulary.Birth, null, 0, null, token);
+                    await writes.CreateRelationshipAsync(dan, carla, Vocabulary.Birth, null, 0, null, token);
+                },
+                ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
+
+        async Task<string?[]> KinAsync(HttpClient web, Guid personId, Guid otherPersonId) =>
+            [.. (await WebTestClient.GetOkAsync(web, $"/api/persons/{personId}/kinship?to={otherPersonId}", ct))
+                .GetProperty("connections").EnumerateArray().Select(c => c.GetProperty("kin").GetString())];
+
+        // The path runs through Ana, and both she and Carla are masked on it.
+        JsonElement down = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{pedro}/kinship?to={carla}", ct);
+        Assert.Equal("granddaughter", Assert.Single(down.GetProperty("connections").EnumerateArray()).GetProperty("kin").GetString());
+        Dictionary<Guid, JsonElement> people = down.GetProperty("people").EnumerateArray().ToDictionary(p => p.GetProperty("personId").GetGuid());
+        Assert.Equal(new[] { pedro, ana, carla }.Order(), people.Keys.Order());
+        Assert.Equal("Living Reyes", people[ana].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, people[ana].GetProperty("life").ValueKind);
+        Assert.Equal("Living Santos", people[carla].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(JsonValueKind.Null, people[carla].GetProperty("life").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, people[pedro].GetProperty("life").ValueKind);
+
+        // A couple of two masked people is not used; with a child they are linked through the child.
+        Assert.Empty(await KinAsync(viewerWeb, eva, finn));
+        Assert.Equal(["husband"], await KinAsync(adminWeb, eva, finn));
+        Assert.Equal(["child's father"], await KinAsync(viewerWeb, ana, dan));
+        Assert.Equal(["husband"], await KinAsync(adminWeb, ana, dan));
+
+        // One of the two is not masked.
+        Assert.Equal(["wife"], await KinAsync(viewerWeb, pedro, rosa));
+        Assert.Equal(["wife"], await KinAsync(adminWeb, pedro, rosa));
+    }
+
     // The only child in the only family of a chart box.
     private static JsonElement ChildOf(JsonElement box) =>
         Assert.Single(Assert.Single(box.GetProperty("families").EnumerateArray()).GetProperty("children").EnumerateArray());

@@ -22,6 +22,7 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/tree-siblings", GetTreeSiblingsAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/kinship", GetKinshipAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/merge-preview", GetMergePreviewAsync).RequireTreeWriterRead();
         app.MapPost("/api/persons/{personId:guid}/merge", MergeAsync).RequireTreeWrite();
         app.MapPost("/api/persons", CreateAsync).RequireTreeWrite();
@@ -249,6 +250,13 @@ public static class PersonEndpoints
     {
         TreeSiblingsView? view = await siblings.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
         return view is null ? await MergedOrNotFoundAsync(persons, request, personId, "/tree-siblings", ct) : Results.Ok(view);
+    }
+
+    // How the person named by to is related to the person; a merged person's ID answers for the person kept.
+    private static async Task<IResult> GetKinshipAsync(ClaimsPrincipal user, KinshipService kinships, Guid personId, Guid to, CancellationToken ct)
+    {
+        KinshipView? view = await kinships.GetAsync(ActorClaims.ToReadActor(user), personId, to, ct);
+        return view is null ? RestResults.NotFound("person_not_found", "No such person.") : Results.Ok(view);
     }
 
     // The answer of a read that found nobody: a merged person's ID leads to the same read of the person kept.

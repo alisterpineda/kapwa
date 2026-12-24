@@ -261,6 +261,54 @@ export interface RelatedPersonView {
   life?: LifeDatesView | null;
 }
 
+/**
+ * How two people are related: each way by the connections, the closest first, and `more`, how many further ones are
+ * left out. `people` holds everyone the connections name, and the two themselves.
+ */
+export interface KinshipView {
+  personId: string;
+  otherPersonId: string;
+  people: RelatedPersonView[];
+  connections: KinshipConnectionView[];
+  more: number;
+}
+
+/** One way the two are related: `kin` is what the other person is to the person, such as "great-uncle's wife". */
+export interface KinshipConnectionView {
+  kin: string;
+  ancestorIds: string[];
+  toPerson: KinshipStepView[];
+  toOther: KinshipStepView[];
+  couple: KinshipCoupleView | null;
+}
+
+/** One generation down: the person, and their links to the person or people one generation up. */
+export interface KinshipStepView {
+  personId: string;
+  links: KinshipLinkView[];
+}
+
+export interface KinshipLinkView {
+  relationshipId: string;
+  parentPersonId: string;
+  relationshipType: string;
+  status: string | null;
+  unsourced: boolean;
+}
+
+/**
+ * The couple at one end. `side` says which of the two is in it, and `partnerPersonId` is who the steps lead to there.
+ * `child` is the child two co-parents share, null for spouses and partners.
+ */
+export interface KinshipCoupleView {
+  side: 'person' | 'other';
+  partnerPersonId: string;
+  relation: 'spouse' | 'partner' | 'co_parent';
+  ended: boolean;
+  unsourced: boolean;
+  child: KinshipStepView | null;
+}
+
 /** The dates of a person's preferred birth and death facts; null when neither has a date. */
 export interface LifeDatesView {
   birth: DateView | null;

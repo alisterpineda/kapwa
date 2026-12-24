@@ -23,7 +23,7 @@ import {
   PersonView,
   SearchHit,
 } from '../core/models';
-import { Loaded, failedLoad, loadMergeableByRoute, loadOn, namePageWhenLoaded, readyValue } from '../core/route-load';
+import { Loaded, Pair, failedLoad, loadMergeableByRoute, loadOn, namePageWhenLoaded, pairInAddress, readyValue } from '../core/route-load';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
 import { NameWithParts } from './name-with-parts';
@@ -95,9 +95,6 @@ function choiceRows(preview: PersonMergePreview): ChoiceRow[] {
   }
   return rows;
 }
-
-/** The person to merge and the one chosen. */
-type Pair = { personId: string; intoId: string };
 
 /** The comparison with the person chosen, `none` while none is chosen. */
 type Comparison = { status: 'none' } | Loaded<PersonMergePreview>;
@@ -304,14 +301,7 @@ export class MergePersonPage {
   private readonly params = toSignal(this.route.paramMap, { requireSync: true });
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
   /** Whom to compare: the person of the address once loaded, and the one chosen; null while either is wanting. */
-  private readonly pair = computed(
-    () => {
-      const personId = this.ready()?.id;
-      const intoId = this.query().get('into');
-      return personId && intoId && personId === this.params().get('personId') ? { personId, intoId } : null;
-    },
-    { equal: (a, b) => a?.personId === b?.personId && a?.intoId === b?.intoId },
-  );
+  private readonly pair = pairInAddress(this.ready, 'personId', 'into');
 
   protected readonly comparison = loadOn<{ pair: Pair | null; quiet: boolean }, Comparison>(
     merge(
@@ -323,7 +313,7 @@ export class MergePersonPage {
     ),
     ({ pair }) =>
       pair
-        ? this.api.mergePreview(pair.personId, pair.intoId).pipe(map((value): Comparison => ({ status: 'ready', value })))
+        ? this.api.mergePreview(pair.id, pair.chosenId).pipe(map((value): Comparison => ({ status: 'ready', value })))
         : of<Comparison>({ status: 'none' }),
     failedComparison,
     { status: 'loading' },

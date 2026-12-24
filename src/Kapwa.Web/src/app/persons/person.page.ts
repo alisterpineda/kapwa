@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous } from '@ng-icons/lucide';
+import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideWaypoints } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
@@ -49,7 +49,7 @@ import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
   imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
-  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous })],
+  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

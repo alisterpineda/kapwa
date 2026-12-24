@@ -43,6 +43,12 @@ const pages: Routes = [
     data: { trail: { record: 'personId', view: 'Merge' } satisfies Trail },
   },
   {
+    path: 'persons/:personId/relationship',
+    loadComponent: () => import('./persons/relationship.page').then((m) => m.RelationshipPage),
+    canActivate: [readGuard],
+    data: { trail: { record: 'personId', view: 'Relationship' } satisfies Trail },
+  },
+  {
     path: 'citations',
     loadComponent: () => import('./citations/citations.page').then((m) => m.CitationsPage),
     canActivate: [readGuard],

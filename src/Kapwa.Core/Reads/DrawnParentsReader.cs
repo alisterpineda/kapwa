@@ -25,9 +25,7 @@ public class DrawnParentsReader(KapwaDbContext db)
     // The drawn parents of each child.
     public async Task<Dictionary<Guid, DrawnParents>> ReadAsync(Guid[] childIds, CancellationToken ct)
     {
-        List<Relationship> relationships = await ReadQueries.ParentRelationships(db, childIds)
-            .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
-            .ToListAsync(ct);
+        List<Relationship> relationships = await ReadQueries.ParentTiesAsync(db, childIds, ct);
         Guid[] parentIds = relationships.Select(r => r.FromPersonId).Distinct().ToArray();
         Dictionary<Guid, Person> parents = await db.Persons.AsNoTracking()
             .Where(p => parentIds.Contains(p.Id))

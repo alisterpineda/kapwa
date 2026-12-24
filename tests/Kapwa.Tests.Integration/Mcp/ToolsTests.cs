@@ -62,7 +62,7 @@ public class ToolsTests(PostgresFixture postgres)
             "add_citation", "attach_media", "create_association", "create_fact", "create_media_upload", "create_memo",
             "create_person", "create_place", "create_relationship", "delete_association", "delete_citation",
             "delete_fact", "delete_memo", "delete_relationship", "delete_source", "find_issues", "find_memos",
-            "get_citation", "get_media", "get_memo", "get_people", "get_place", "get_source", "search",
+            "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source", "search",
             "update_association", "update_citation", "update_fact", "update_memo", "update_person", "update_place",
             "update_relationship", "update_source", "who_am_i",
         ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));

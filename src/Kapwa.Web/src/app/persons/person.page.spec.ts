@@ -319,6 +319,14 @@ describe('PersonPage', () => {
     expect(el.querySelector('img[alt="Photo of Juan Cruz"]')).not.toBeNull();
   });
 
+  it('leads to the relationship page from the header, for a viewer too', async () => {
+    signInAs('viewer');
+    const el = await open(person());
+    const link = Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Relationship')!;
+    expect(link?.getAttribute('href')).toBe('/persons/p1/relationship');
+    expect(textOf(link.previousElementSibling!)).toBe('Tree');
+  });
+
   it('shows an editor the Edit button of the person', async () => {
     const el = await open(person());
     expect(findButton(el, 'Edit')).toBeDefined();

@@ -27,6 +27,7 @@ public static class McpInstructions
         "How the server behaves:\n" +
         "- It judges no match. A new source, person, place or fact is created even when a similar one exists. To use what the tree holds, find it with search or get_people and give its ID. It reuses on its own only a repository of exactly the same name and, when a citation states it, a relationship between the same parent and child.\n" +
         "- add_citation writes a citation with its source, names, people, places, facts and relationships in one call, all or nothing, and returns every ID. Pointing at an existing fact with factId cites it and fills only its blanks. search takes up to 25 searches in a call and get_people up to 10 people.\n" +
+        "- get_kinship says how two people are related, with the relationships and the couple each way rests on.\n" +
         "- A url that another citation's copy has is saved, since one page can hold several records. find_issues lists two citations that look like one record loaded twice.\n" +
         "- Update tools change only what the call names. A translation is marked as possibly out of date when the transcription changes after it was saved, until it is given again.\n" +
         "- find_issues lists what in the tree contradicts itself and what may show a living person to visitors and viewers, for correcting and for the user to decide on.\n" +

@@ -35,6 +35,31 @@ internal static class ReadQueries
         return names.GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => (string?)g.First().NameAsWritten);
     }
 
+    // Each person's couples, worked out by Couples.Of from their own facts of a type that begins or ends a couple.
+    internal static async Task<Dictionary<Guid, IReadOnlyList<CoupleGroup>>> CouplesAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
+    {
+        string[] coupleTypes = [.. Vocabulary.CoupleFactTypes];
+        var own = await OwnFactParticipants(db, personIds)
+            .Join(db.Facts.AsNoTracking().Where(f => coupleTypes.Contains(f.Type)), p => p.FactId, f => f.Id, (p, f) => new { p.PersonId, Fact = f })
+            .ToListAsync(ct);
+        Guid[] factIds = own.Select(o => o.Fact.Id).Distinct().ToArray();
+        var participants = await db.FactParticipants.AsNoTracking()
+            .Where(p => factIds.Contains(p.FactId) && db.Persons.Any(q => q.Id == p.PersonId))
+            .Select(p => new { p.FactId, p.PersonId, p.Role })
+            .ToListAsync(ct);
+        ILookup<Guid, (Guid PersonId, string Role)> participantsOf = participants
+            .ToLookup(p => p.FactId, p => (p.PersonId, p.Role));
+
+        return own
+            .GroupBy(o => o.PersonId)
+            .ToDictionary(
+                g => g.Key,
+                g => Couples.Of(
+                    g.Key,
+                    g.Select(o => o.Fact).DistinctBy(f => f.Id).Select(f =>
+                        Couples.FactOf(g.Key, f.Id, f.Type, f.Value, ViewDate(f), f.Order, participantsOf[f.Id]))));
+    }
+
     // The facts these people take part in, in any role, as a person's read lists them.
     public static IQueryable<Fact> FactsOf(KapwaDbContext db, Guid[] personIds) =>
         db.Facts.AsNoTracking()
@@ -338,6 +363,12 @@ internal static class ReadQueries
             .Where(r => parentIds.Contains(r.FromPersonId) && r.Status != Vocabulary.Disproven)
             .OrderBy(r => r.Order)
             .ThenBy(r => r.Id);
+
+    // The relationships of every type that give these children a parent who is still a person.
+    public static async Task<List<Relationship>> ParentTiesAsync(KapwaDbContext db, Guid[] childIds, CancellationToken ct) =>
+        await ParentRelationships(db, childIds)
+            .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
+            .ToListAsync(ct);
 
     // The child ties a walk of descendants follows: of a type the walk follows, to a child who is still a person.
     public static async Task<List<Relationship>> FollowedChildTiesAsync(KapwaDbContext db, Guid[] parentIds, CancellationToken ct)

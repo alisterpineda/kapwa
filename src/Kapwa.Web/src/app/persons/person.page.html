@@ -39,6 +39,10 @@
             <ng-icon name="lucideTreeDeciduous" class="text-sm" aria-hidden="true" />
             <span>Tree</span>
           </a>
+          <a hlmBtn variant="outline" size="sm" class="gap-1.5" [routerLink]="['/persons', person.id, 'relationship']">
+            <ng-icon name="lucideWaypoints" class="text-sm" aria-hidden="true" />
+            <span>Relationship</span>
+          </a>
           @if (session.canEdit()) {
             <div hlmButtonGroup>
               <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="editDetails(person)">

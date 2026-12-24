@@ -4,13 +4,18 @@ namespace Kapwa.Core.Reads;
 public sealed record CoupleFact(Guid FactId, string Type, string? Value, DateView? Date, int Order, IReadOnlyList<Guid> OtherPersonIds);
 
 // A couple worked out from a person's facts: the other person, spouse or partner, the marks in date order and the facts behind them.
-public sealed record CoupleGroup(Guid OtherPersonId, string Relation, IReadOnlyList<CoupleMarkView> Marks, IReadOnlyList<Guid> FactIds);
+public sealed record CoupleGroup(Guid OtherPersonId, string Relation, IReadOnlyList<CoupleMarkView> Marks, IReadOnlyList<Guid> FactIds)
+{
+    public bool Ended => Marks.Any(m => Couples.Ends(m.Type));
+}
 
 // A person's couples are worked out when a page is read, never stored. Every fact of a type that begins or ends a couple folds,
 // with the same other person, into one couple until a divorce or an annulment; a later beginning then starts a new couple.
 // A separation ends nothing here. An undated fact sits in the earliest couple of its pair.
 public static class Couples
 {
+    public static bool Ends(string factType) => factType is Vocabulary.Divorce or Vocabulary.Annulment;
+
     // A fact of the person's as Of reads it: the other people are its participants in any role but parent, less the person.
     public static CoupleFact FactOf(
         Guid personId, Guid factId, string type, string? value, DateView? date, int order, IEnumerable<(Guid PersonId, string Role)> participants) =>
@@ -43,7 +48,7 @@ public static class Couples
                 }
 
                 current.Add((fact, definition));
-                ended |= fact.Type is Vocabulary.Divorce or Vocabulary.Annulment;
+                ended |= Ends(fact.Type);
             }
 
             foreach ((_, CoupleFact fact, FactTypeDefinition definition) in pair

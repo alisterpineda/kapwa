@@ -8,6 +8,12 @@ public static class Vocabulary
 
     public const string Adopted = "adopted";
 
+    public const string Step = "step";
+
+    public const string Foster = "foster";
+
+    public const string Guardian = "guardian";
+
     public const string Marriage = "marriage";
 
     public const string Engagement = "engagement";
@@ -37,6 +43,9 @@ public static class Vocabulary
     public const string Spouse = "spouse";
 
     public const string Partner = "partner";
+
+    // Two parents of one child whom no fact makes a couple.
+    public const string CoParent = "co_parent";
 
     // What a fact type does to a couple: begins one, ends one, or neither.
     public const string CoupleBegins = "begins";
@@ -191,7 +200,7 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> Sexes { get; } = SplitTerms(SexTerms);
 
-    public const string RelationshipTypeTerms = $"{Birth}, {Adopted}, foster, step, guardian, {Unknown}";
+    public const string RelationshipTypeTerms = $"{Birth}, {Adopted}, {Foster}, {Step}, {Guardian}, {Unknown}";
 
     public static IReadOnlyList<string> RelationshipTypes { get; } = SplitTerms(RelationshipTypeTerms);
 

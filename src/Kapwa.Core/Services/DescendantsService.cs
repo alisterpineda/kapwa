@@ -61,11 +61,9 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
 
         Guid[] parentIds = [.. above];
         Guid[] childIds = childrenOf.Values.SelectMany(c => c).Distinct().ToArray();
-        List<Relationship> childParents = await ReadQueries.ParentRelationships(db, childIds)
-            .Where(r => db.Persons.Any(p => p.Id == r.FromPersonId))
-            .ToListAsync(ct);
-        childParents = childParents.Where(r => Lineage.Follows(r.RelationshipType)).ToList();
-        Dictionary<Guid, IReadOnlyList<CoupleGroup>> couplesOf = await CouplesAsync(parentIds, ct);
+        List<Relationship> childParents = (await ReadQueries.ParentTiesAsync(db, childIds, ct))
+            .Where(r => Lineage.Follows(r.RelationshipType)).ToList();
+        Dictionary<Guid, IReadOnlyList<CoupleGroup>> couplesOf = await ReadQueries.CouplesAsync(db, parentIds, ct);
 
         Guid[] everyone = parentIds
             .Concat(childIds)
@@ -136,29 +134,4 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
     // Children in the order the person read lists siblings.
     private static List<Guid> OrderChildren(List<Guid> children, Dictionary<Guid, TreePersonView> summaries) =>
         [.. ReadQueries.OrderByBirth(children.Select(id => summaries[id]), p => p.Life, p => p.Untrusted.NameAsWritten, p => p.PersonId).Select(p => p.PersonId)];
-
-    // Each person's couples, worked out by Couples.Of from their own facts of a type that begins or ends a couple.
-    private async Task<Dictionary<Guid, IReadOnlyList<CoupleGroup>>> CouplesAsync(Guid[] personIds, CancellationToken ct)
-    {
-        string[] coupleTypes = [.. Vocabulary.CoupleFactTypes];
-        var own = await ReadQueries.OwnFactParticipants(db, personIds)
-            .Join(db.Facts.AsNoTracking().Where(f => coupleTypes.Contains(f.Type)), p => p.FactId, f => f.Id, (p, f) => new { p.PersonId, Fact = f })
-            .ToListAsync(ct);
-        Guid[] factIds = own.Select(o => o.Fact.Id).Distinct().ToArray();
-        var participants = await db.FactParticipants.AsNoTracking()
-            .Where(p => factIds.Contains(p.FactId) && db.Persons.Any(q => q.Id == p.PersonId))
-            .Select(p => new { p.FactId, p.PersonId, p.Role })
-            .ToListAsync(ct);
-        ILookup<Guid, (Guid PersonId, string Role)> participantsOf = participants
-            .ToLookup(p => p.FactId, p => (p.PersonId, p.Role));
-
-        return own
-            .GroupBy(o => o.PersonId)
-            .ToDictionary(
-                g => g.Key,
-                g => Couples.Of(
-                    g.Key,
-                    g.Select(o => o.Fact).DistinctBy(f => f.Id).Select(f =>
-                        Couples.FactOf(g.Key, f.Id, f.Type, f.Value, ReadQueries.ViewDate(f), f.Order, participantsOf[f.Id]))));
-    }
 }

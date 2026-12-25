@@ -47,11 +47,13 @@ public class RoleTests(PostgresFixture postgres)
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         (_, User none) = await TestTokens.MintAsync(factory, role: UserRole.None);
 
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient noneWeb = await WebTestClient.SignedInAsync(factory, none.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
 
@@ -60,7 +62,7 @@ public class RoleTests(PostgresFixture postgres)
         Guid fileId = await TestMedia.UploadToSourceAsync(editorWeb, sourceId, null, TestImages.Jpeg(200, 100), "ana.jpg", ct);
 
         string person = $"/api/persons/{personId}";
-        foreach (HttpClient reader in new[] { adminWeb, editorWeb, viewerWeb })
+        foreach (HttpClient reader in new[] { adminWeb, editorWeb, viewerWeb, guestWeb })
         {
             Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(person, ct)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync($"/api/media/{fileId}", ct)).StatusCode);
@@ -78,7 +80,7 @@ public class RoleTests(PostgresFixture postgres)
             Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         }
 
-        foreach (HttpClient refused in new[] { viewerWeb, noneWeb })
+        foreach (HttpClient refused in new[] { viewerWeb, guestWeb, noneWeb })
         {
             HttpResponseMessage response = await WebTestClient.SendJsonAsync(refused, HttpMethod.Put, person, body, ct);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);

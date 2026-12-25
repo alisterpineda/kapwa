@@ -48,7 +48,7 @@ public class IssueWorkerTests(PostgresFixture postgres)
             (_, User admin) = await TestTokens.MintAsync(writer, role: UserRole.Admin);
             adminId = admin.Id;
             using HttpClient web = await WebTestClient.SignedInAsync(writer, adminId);
-            await SetVisitorsAsync(web, Audience("visible"), ct);
+            await SetPublicAsync(web, Audience("visible"), ct);
             await ContradictionAsync(web, "Pedro Reyes", ct);
             await CiteLivingPersonAsync(web, ct);
             await ListedAsync(web, [], "A host that makes no checks listed an issue.", ct);
@@ -59,9 +59,9 @@ public class IssueWorkerTests(PostgresFixture postgres)
         await ListedAsync(adminWeb, ["fact_before_birth"], "The check at startup listed nothing.", ct);
 
         await factory.IssuesCoveredAsync(ct);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
         await ListedAsync(
-            adminWeb, ["citation_about_living", "fact_before_birth"], "Masking visitors did not bring a check.", ct);
+            adminWeb, ["citation_about_living", "fact_before_birth"], "Masking the public did not bring a check.", ct);
     }
 
     [Fact]

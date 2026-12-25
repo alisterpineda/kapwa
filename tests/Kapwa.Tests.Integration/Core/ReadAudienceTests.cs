@@ -38,39 +38,41 @@ public class ReadAudienceTests(PostgresFixture postgres)
             ct);
 
         ReadAudience audience = services.GetRequiredService<ReadAudience>();
-        Actor visitor = Actor.Visitor;
-        Actor viewer = new(Guid.NewGuid(), "viewer", "web") { Audience = Audience.Viewer };
+        Actor anonymous = Actor.Public;
+        Actor guest = new(Guid.NewGuid(), "guest", "web") { Audience = Audience.Guest };
 
         AudienceRules full = await audience.ForAsync(editor, ct);
         Assert.False(full.Masks);
         Assert.False(full.IsMasked(ana));
 
-        // The defaults: viewers see everyone, visitors see living people masked as their surname with relationships.
-        AudienceRules viewers = await audience.ForAsync(viewer, ct);
-        Assert.False(viewers.Masks);
-        Assert.False(viewers.IsMasked(ana));
-        Assert.True(viewers.ShowsSourceFiles);
-        Assert.True(viewers.ShowsMemos);
+        // The defaults: guests and the public see living people masked as their surname with relationships, and only guests
+        // are given source files.
+        AudienceRules guests = await audience.ForAsync(guest, ct);
+        Assert.True(guests.Masks);
+        Assert.True(guests.IsMasked(ana));
+        Assert.False(guests.IsMasked(dead));
+        Assert.True(guests.ShowsSourceFiles);
+        Assert.False(guests.ShowsMemos);
 
-        AudienceRules visitors = await audience.ForAsync(visitor, ct);
-        Assert.True(visitors.IsMasked(ana));
-        Assert.False(visitors.IsMasked(dead));
-        Assert.False(visitors.ShowsSourceFiles);
-        Assert.False(visitors.ShowsMemos);
-        Assert.Equal("Living Reyes", visitors.MaskedName(ana)!.Display);
-        Assert.Equal("reyes", visitors.MaskedName(ana)!.SortKey);
-        Assert.Null(visitors.MaskedName(dead));
-        Assert.Same(visitors.MaskedName(ana), (await audience.ForAsync(visitor, ct)).MaskedName(ana));
+        AudienceRules publicRules = await audience.ForAsync(anonymous, ct);
+        Assert.True(publicRules.IsMasked(ana));
+        Assert.False(publicRules.IsMasked(dead));
+        Assert.False(publicRules.ShowsSourceFiles);
+        Assert.False(publicRules.ShowsMemos);
+        Assert.Equal("Living Reyes", publicRules.MaskedName(ana)!.Display);
+        Assert.Equal("reyes", publicRules.MaskedName(ana)!.SortKey);
+        Assert.Null(publicRules.MaskedName(dead));
+        Assert.Same(publicRules.MaskedName(ana), (await audience.ForAsync(anonymous, ct)).MaskedName(ana));
 
         // A stored level that is not "visible" masks, whatever it says.
         InstanceSettings settings = services.GetRequiredService<InstanceSettings>();
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
-        access.Viewers = new AudienceSettings { Level = "secret" };
+        access.Guests = new AudienceSettings { Level = "secret" };
         await settings.SetAsync(editor, access, ct);
 
         // A fresh scope reads the new settings; the first scope kept the rules it loaded.
         await using AsyncServiceScope next = provider.CreateAsyncScope();
-        AudienceRules unknown = await next.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(viewer, ct);
+        AudienceRules unknown = await next.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(guest, ct);
         Assert.True(unknown.IsMasked(ana));
         Assert.False(unknown.IsMasked(dead));
         Assert.Equal("Living Reyes", unknown.MaskedName(ana)!.Display);
@@ -129,13 +131,13 @@ public class ReadAudienceTests(PostgresFixture postgres)
             },
             ct);
 
-        async Task<AudienceRules> VisitorRulesAsync()
+        async Task<AudienceRules> PublicRulesAsync()
         {
             await using AsyncServiceScope fresh = provider.CreateAsyncScope();
-            return await fresh.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(Actor.Visitor, ct);
+            return await fresh.ServiceProvider.GetRequiredService<ReadAudience>().ForAsync(Actor.Public, ct);
         }
 
-        AudienceRules unset = await VisitorRulesAsync();
+        AudienceRules unset = await PublicRulesAsync();
         foreach ((string name, Guid id) in people)
         {
             Assert.Equal(name == "Living", unset.IsMasked(id));
@@ -146,7 +148,7 @@ public class ReadAudienceTests(PostgresFixture postgres)
         access.RecentDeathYears = 25;
         await settings.SetAsync(editor, access, ct);
 
-        AudienceRules rules = await VisitorRulesAsync();
+        AudienceRules rules = await PublicRulesAsync();
         string[] masked =
         [
             "Living", "Death 2010", "Two deaths", "Death between", "Burial 2015", "Birth 1950", "Nothing else", "Death after", "Burial only",
@@ -206,7 +208,7 @@ public class ReadAudienceTests(PostgresFixture postgres)
             access.RecentDeathYears = recentDeathYears;
             await settings.SetAsync(editor, access, ct);
             ReadAudience audience = fresh.ServiceProvider.GetRequiredService<ReadAudience>();
-            AudienceRules rules = await audience.ForAsync(Actor.Visitor, ct);
+            AudienceRules rules = await audience.ForAsync(Actor.Public, ct);
             Guid[] all = [mother, child, undatedDeath, nothing];
             return [.. all.Where(rules.IsMasked)];
         }

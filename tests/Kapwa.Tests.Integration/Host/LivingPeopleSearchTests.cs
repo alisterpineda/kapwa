@@ -59,7 +59,7 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
 
         Assert.Empty(await ResultsAsync(anonymous, "/api/search?q=ana", ct));
         Assert.Empty(await ResultsAsync(anonymous, "/api/search?q=anita", ct));
@@ -112,9 +112,9 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
 
         List<Guid> editorOrder = [.. (await ResultsAsync(editorWeb, "/api/search?q=reyes", ct)).Select(h => h.GetProperty("id").GetGuid())];
-        List<Guid> visitorOrder = [.. (await ResultsAsync(anonymous, "/api/search?q=reyes", ct)).Select(h => h.GetProperty("id").GetGuid())];
-        Assert.Contains(ana, visitorOrder);
-        Assert.Equal(editorOrder.Where(id => id != ana), visitorOrder.Where(id => id != ana));
+        List<Guid> publicOrder = [.. (await ResultsAsync(anonymous, "/api/search?q=reyes", ct)).Select(h => h.GetProperty("id").GetGuid())];
+        Assert.Contains(ana, publicOrder);
+        Assert.Equal(editorOrder.Where(id => id != ana), publicOrder.Where(id => id != ana));
     }
 
     private static async Task<List<JsonElement>> ResultsAsync(HttpClient web, string url, CancellationToken ct) =>

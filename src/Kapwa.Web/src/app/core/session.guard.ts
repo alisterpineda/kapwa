@@ -21,12 +21,12 @@ export function signInUrl(target: string): string {
 }
 
 /**
- * A guard that lets the page open when `allowed` says the session may, sends a visitor with no session to sign in, and
+ * A guard that lets the page open when `allowed` says the session may, sends someone with no session to sign in, and
  * sends a signed-in user it does not allow to `elsewhere`. It asks the server who the user is only when that is not
  * remembered, or before it turns someone away, whose role may have been raised since. A page it lets open on what is
  * remembered opens at once, so nothing can be typed in a dialog between the question about it and its closing. The
  * server checks every request itself, so a remembered role that is out of date never shows more than the user may see.
- * Such a page could not be loaded, and `OpenPage` checks it again, or, while public access is on, shows what a visitor
+ * Such a page could not be loaded, and `OpenPage` checks it again, or, while public access is on, shows what the public
  * sees. On the way to sign in the guard never answers: the router puts a refused Back right by moving in the history,
  * which could cancel the redirect.
  */
@@ -55,7 +55,7 @@ function guardBy(allowed: (session: SessionService) => boolean, elsewhere: strin
 export const readGuard = guardBy((session) => session.canRead(), '/waiting');
 
 /**
- * For a page about the signed-in user's own settings, which a visitor has none of, even while public access is on; a
+ * For a page about the signed-in user's own settings, which someone with no session has none of, even while public access is on; a
  * user with no role to read with waits for an admin.
  */
 export const signedInGuard = guardBy((session) => session.user() !== null && session.canRead(), '/waiting');

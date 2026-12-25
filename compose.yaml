@@ -39,6 +39,7 @@ services:
       # Oidc__AdminGroup: kapwa-admins
       # Oidc__EditorGroup: kapwa-editors
       # Oidc__ViewerGroup: kapwa-viewers
+      # Oidc__GuestGroup: kapwa-guests
       # McpAuth__Authority: https://auth.example.com/application/o/kapwa-mcp/
       # McpAuth__Audience: <MCP client ID>
     volumes:

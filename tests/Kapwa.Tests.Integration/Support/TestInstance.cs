@@ -5,17 +5,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kapwa.Tests.Integration.Support;
 
-// An instance on an empty database, with an admin, an editor and a viewer signed in to the web app.
+// An instance on an empty database, with an admin, an editor and a guest signed in to the web app.
 public sealed class TestInstance : IAsyncDisposable
 {
-    private TestInstance(string connectionString, KapwaApiFactory factory, Actor actor, HttpClient admin, HttpClient editor, HttpClient viewer)
+    private TestInstance(string connectionString, KapwaApiFactory factory, Actor actor, HttpClient admin, HttpClient editor, HttpClient guest)
     {
         ConnectionString = connectionString;
         Factory = factory;
         Actor = actor;
         Admin = admin;
         Editor = editor;
-        Viewer = viewer;
+        Guest = guest;
     }
 
     public string ConnectionString { get; }
@@ -29,7 +29,7 @@ public sealed class TestInstance : IAsyncDisposable
 
     public HttpClient Editor { get; }
 
-    public HttpClient Viewer { get; }
+    public HttpClient Guest { get; }
 
     public static async Task<TestInstance> CreateAsync(PostgresFixture postgres)
     {
@@ -37,14 +37,14 @@ public sealed class TestInstance : IAsyncDisposable
         KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         return new TestInstance(
             connectionString,
             factory,
             new Actor(editor.Id, editor.UserName!, "test"),
             await WebTestClient.SignedInAsync(factory, admin.Id),
             await WebTestClient.SignedInAsync(factory, editor.Id),
-            await WebTestClient.SignedInAsync(factory, viewer.Id));
+            await WebTestClient.SignedInAsync(factory, guest.Id));
     }
 
     public async Task<Guid> PersonAsync(string name, string sex, CancellationToken ct)
@@ -57,7 +57,7 @@ public sealed class TestInstance : IAsyncDisposable
     {
         Admin.Dispose();
         Editor.Dispose();
-        Viewer.Dispose();
+        Guest.Dispose();
         await Factory.DisposeAsync();
     }
 }

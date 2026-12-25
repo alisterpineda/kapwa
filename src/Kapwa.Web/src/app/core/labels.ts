@@ -197,7 +197,7 @@ function lifeBasisLabel(status: LifeStatusView): string {
 }
 
 /**
- * Whether the person's own facts say they have died. An inferred death is left out, since visitors and viewers may still be
+ * Whether the person's own facts say they have died. An inferred death is left out, since the public and guests may still be
  * shown the person as living.
  */
 export function isDeadByOwnFacts(status: LifeStatusView | null): boolean {

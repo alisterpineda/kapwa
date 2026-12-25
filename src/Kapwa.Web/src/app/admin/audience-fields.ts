@@ -81,7 +81,7 @@ const levels: { value: Level; label: string; hint: string }[] = [
   `,
 })
 export class AudienceFields {
-  /** Who the settings are for, as the heading says: Visitors or Viewers. */
+  /** Who the settings are for, as the heading says: Public or Guests. */
   readonly audience = input.required<string>();
   /** Whether Issues lists memos about living people under the settings as saved. */
   readonly memosListed = input.required<boolean>();

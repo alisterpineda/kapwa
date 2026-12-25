@@ -18,7 +18,7 @@ const page = (results: UserTableItem[], more: Partial<UserTableResult> = {}): Us
   page: 1,
   pageSize: 50,
   rolesFromGroups: false,
-  facets: { role: { admin: 1, editor: 1, viewer: 0, none: 0 } },
+  facets: { role: { admin: 1, editor: 1, viewer: 0, guest: 0, none: 0 } },
   ...more,
 });
 
@@ -56,6 +56,19 @@ describe('UsersPage', () => {
     expect(await answer(page([owner, maria]))).toEqual({ sort: 'role', pageSize: '50' });
   });
 
+  it('offers every role, most access first', async () => {
+    const { root, answer, http } = await openUsersPage();
+    await answer(page([owner, maria]));
+
+    const select = rows(root)[1].querySelector('select')!;
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['Admin', 'Editor', 'Viewer', 'Guest', 'No access']);
+    pick(select, 'guest');
+    const request = await pendingRequest(http, '/api/admin/users/u2/role');
+    expect(request.request.body).toEqual({ role: 'guest' });
+    request.flush(null, noContent);
+    await answer(page([owner, { ...maria, role: 'guest' }]));
+  });
+
   it('changes a role, reads the list again, and says in a toast why a change was refused', async () => {
     const { root, answer, http, harness } = await openUsersPage();
     const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
@@ -68,7 +81,7 @@ describe('UsersPage', () => {
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({ role: 'viewer' });
     request.flush(null, noContent);
-    await answer(page([owner, { ...maria, role: 'viewer' }], { facets: { role: { admin: 1, editor: 0, viewer: 1, none: 0 } } }));
+    await answer(page([owner, { ...maria, role: 'viewer' }], { facets: { role: { admin: 1, editor: 0, viewer: 1, guest: 0, none: 0 } } }));
     expect(rows(root)[1].querySelector('select')!.value).toBe('viewer');
 
     pick(rows(root)[0].querySelector('select')!, 'viewer');

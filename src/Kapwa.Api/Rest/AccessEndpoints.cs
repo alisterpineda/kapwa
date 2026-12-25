@@ -23,28 +23,28 @@ public static class AccessEndpoints
 
     public sealed record AccessDetails(bool PublicAccess);
 
-    // What anyone may ask: whether visitors may read the tree, and whether they are given source files and memos.
-    public sealed record VisitorAccess(bool PublicAccess, bool SourceFiles, bool Memos);
+    // What anyone may ask: whether the public may read the tree, and whether they are given source files and memos.
+    public sealed record PublicReads(bool PublicAccess, bool SourceFiles, bool Memos);
 
-    public sealed record LivingPeopleDefaults(AudienceSettings Visitors, AudienceSettings Viewers, bool InfersDeaths);
+    public sealed record LivingPeopleDefaults(AudienceSettings Public, AudienceSettings Guests, bool InfersDeaths);
 
     public sealed record AdminAccessDetails(
         bool PublicAccess,
-        AudienceSettings Visitors,
-        AudienceSettings Viewers,
+        AudienceSettings Public,
+        AudienceSettings Guests,
         LivingPeopleDefaults Defaults,
         int? RecentDeathYears,
         bool InfersDeaths,
         int InferredDeaths);
 
     public sealed record LivingPeopleDetails(
-        AudienceSettings? Visitors, AudienceSettings? Viewers, int? RecentDeathYears = null, bool InfersDeaths = false);
+        AudienceSettings? Public, AudienceSettings? Guests, int? RecentDeathYears = null, bool InfersDeaths = false);
 
     private static async Task<IResult> GetAsync(InstanceSettings settings, CancellationToken ct)
     {
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
-        AudienceReads reads = access.ReadsOf(Audience.Visitor);
-        return Results.Ok(new VisitorAccess(access.PublicAccess, SourceFiles: reads.SourceFiles, Memos: reads.Memos));
+        AudienceReads reads = access.ReadsOf(Audience.Public);
+        return Results.Ok(new PublicReads(access.PublicAccess, SourceFiles: reads.SourceFiles, Memos: reads.Memos));
     }
 
     // InferredDeaths is how many people InfersDeaths shows in full who are otherwise shown as living, whether it is on or off.
@@ -54,9 +54,9 @@ public static class AccessEndpoints
         AccessSettings defaults = new();
         return Results.Ok(new AdminAccessDetails(
             access.PublicAccess,
-            access.Visitors,
-            access.Viewers,
-            new LivingPeopleDefaults(defaults.Visitors, defaults.Viewers, defaults.InfersDeaths),
+            access.Public,
+            access.Guests,
+            new LivingPeopleDefaults(defaults.Public, defaults.Guests, defaults.InfersDeaths),
             access.RecentDeathYears,
             access.InfersDeaths,
             await audience.CountInferredDeathsAsync(access, ct)));
@@ -70,13 +70,13 @@ public static class AccessEndpoints
 
     private static async Task<IResult> SetLivingAsync(ClaimsPrincipal user, InstanceSettings settings, LivingPeopleDetails details, CancellationToken ct)
     {
-        if (details.Visitors is null || details.Viewers is null)
+        if (details.Public is null || details.Guests is null)
         {
-            throw new WriteRejectedException("invalid_value", "Both visitors and viewers are required.");
+            throw new WriteRejectedException("invalid_value", "Both the public and guests are required.");
         }
 
-        details.Visitors.Check();
-        details.Viewers.Check();
+        details.Public.Check();
+        details.Guests.Check();
         if (details.RecentDeathYears is < 1 or > 110)
         {
             throw new WriteRejectedException("invalid_value", "Recent deaths must be a whole number of years from 1 to 110.");
@@ -84,8 +84,8 @@ public static class AccessEndpoints
 
         await settings.UpdateAsync<AccessSettings>(ActorClaims.ToWebActor(user), access =>
         {
-            access.Visitors = details.Visitors;
-            access.Viewers = details.Viewers;
+            access.Public = details.Public;
+            access.Guests = details.Guests;
             access.RecentDeathYears = details.RecentDeathYears;
             access.InfersDeaths = details.InfersDeaths;
         }, ct);

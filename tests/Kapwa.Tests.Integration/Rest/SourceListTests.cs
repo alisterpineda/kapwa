@@ -76,24 +76,24 @@ public class SourceListTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await SeedAsync(factory, editor, ct);
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false), Audience("visible", sourceFiles: true), ct)).StatusCode);
 
-        // Viewer with sourceFiles=true sees file counts.
-        JsonElement viewerList = await WebTestClient.GetOkAsync(viewerWeb, "/api/sources/list", ct);
-        Assert.True(viewerList.GetProperty("showsFiles").GetBoolean());
-        Assert.All(viewerList.GetProperty("results").EnumerateArray(), r => Assert.Equal(JsonValueKind.Number, r.GetProperty("fileCount").ValueKind));
+        // Guest with sourceFiles=true sees file counts.
+        JsonElement guestList = await WebTestClient.GetOkAsync(guestWeb, "/api/sources/list", ct);
+        Assert.True(guestList.GetProperty("showsFiles").GetBoolean());
+        Assert.All(guestList.GetProperty("results").EnumerateArray(), r => Assert.Equal(JsonValueKind.Number, r.GetProperty("fileCount").ValueKind));
 
-        // Visitor with sourceFiles=false gets showsFiles=false, null fileCount, and 400 on files filter/sort.
-        JsonElement visitorList = await WebTestClient.GetOkAsync(anonymous, "/api/sources/list", ct);
-        Assert.False(visitorList.GetProperty("showsFiles").GetBoolean());
-        Assert.All(visitorList.GetProperty("results").EnumerateArray(), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("fileCount").ValueKind));
+        // The public with sourceFiles=false gets showsFiles=false, null fileCount, and 400 on files filter/sort.
+        JsonElement publicList = await WebTestClient.GetOkAsync(anonymous, "/api/sources/list", ct);
+        Assert.False(publicList.GetProperty("showsFiles").GetBoolean());
+        Assert.All(publicList.GetProperty("results").EnumerateArray(), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("fileCount").ValueKind));
         Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync("/api/sources/list?files=has", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.GetAsync("/api/sources/list?sort=files", ct)).StatusCode);
     }

@@ -6,7 +6,8 @@
   "groups": [
     { "name": "kapwa-admins" },
     { "name": "kapwa-editors" },
-    { "name": "kapwa-viewers" }
+    { "name": "kapwa-viewers" },
+    { "name": "kapwa-guests" }
   ],
   "clients": [
     {
@@ -156,6 +157,22 @@
         {
           "type": "password",
           "value": "viewer123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "guest",
+      "email": "guest@kapwa.test",
+      "emailVerified": true,
+      "firstName": "Tree",
+      "lastName": "Guest",
+      "enabled": true,
+      "groups": ["/kapwa-guests"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "guest123",
           "temporary": false
         }
       ]

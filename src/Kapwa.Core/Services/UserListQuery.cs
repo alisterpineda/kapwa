@@ -29,7 +29,7 @@ public sealed record UserListQuery(
         foreach (string term in ListQuery.Terms(parameters, "role"))
         {
             UserRole role = UserRoles.Parse(term)
-                ?? throw ListQuery.Refused($"The role '{term}' is not one of: admin, editor, viewer, none.");
+                ?? throw ListQuery.Refused($"The role '{term}' is not one of: admin, editor, viewer, guest or none.");
             if (!roles.Contains(role))
             {
                 roles.Add(role);

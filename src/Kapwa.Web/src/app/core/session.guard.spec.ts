@@ -76,7 +76,7 @@ describe('readGuard and editGuard', () => {
     return harness;
   }
 
-  /** Opens `url` with no session, for a page the visitor may not open, which leaves for sign-in and never ends the navigation. */
+  /** Opens `url` with no session, for a page that someone with no session may not open, which leaves for sign-in and never ends the navigation. */
   async function sentToSignIn(url: string, publicAccess: boolean): Promise<RouterTestingHarness> {
     harness ??= await RouterTestingHarness.create();
     TestBed.inject(SessionService).forget();
@@ -87,15 +87,15 @@ describe('readGuard and editGuard', () => {
     return harness;
   }
 
-  it('lets a visitor read while public access is on and sends a user with no role to the waiting page while it is off', async () => {
-    const visitorWhileOff = await sentToSignIn('/places', false);
+  it('lets someone with no session read while public access is on and sends a user with no role to the waiting page while it is off', async () => {
+    const publicWhileOff = await sentToSignIn('/places', false);
     expect(location.assign).toHaveBeenCalledTimes(1);
     expect(location.assign).toHaveBeenCalledWith(signInUrl());
-    expect(visitorWhileOff.routeNativeElement?.textContent ?? '').not.toContain('places page');
+    expect(publicWhileOff.routeNativeElement?.textContent ?? '').not.toContain('places page');
     location.assign.mockReset();
 
-    const visitorWhileOn = await open('/places', null, true);
-    expect(visitorWhileOn.routeNativeElement?.textContent).toContain('places page');
+    const publicWhileOn = await open('/places', null, true);
+    expect(publicWhileOn.routeNativeElement?.textContent).toContain('places page');
     expect(location.assign).not.toHaveBeenCalled();
 
     const noRole = await open('/', { userId: 'u1', userName: 'owner', role: 'none' }, false);
@@ -114,6 +114,12 @@ describe('readGuard and editGuard', () => {
 
   it('lets a viewer read without asking whether public access is on', async () => {
     const harness = await open('/places', { userId: 'u2', userName: 'viewer', role: 'viewer' });
+    http.expectNone('/api/access');
+    expect(harness.routeNativeElement?.textContent).toContain('places page');
+  });
+
+  it('lets a guest read without asking whether public access is on', async () => {
+    const harness = await open('/places', { userId: 'u2', userName: 'guest', role: 'guest' });
     http.expectNone('/api/access');
     expect(harness.routeNativeElement?.textContent).toContain('places page');
   });

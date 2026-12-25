@@ -29,6 +29,7 @@ const roles: { value: Role; label: string }[] = [
   { value: 'admin', label: 'Admin' },
   { value: 'editor', label: 'Editor' },
   { value: 'viewer', label: 'Viewer' },
+  { value: 'guest', label: 'Guest' },
   { value: 'none', label: 'No access' },
 ];
 

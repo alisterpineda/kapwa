@@ -12,8 +12,8 @@ import { SessionService } from '../core/session.service';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 
-const visitorsDefault: AudienceSettingsView = { level: 'masked', sourceFiles: false, memos: false };
-const viewersDefault: AudienceSettingsView = { level: 'visible', sourceFiles: true, memos: true };
+const publicDefault: AudienceSettingsView = { level: 'masked', sourceFiles: false, memos: false };
+const guestsInFull: AudienceSettingsView = { level: 'visible', sourceFiles: true, memos: true };
 
 describe('AccessPage', () => {
   let http: HttpTestingController;
@@ -22,8 +22,8 @@ describe('AccessPage', () => {
 
   async function open(
     publicAccess: boolean,
-    visitors: AudienceSettingsView = { ...visitorsDefault, level: 'visible' },
-    viewers: AudienceSettingsView = viewersDefault,
+    publicSettings: AudienceSettingsView = { ...publicDefault, level: 'visible' },
+    guests: AudienceSettingsView = guestsInFull,
     url = '/admin/access',
     recentDeathYears: number | null = null,
     infersDeaths = false,
@@ -32,12 +32,12 @@ describe('AccessPage', () => {
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
     (await pendingRequest(http, '/api/admin/access')).flush({
       publicAccess,
-      visitors,
-      viewers,
+      public: publicSettings,
+      guests,
       recentDeathYears,
       infersDeaths,
       inferredDeaths: 7,
-      defaults: { visitors: visitorsDefault, viewers: viewersDefault, infersDeaths: false },
+      defaults: { public: publicDefault, guests: guestsInFull, infersDeaths: false },
     });
     await navigation;
     harness.detectChanges();
@@ -118,7 +118,7 @@ describe('AccessPage', () => {
     expect(TestBed.inject(SessionService).publicAccess()).toBe(false);
   });
 
-  it('describes the saved visitor level when asking to turn public access on', async () => {
+  it('describes the saved public level when asking to turn public access on', async () => {
     const confirmText = async (): Promise<string> => {
       publicSwitch().click();
       await dialogDrawn(confirmDialog);
@@ -130,14 +130,14 @@ describe('AccessPage', () => {
       return text;
     };
 
-    await open(false, visitorsDefault);
+    await open(false, publicDefault);
     let text = await confirmText();
     expect(text).toContain("Living people will show as 'Living' and their surname, with their sex and family ties.");
     expect(text).toContain('No source files will show.');
     expect(text).not.toContain('living people included');
 
     // An edit not yet saved does not change what the dialog describes.
-    click('#visitors-source-files');
+    click('#public-source-files');
     expect(await confirmText()).toContain('No source files will show.');
 
     // Once saved, it does.
@@ -150,7 +150,7 @@ describe('AccessPage', () => {
   });
 
   it('offers Visible or Masked and source files and memos for each audience and saves both', async () => {
-    await open(false, visitorsDefault);
+    await open(false, publicDefault);
 
     const audiences = Array.from(root.querySelectorAll('app-audience-fields'));
     expect(audiences).toHaveLength(2);
@@ -165,17 +165,17 @@ describe('AccessPage', () => {
     expect(root.textContent).not.toContain('Preset');
     expect(root.textContent).not.toContain('Customize details');
 
-    click('#visitors-source-files');
-    click('#visitors-memos');
-    click('button[hlmTabsTrigger="viewers"]');
-    click('#viewers-level-masked');
-    click('#viewers-memos');
+    click('#public-source-files');
+    click('#public-memos');
+    click('button[hlmTabsTrigger="guests"]');
+    click('#guests-level-masked');
+    click('#guests-memos');
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toStrictEqual({
-      visitors: { level: 'masked', sourceFiles: true, memos: true },
-      viewers: { level: 'masked', sourceFiles: true, memos: false },
+      public: { level: 'masked', sourceFiles: true, memos: true },
+      guests: { level: 'masked', sourceFiles: true, memos: false },
       recentDeathYears: null,
       infersDeaths: false,
     });
@@ -187,59 +187,80 @@ describe('AccessPage', () => {
     findButton(root, 'Discard')!.click();
     harness.detectChanges();
     expect(findButton(root, 'Discard')).toBeUndefined();
-    expect(root.querySelector('#viewers-level-visible')!.getAttribute('aria-pressed')).toBe('true');
-    expect(root.querySelector('#visitors-source-files')!.getAttribute('aria-checked')).toBe('false');
-    expect(root.querySelector('#visitors-memos')!.getAttribute('aria-checked')).toBe('false');
+    expect(root.querySelector('#guests-level-visible')!.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('#public-source-files')!.getAttribute('aria-checked')).toBe('false');
+    expect(root.querySelector('#public-memos')!.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('sets the public and guests, each on a tab, and calls nobody a visitor', async () => {
+    await open(true, publicDefault);
+    const tabs = Array.from(root.querySelectorAll('button[hlmTabsTrigger]')).map((tab) => tab.querySelector('span')!.textContent!.trim());
+    expect(tabs).toEqual(['Public', 'Guests']);
+
+    click('#public-level-visible');
+    click('button[hlmTabsTrigger="guests"]');
+    click('#guests-level-masked');
+    expect(root.textContent).not.toMatch(/visitor/i);
+
+    findButton(root, 'Save')!.click();
+    await dialogDrawn(confirmDialog);
+    const dialog = document.body.querySelector(confirmDialog)!;
+    expect(dialog.textContent).toContain('Show the public more?');
+    expect(dialog.textContent).not.toMatch(/visitor/i);
+    findButton(dialog, 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/access/living');
+    expect(put.request.body).toMatchObject({ public: { level: 'visible' }, guests: { level: 'masked' } });
+    put.flush(null, noContent);
   });
 
   it('shows how a masked person reads and links to Issues, only for a masked audience', async () => {
-    await open(false, visitorsDefault);
-    const visitors = root.querySelector('app-audience-fields')!;
-    const link = visitors.querySelector<HTMLAnchorElement>('a[href="/issues"]')!;
+    await open(false, publicDefault);
+    const publicFields = root.querySelector('app-audience-fields')!;
+    const link = publicFields.querySelector<HTMLAnchorElement>('a[href="/issues"]')!;
     expect(link.textContent!.trim()).toBe('Issues');
-    expect(visitors.textContent).toContain('Citations about living people show unless they are private.');
+    expect(publicFields.textContent).toContain('Citations about living people show unless they are private.');
     expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
     expect(root.querySelectorAll('app-audience-fields')[1].querySelector('a[href="/issues"]')).toBeNull();
 
-    click('#visitors-memos');
-    expect(visitors.textContent).toContain('Citations and memos about living people show unless they are private.');
+    click('#public-memos');
+    expect(publicFields.textContent).toContain('Citations and memos about living people show unless they are private.');
     const memoRow = () =>
       Array.from(root.querySelectorAll('app-audience-preview dl > div')).find((row) => row.textContent!.includes('Memos'))!.textContent;
     expect(memoRow()).toContain('Shown');
-    click('#visitors-memos');
+    click('#public-memos');
     expect(memoRow()).toContain('Hidden');
 
-    click('#visitors-level-visible');
-    expect(visitors.querySelector('a[href="/issues"]')).toBeNull();
+    click('#public-level-visible');
+    expect(publicFields.querySelector('a[href="/issues"]')).toBeNull();
     expect(root.querySelector('app-audience-preview')!.textContent).toContain('Elena Reyes');
   });
 
   it('reads a stored level it does not know as Masked', async () => {
     const stored = { level: 'obscured', sourceFiles: false, memos: false } as unknown as AudienceSettingsView;
     await open(false, stored);
-    expect(root.querySelector('#visitors-level-masked')!.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('#public-level-masked')!.getAttribute('aria-pressed')).toBe('true');
     expect(root.querySelector('app-audience-preview')!.textContent).toContain('Living Reyes');
     expect(findButton(root, 'Save')!.disabled).toBe(true);
 
-    click('#visitors-source-files');
+    click('#public-source-files');
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect((put.request.body as { visitors: AudienceSettingsView }).visitors).toStrictEqual({ level: 'masked', sourceFiles: true, memos: false });
+    expect((put.request.body as { public: AudienceSettingsView }).public).toStrictEqual({ level: 'masked', sourceFiles: true, memos: false });
     put.flush(null, noContent);
   });
 
   it('keeps Save disabled until a living-people setting changes', async () => {
-    await open(false, { ...visitorsDefault, level: 'visible' });
+    await open(false, { ...publicDefault, level: 'visible' });
     expect(findButton(root, 'Save')!.disabled).toBe(true);
 
-    click('#visitors-level-masked');
+    click('#public-level-masked');
     expect(findButton(root, 'Save')!.disabled).toBe(false);
 
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.body).toEqual({
-      visitors: visitorsDefault,
-      viewers: viewersDefault,
+      public: publicDefault,
+      guests: guestsInFull,
       recentDeathYears: null,
       infersDeaths: false,
     });
@@ -256,8 +277,8 @@ describe('AccessPage', () => {
   });
 
   it('warns before navigating away with unsaved changes', async () => {
-    await open(false, visitorsDefault);
-    click('#visitors-source-files');
+    await open(false, publicDefault);
+    click('#public-source-files');
 
     const router = TestBed.inject(Router);
     const blocked = router.navigateByUrl('/admin/users');
@@ -275,13 +296,13 @@ describe('AccessPage', () => {
     await dialogDrawn(confirmDialog);
     findButton(document.body.querySelector(confirmDialog)!, 'Leave')!.click();
     TestBed.tick();
-    (await openRequest(http, (r) => r.url === '/api/admin/users')).flush({ results: [], total: 0, page: 1, pageSize: 50, rolesFromGroups: false, facets: { role: { admin: 0, editor: 0, viewer: 0, none: 0 } } });
+    (await openRequest(http, (r) => r.url === '/api/admin/users')).flush({ results: [], total: 0, page: 1, pageSize: 50, rolesFromGroups: false, facets: { role: { admin: 0, editor: 0, viewer: 0, guest: 0, none: 0 } } });
     expect(await leaving).toBe(true);
     expect(router.url).toBe('/admin/users');
   });
 
   it('stages server defaults when Reset to defaults is clicked and hides the button once at defaults', async () => {
-    await open(false, { ...visitorsDefault, level: 'visible' }, { ...viewersDefault, sourceFiles: false });
+    await open(false, { ...publicDefault, level: 'visible' }, { ...guestsInFull, sourceFiles: false });
     expect(findButton(root, 'Reset to defaults')).toBeTruthy();
     expect(findButton(root, 'Save')!.disabled).toBe(true);
 
@@ -293,13 +314,13 @@ describe('AccessPage', () => {
 
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: false });
+    expect(put.request.body).toEqual({ public: publicDefault, guests: guestsInFull, recentDeathYears: null, infersDeaths: false });
     put.flush(null, noContent);
   });
 
   it('keeps an already-selected segmented option active when clicked again', async () => {
-    await open(false, visitorsDefault);
-    const masked = root.querySelector<HTMLButtonElement>('#visitors-level-masked')!;
+    await open(false, publicDefault);
+    const masked = root.querySelector<HTMLButtonElement>('#public-level-masked')!;
     expect(masked.getAttribute('data-state')).toBe('on');
 
     masked.click();
@@ -309,8 +330,8 @@ describe('AccessPage', () => {
   });
 
   it('does not block navigating to /signed-out after the session is cleared', async () => {
-    await open(false, visitorsDefault);
-    click('#visitors-source-files');
+    await open(false, publicDefault);
+    click('#public-source-files');
 
     TestBed.inject(SessionService).user.set(null);
     const router = TestBed.inject(Router);
@@ -320,7 +341,7 @@ describe('AccessPage', () => {
   });
 
   it('saves the recent-deaths number with the living people settings and unsets it when emptied', async () => {
-    await open(false, visitorsDefault);
+    await open(false, publicDefault);
     expect(recentDeathField().value).toBe('');
     expect(findButton(root, 'Save')!.disabled).toBe(true);
 
@@ -329,7 +350,7 @@ describe('AccessPage', () => {
     findButton(root, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: 25, infersDeaths: false });
+    expect(put.request.body).toEqual({ public: publicDefault, guests: guestsInFull, recentDeathYears: 25, infersDeaths: false });
     put.flush(null, noContent);
     harness.detectChanges();
     expect(findButton(root, 'Save')!.disabled).toBe(true);
@@ -337,12 +358,12 @@ describe('AccessPage', () => {
     typeRecentDeaths('');
     findButton(root, 'Save')!.click();
     const cleared = await pendingRequest(http, '/api/admin/access/living');
-    expect(cleared.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: false });
+    expect(cleared.request.body).toEqual({ public: publicDefault, guests: guestsInFull, recentDeathYears: null, infersDeaths: false });
     cleared.flush(null, noContent);
   });
 
   it('shows the saved recent-deaths number again after Discard', async () => {
-    await open(false, visitorsDefault, viewersDefault, '/admin/access', 40);
+    await open(false, publicDefault, guestsInFull, '/admin/access', 40);
     expect(recentDeathField().value).toBe('40');
     typeRecentDeaths('12');
     findButton(root, 'Discard')!.click();
@@ -350,8 +371,8 @@ describe('AccessPage', () => {
     expect(recentDeathField().value).toBe('40');
   });
 
-  it('asks before inferring deaths for visitors, saying how many people it shows, and not before stopping', async () => {
-    await open(true, visitorsDefault);
+  it('asks before inferring deaths for the public, saying how many people it shows, and not before stopping', async () => {
+    await open(true, publicDefault);
     expect(root.textContent).toContain('This applies to 7 people now.');
     const infers = () => root.querySelector<HTMLButtonElement>('#infers-deaths')!;
     expect(infers().getAttribute('aria-checked')).toBe('false');
@@ -364,7 +385,7 @@ describe('AccessPage', () => {
     http.expectNone('/api/admin/access/living');
     findButton(dialog, 'Save')!.click();
     const on = await pendingRequest(http, '/api/admin/access/living');
-    expect(on.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: true });
+    expect(on.request.body).toEqual({ public: publicDefault, guests: guestsInFull, recentDeathYears: null, infersDeaths: true });
     on.flush(null, noContent);
     TestBed.tick();
     await vi.waitFor(() => expect(document.body.querySelector(confirmDialog)).toBeNull());
@@ -381,12 +402,12 @@ describe('AccessPage', () => {
     expect(infers().getAttribute('aria-checked')).toBe('false');
     findButton(root, 'Save')!.click();
     const off = await pendingRequest(http, '/api/admin/access/living');
-    expect(off.request.body).toEqual({ visitors: visitorsDefault, viewers: viewersDefault, recentDeathYears: null, infersDeaths: false });
+    expect(off.request.body).toEqual({ public: publicDefault, guests: guestsInFull, recentDeathYears: null, infersDeaths: false });
     off.flush(null, noContent);
   });
 
   it('says that inferred deaths show, without how many, once the recent-deaths number is not the one they were counted with', async () => {
-    await open(true, visitorsDefault);
+    await open(true, publicDefault);
     click('#infers-deaths');
     typeRecentDeaths('25');
     expect(root.textContent).not.toContain('This applies to');
@@ -411,7 +432,7 @@ describe('AccessPage', () => {
   });
 
   it('refuses a recent-deaths number outside 1 to 110 before saving', async () => {
-    await open(false, visitorsDefault);
+    await open(false, publicDefault);
     for (const text of ['0', '111', '2.5', '1e', 'abc']) {
       typeRecentDeaths(text);
       expect(root.textContent).toContain(recentDeaths);
@@ -432,7 +453,7 @@ describe('AccessPage', () => {
   });
 
   it.each(['masked', 'visible'] as const)(
-    'says how many open privacy issues there are before public access is turned on, with visitors %s',
+    'says how many open privacy issues there are before public access is turned on, with the public %s',
     async (level) => {
       const answerCounts = async (counts: IssueCounts): Promise<void> => {
         (await pendingRequest(http, '/api/issues/counts')).flush(counts);
@@ -450,7 +471,7 @@ describe('AccessPage', () => {
       };
       const card = () => root.querySelector('[aria-labelledby="public-access-heading"]')!;
 
-      await open(false, { ...visitorsDefault, level });
+      await open(false, { ...publicDefault, level });
       await answerCounts({ open: 15, openPrivacy: 12 });
       const notice = card().querySelector('[role="status"]')!;
       expect(notice.textContent!.trim()).toBe('12 open privacy issues may show living people. Check them in Issues.');
@@ -471,10 +492,10 @@ describe('AccessPage', () => {
   );
 
   it('says that Issues lists memos only once they are saved as shown, until they are', async () => {
-    await open(true, visitorsDefault);
+    await open(true, publicDefault);
     const hint = () => root.querySelector('app-audience-fields')!.textContent;
     expect(hint()).not.toContain('once you save');
-    click('#visitors-memos');
+    click('#public-memos');
     expect(hint()).toContain('Issues, which lists the memos once you save.');
 
     findButton(root, 'Save')!.click();
@@ -488,23 +509,23 @@ describe('AccessPage', () => {
     expect(hint()).not.toContain('once you save');
   });
 
-  it('does not say that memos are unlisted when a masked viewer already reads them', async () => {
-    await open(true, visitorsDefault, { ...viewersDefault, level: 'masked' });
-    click('#visitors-memos');
+  it('does not say that memos are unlisted when masked guests already read them', async () => {
+    await open(true, publicDefault, { ...guestsInFull, level: 'masked' });
+    click('#public-memos');
     expect(root.querySelector('app-audience-fields')!.textContent).not.toContain('once you save');
     findButton(root, 'Save')!.click();
     await dialogDrawn(confirmDialog);
     expect(document.body.querySelector(confirmDialog)!.textContent).not.toContain(memosNotListed);
   });
 
-  it('asks before saving a looser visitor level while public access is on and saves nothing on Cancel', async () => {
-    await open(true, visitorsDefault);
-    root.querySelector<HTMLElement>('#visitors-level-visible')!.click();
+  it('asks before saving a looser public level while public access is on and saves nothing on Cancel', async () => {
+    await open(true, publicDefault);
+    root.querySelector<HTMLElement>('#public-level-visible')!.click();
     harness.detectChanges();
     findButton(root, 'Save')!.click();
     await dialogDrawn(confirmDialog);
     const dialog = document.body.querySelector(confirmDialog)!;
-    expect(dialog.textContent).toContain('Show visitors more?');
+    expect(dialog.textContent).toContain('Show the public more?');
     expect(dialog.textContent).toContain(copiesPersist);
     http.expectNone('/api/admin/access/living');
 
@@ -519,11 +540,11 @@ describe('AccessPage', () => {
     await dialogDrawn(confirmDialog);
     findButton(document.body.querySelector(confirmDialog)!, 'Save')!.click();
     const put = await pendingRequest(http, '/api/admin/access/living');
-    expect((put.request.body as { visitors: AudienceSettingsView }).visitors.level).toBe('visible');
+    expect((put.request.body as { public: AudienceSettingsView }).public.level).toBe('visible');
     put.flush(null, noContent);
   });
 
-  it('saves a tighter visitor level, a viewer change, and any change while public access is off without asking', async () => {
+  it('saves a tighter public level, a guest change, and any change while public access is off without asking', async () => {
     const saveWithoutAsking = async (): Promise<void> => {
       findButton(root, 'Save')!.click();
       expect(document.body.querySelector(confirmDialog)).toBeNull();
@@ -532,20 +553,21 @@ describe('AccessPage', () => {
     };
 
     await open(true);
-    click('#visitors-level-masked');
+    click('#public-level-masked');
     await saveWithoutAsking();
 
-    click('button[hlmTabsTrigger="viewers"]');
-    click('#viewers-level-masked');
+    click('button[hlmTabsTrigger="guests"]');
+    click('#guests-level-masked');
     await saveWithoutAsking();
   });
 
-  it('saves a looser visitor level without asking while public access is off', async () => {
-    await open(false, visitorsDefault);
-    root.querySelector<HTMLElement>('#visitors-level-visible')!.click();
+  it('saves a looser public level without asking while public access is off', async () => {
+    await open(false, publicDefault);
+    root.querySelector<HTMLElement>('#public-level-visible')!.click();
     harness.detectChanges();
     findButton(root, 'Save')!.click();
     expect(document.body.querySelector(confirmDialog)).toBeNull();
+    expect(root.textContent).toContain('Public access is off — these settings apply once turned on.');
     (await pendingRequest(http, '/api/admin/access/living')).flush(null, noContent);
   });
 
@@ -566,12 +588,12 @@ describe('AccessPage', () => {
 
     (await pendingRequest(http, '/api/admin/access')).flush({
       publicAccess: true,
-      visitors: visitorsDefault,
-      viewers: viewersDefault,
+      public: publicDefault,
+      guests: guestsInFull,
       recentDeathYears: 20,
       infersDeaths: false,
       inferredDeaths: 0,
-      defaults: { visitors: visitorsDefault, viewers: viewersDefault, infersDeaths: false },
+      defaults: { public: publicDefault, guests: guestsInFull, infersDeaths: false },
     });
     harness.detectChanges();
     expect(publicSwitch().getAttribute('aria-checked')).toBe('true');

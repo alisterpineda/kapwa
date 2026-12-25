@@ -20,23 +20,23 @@ import { SaveFooter } from '../core/save-footer';
 import { SessionService } from '../core/session.service';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { askToConfirm } from '../edit/open-dialog';
-import { issuesListMemos, privacyIssuesWarning, showsVisitorsMore, visitorAccessSummary } from './access-summary';
+import { issuesListMemos, privacyIssuesWarning, publicAccessSummary, showsPublicMore } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
 import { Confirmations } from '../edit/confirm-dialog';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 
-const defaultVisitorsFallback: AudienceSettingsView = { level: 'masked', sourceFiles: false, memos: false };
-const defaultViewersFallback: AudienceSettingsView = { level: 'visible', sourceFiles: true, memos: true };
+const defaultPublicFallback: AudienceSettingsView = { level: 'masked', sourceFiles: false, memos: false };
+const defaultGuestsFallback: AudienceSettingsView = { level: 'masked', sourceFiles: true, memos: false };
 /** What the signals hold while nothing has loaded. */
 const fallback: AdminAccessView = {
   publicAccess: false,
-  visitors: defaultVisitorsFallback,
-  viewers: defaultViewersFallback,
+  public: defaultPublicFallback,
+  guests: defaultGuestsFallback,
   recentDeathYears: null,
   infersDeaths: false,
   inferredDeaths: 0,
-  defaults: { visitors: defaultVisitorsFallback, viewers: defaultViewersFallback, infersDeaths: false },
+  defaults: { public: defaultPublicFallback, guests: defaultGuestsFallback, infersDeaths: false },
 };
 
 function sameAudience(a: AudienceSettingsView, b: AudienceSettingsView): boolean {
@@ -64,7 +64,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
 /**
  * Who may read the tree without signing in, which an admin turns on, after confirming, or off here, and how living
- * people show to visitors and to viewers, which one Save button sets. Says how many open privacy issues there are, since
+ * people show to the public and to guests, which one Save button sets. Says how many open privacy issues there are, since
  * those may show living people whatever the settings.
  */
 @Component({
@@ -212,38 +212,38 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
               <div class="px-4 pt-4">
                   <hlm-tabs-list>
-                    <button hlmTabsTrigger="visitors" type="button" class="gap-1.5 px-3">
-                      <span>Visitors</span>
-                      <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(visitors().level) }}</span>
+                    <button hlmTabsTrigger="public" type="button" class="gap-1.5 px-3">
+                      <span>Public</span>
+                      <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(publicSettings().level) }}</span>
                     </button>
-                    <button hlmTabsTrigger="viewers" type="button" class="gap-1.5 px-3">
-                      <span>Viewers</span>
-                      <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(viewers().level) }}</span>
+                    <button hlmTabsTrigger="guests" type="button" class="gap-1.5 px-3">
+                      <span>Guests</span>
+                      <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(guests().level) }}</span>
                     </button>
                   </hlm-tabs-list>
               </div>
 
-              @if (!on && activeTab() === 'visitors') {
+              @if (!on && activeTab() === 'public') {
                 <p class="text-muted-foreground px-4 pt-3 text-xs">
-                  Public access is off — visitor settings apply once turned on.
+                  Public access is off — these settings apply once turned on.
                 </p>
               }
 
-              <div hlmTabsContent="visitors" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              <div hlmTabsContent="public" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div class="p-4 lg:col-span-7">
-                  <app-audience-fields audience="Visitors" [memosListed]="memosListed()" [(value)]="visitors" />
+                  <app-audience-fields audience="Public" [memosListed]="memosListed()" [(value)]="publicSettings" />
                 </div>
                 <div class="bg-muted/20 p-4 lg:col-span-5">
-                  <app-audience-preview [value]="visitors()" />
+                  <app-audience-preview [value]="publicSettings()" />
                 </div>
               </div>
 
-              <div hlmTabsContent="viewers" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              <div hlmTabsContent="guests" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div class="p-4 lg:col-span-7">
-                  <app-audience-fields audience="Viewers" [memosListed]="memosListed()" [(value)]="viewers" />
+                  <app-audience-fields audience="Guests" [memosListed]="memosListed()" [(value)]="guests" />
                 </div>
                 <div class="bg-muted/20 p-4 lg:col-span-5">
-                  <app-audience-preview [value]="viewers()" />
+                  <app-audience-preview [value]="guests()" />
                 </div>
               </div>
             </hlm-tabs>
@@ -276,7 +276,7 @@ export class AccessPage implements HasUnsavedChanges {
   protected readonly privacyIssuesWarning = privacyIssuesWarning;
   /** How many open privacy issues there are, or 0 while that is not known. */
   protected readonly openPrivacy = computed(() => this.issueCounts.counts()?.openPrivacy ?? 0);
-  protected readonly activeTab = signal<'visitors' | 'viewers'>('visitors');
+  protected readonly activeTab = signal<'public' | 'guests'>('public');
 
   protected readonly settings = loadOnOpen(() => this.api.adminAccess());
   protected readonly state = this.settings.state;
@@ -285,14 +285,14 @@ export class AccessPage implements HasUnsavedChanges {
     const current = this.state();
     return current.status === 'ready' && current.value.publicAccess;
   });
-  /** How living people show to visitors, as edited here, which Save sends. */
-  protected readonly visitors = linkedSignal<AudienceSettingsView>(() => this.loaded().visitors);
-  /** How living people show to viewers, as edited here, which Save sends. */
-  protected readonly viewers = linkedSignal<AudienceSettingsView>(() => this.loaded().viewers);
-  /** The visitor settings the server last saved or sent, not the edits since. */
-  protected readonly savedVisitors = linkedSignal<AudienceSettingsView>(() => this.loaded().visitors);
-  /** The viewer settings the server last saved or sent, not the edits since. */
-  protected readonly savedViewers = linkedSignal<AudienceSettingsView>(() => this.loaded().viewers);
+  /** How living people show to the public, as edited here, which Save sends. */
+  protected readonly publicSettings = linkedSignal<AudienceSettingsView>(() => this.loaded().public);
+  /** How living people show to guests, as edited here, which Save sends. */
+  protected readonly guests = linkedSignal<AudienceSettingsView>(() => this.loaded().guests);
+  /** The public's settings the server last saved or sent, not the edits since. */
+  protected readonly savedPublic = linkedSignal<AudienceSettingsView>(() => this.loaded().public);
+  /** The guests' settings the server last saved or sent, not the edits since. */
+  protected readonly savedGuests = linkedSignal<AudienceSettingsView>(() => this.loaded().guests);
   /** The recent-deaths number the server last saved or sent, or null while unset. */
   protected readonly savedRecentDeathYears = linkedSignal<number | null>(() => this.loaded().recentDeathYears ?? null);
   /** The recent-deaths field's text, as typed. */
@@ -313,16 +313,16 @@ export class AccessPage implements HasUnsavedChanges {
   /** What the field's text means. */
   protected readonly recentDeaths = computed(() => parseRecentDeathYears(this.recentDeathText()));
   /** Server-defined defaults. */
-  protected readonly defaultVisitors = computed(() => this.loaded().defaults?.visitors ?? defaultVisitorsFallback);
-  protected readonly defaultViewers = computed(() => this.loaded().defaults?.viewers ?? defaultViewersFallback);
+  protected readonly defaultPublic = computed(() => this.loaded().defaults?.public ?? defaultPublicFallback);
+  protected readonly defaultGuests = computed(() => this.loaded().defaults?.guests ?? defaultGuestsFallback);
   protected readonly defaultInfersDeaths = computed(() => this.loaded().defaults?.infersDeaths ?? false);
   /** Whether Issues lists memos about living people under the saved settings. */
-  protected readonly memosListed = computed(() => issuesListMemos(this.savedVisitors(), this.savedViewers()));
+  protected readonly memosListed = computed(() => issuesListMemos(this.savedPublic(), this.savedGuests()));
   /** Whether either audience has edits not yet saved. */
   protected readonly dirty = computed(
     () =>
-      !sameAudience(this.visitors(), this.savedVisitors()) ||
-      !sameAudience(this.viewers(), this.savedViewers()) ||
+      !sameAudience(this.publicSettings(), this.savedPublic()) ||
+      !sameAudience(this.guests(), this.savedGuests()) ||
       this.infersDeaths() !== this.savedInfersDeaths() ||
       !this.recentDeaths().valid ||
       this.recentDeaths().value !== this.savedRecentDeathYears(),
@@ -330,8 +330,8 @@ export class AccessPage implements HasUnsavedChanges {
   /** Whether both audiences currently match the server defaults, inferring deaths does too and the recent-deaths field is empty. */
   protected readonly atDefaults = computed(
     () =>
-      sameAudience(this.visitors(), this.defaultVisitors()) &&
-      sameAudience(this.viewers(), this.defaultViewers()) &&
+      sameAudience(this.publicSettings(), this.defaultPublic()) &&
+      sameAudience(this.guests(), this.defaultGuests()) &&
       this.infersDeaths() === this.defaultInfersDeaths() &&
       this.recentDeathText().trim() === '',
   );
@@ -358,8 +358,8 @@ export class AccessPage implements HasUnsavedChanges {
     if (current.status !== 'ready') {
       return fallback;
     }
-    const { visitors, viewers } = current.value;
-    return { ...current.value, visitors: asAudience(visitors), viewers: asAudience(viewers) };
+    const { public: publicSettings, guests } = current.value;
+    return { ...current.value, public: asAudience(publicSettings), guests: asAudience(guests) };
   }
 
   protected togglePublic(next: boolean, sw: HlmSwitch): void {
@@ -375,8 +375,8 @@ export class AccessPage implements HasUnsavedChanges {
       this.confirmations,
       {
         title: 'Turn on public access?',
-        text: visitorAccessSummary(
-          this.savedVisitors(),
+        text: publicAccessSummary(
+          this.savedPublic(),
           this.openPrivacy(),
           false,
           this.savedInfersDeaths() ? { count: this.inferredDeaths(this.savedRecentDeathYears()) } : null,
@@ -395,8 +395,8 @@ export class AccessPage implements HasUnsavedChanges {
   protected discardLiving(): void {
     this.livingMessage.set(null);
     this.justSaved.set(false);
-    this.visitors.set(this.savedVisitors());
-    this.viewers.set(this.savedViewers());
+    this.publicSettings.set(this.savedPublic());
+    this.guests.set(this.savedGuests());
     this.infersDeaths.set(this.savedInfersDeaths());
     this.recentDeathText.set(String(this.savedRecentDeathYears() ?? ''));
   }
@@ -405,8 +405,8 @@ export class AccessPage implements HasUnsavedChanges {
   protected resetToDefaults(): void {
     this.livingMessage.set(null);
     this.justSaved.set(false);
-    this.visitors.set(this.defaultVisitors());
-    this.viewers.set(this.defaultViewers());
+    this.publicSettings.set(this.defaultPublic());
+    this.guests.set(this.defaultGuests());
     this.infersDeaths.set(this.defaultInfersDeaths());
     this.recentDeathText.set('');
   }
@@ -419,25 +419,25 @@ export class AccessPage implements HasUnsavedChanges {
       return;
     }
     const settings: LivingPeopleSettingsView = {
-      visitors: this.visitors(),
-      viewers: this.viewers(),
+      public: this.publicSettings(),
+      guests: this.guests(),
       recentDeathYears: years.value,
       infersDeaths: this.infersDeaths(),
     };
     const saved = {
-      visitors: this.savedVisitors(),
+      public: this.savedPublic(),
       recentDeathYears: this.savedRecentDeathYears(),
       infersDeaths: this.savedInfersDeaths(),
     };
-    if (this.publicAccess() && showsVisitorsMore(saved, settings)) {
+    if (this.publicAccess() && showsPublicMore(saved, settings)) {
       askToConfirm(
         this.confirmations,
         {
-          title: 'Show visitors more?',
-          text: visitorAccessSummary(
-            settings.visitors,
+          title: 'Show the public more?',
+          text: publicAccessSummary(
+            settings.public,
             0,
-            issuesListMemos(settings.visitors) && !this.memosListed(),
+            issuesListMemos(settings.public) && !this.memosListed(),
             settings.infersDeaths ? { count: this.inferredDeaths(settings.recentDeathYears) } : null,
           ),
           confirmLabel: 'Save',
@@ -452,8 +452,8 @@ export class AccessPage implements HasUnsavedChanges {
   private putLiving(settings: LivingPeopleSettingsView): void {
     this.edit.setLivingPeople(settings).subscribe({
       next: () => {
-        this.savedVisitors.set(settings.visitors);
-        this.savedViewers.set(settings.viewers);
+        this.savedPublic.set(settings.public);
+        this.savedGuests.set(settings.guests);
         this.savedRecentDeathYears.set(settings.recentDeathYears);
         this.savedInfersDeaths.set(settings.infersDeaths);
         this.justSaved.set(true);

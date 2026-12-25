@@ -13,7 +13,7 @@ public sealed record SourceBundle(
     IReadOnlyList<NewCitationFact>? Facts = null,
     IReadOnlyList<NewCitationRelationship>? Relationships = null);
 
-// IsPrivate left out makes a new source public, and leaves a stored one as it is.
+// IsPrivate left out makes a new source not private, and leaves a stored one as it is.
 public sealed record NewSource(string Title, string? Notes = null, IReadOnlyList<NewHolding>? Holdings = null, string? Date = null, bool? IsPrivate = null);
 
 // The changes one call makes to a source: its own values, and its holdings added, changed and removed. Clear takes notes and date.
@@ -39,7 +39,7 @@ public sealed record HoldingDetails(string? Note = null, string? Url = null);
 // A translation of a citation's transcription, in a registered language subtag.
 public sealed record NewCitationTranslation(string Language, string Text);
 
-// IsPrivate left out makes a new citation public, and leaves a stored one as it is.
+// IsPrivate left out makes a new citation not private, and leaves a stored one as it is.
 public sealed record NewCitation(string? Locator = null, string? Notes = null, string? Date = null, IReadOnlyList<NewCitationRepository>? Repositories = null, string? Transcription = null, IReadOnlyList<NewCitationTranslation>? Translations = null, bool? IsPrivate = null);
 
 // A copy of a citation's source at one repository, given by the repository's name or ID. Id names a stored copy and is only for the browser's save.

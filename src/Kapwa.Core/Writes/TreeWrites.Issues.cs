@@ -45,7 +45,7 @@ public partial class TreeWrites
         }
     }
 
-    // Hides a source, citation or memo from visitors and viewers; no other record can be private.
+    // Hides a source, citation or memo from the public and guests; no other record can be private.
     public async Task SetPrivateAsync(string recordType, Guid id, CancellationToken ct)
     {
         RequireRun();

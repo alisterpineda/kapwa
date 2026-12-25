@@ -19,7 +19,7 @@ import {
 } from './list-query';
 
 export interface ListControllerColumn<C extends string, S extends string> extends ListColumnDef<C, S> {
-  /** Optional predicate hiding this column from readers who should not see it (e.g. Status for viewers, Files when off). */
+  /** Optional predicate hiding this column from readers who should not see it (e.g. Status for guests, Files when off). */
   visible?: () => boolean;
 }
 

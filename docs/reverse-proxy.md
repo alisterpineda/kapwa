@@ -155,7 +155,7 @@ Kapwa asks every search engine and crawler to stay out, and no setting changes i
 
 The proxy must pass the header through and must pass `/robots.txt` through to Kapwa, not serve a `robots.txt` of its own in front of it.
 
-Both are requests. Search engines and well-behaved crawlers follow them; a scraper ignores them. Kapwa blocks no bot, and the visitor rate limit (see "Rate limits") slows a scraper without stopping one. So while public access is on, treat whatever visitors can read as published, and set how living people show to visitors with that in mind (README.md, "Access"). A copy that a search engine or an archive took before a setting was tightened stays with them.
+Both are requests. Search engines and well-behaved crawlers follow them; a scraper ignores them. Kapwa blocks no bot, and the visitor rate limit (see "Rate limits") slows a scraper without stopping one. So while public access is on, treat whatever the public can read as published, and set how living people show to the public with that in mind (README.md, "Access"). A copy that a search engine or an archive took before a setting was tightened stays with them.
 
 To refuse named crawlers, do it at the proxy, by `User-Agent`. The names below are examples: replace them with the crawlers you want to refuse.
 
@@ -208,6 +208,6 @@ Both providers need:
 
 - A signing key, such as the authentik Self-signed Certificate, so their tokens are signed RS256. Without one, Authentik signs them HS256 with the client secret, which Kapwa does not accept.
 - The same subject mode, so that a person's web sign-in and their MCP tokens carry the same `sub` and open the same Kapwa user. The default, based on the user's hashed ID, does for both.
-- The `openid` and `profile` scope mappings. The default `profile` mapping sends the user's Authentik group names in a `groups` claim, which Kapwa reads by default, and with "Include claims in id_token" left on, as it is by default, the groups reach Kapwa at web sign-in and in MCP tokens. Set `Oidc__AdminGroup`, `Oidc__EditorGroup` and `Oidc__ViewerGroup` to the Authentik group names exactly, such as `kapwa-admins`.
+- The `openid` and `profile` scope mappings. The default `profile` mapping sends the user's Authentik group names in a `groups` claim, which Kapwa reads by default, and with "Include claims in id_token" left on, as it is by default, the groups reach Kapwa at web sign-in and in MCP tokens. Set `Oidc__AdminGroup`, `Oidc__EditorGroup`, `Oidc__ViewerGroup` and `Oidc__GuestGroup` to the Authentik group names exactly, such as `kapwa-admins`.
 
 The connectors of claude.ai and Claude Desktop run on Anthropic's servers, which fetch Kapwa's `/.well-known/oauth-protected-resource` and Authentik's discovery document and exchange tokens at Authentik's token endpoint from `160.79.104.0/21`. Both Kapwa and Authentik must answer that range: no IP or country block, challenge page or sign-in gate in front of either may stop it. Claude Code connects from your own machine instead.

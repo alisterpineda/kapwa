@@ -67,7 +67,7 @@ public sealed class IssueCheck(
         List<DismissedIssue> dismissed = await db.DismissedIssues.AsNoTracking().OrderBy(d => d.Id).ToListAsync(ct);
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
         AudienceSettings[] masked =
-            [.. new[] { access.Visitors, access.Viewers }.Where(a => a.Level != AudienceSettings.Visible)];
+            [.. new[] { access.Public, access.Guests }.Where(a => a.Level != AudienceSettings.Visible)];
         bool listsPrivacy = masked.Length > 0;
         bool listsFiles = masked.Any(a => a.SourceFiles);
         bool listsMemos = masked.Any(a => a.Memos);

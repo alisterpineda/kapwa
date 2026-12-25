@@ -30,7 +30,7 @@ public static class McpInstructions
         "- get_kinship says how two people are related, with the relationships and the couple each way rests on.\n" +
         "- A url that another citation's copy has is saved, since one page can hold several records. find_issues lists two citations that look like one record loaded twice.\n" +
         "- Update tools change only what the call names. A translation is marked as possibly out of date when the transcription changes after it was saved, until it is given again.\n" +
-        "- find_issues lists what in the tree contradicts itself and what may show a living person to visitors and viewers, for correcting and for the user to decide on.\n" +
+        "- find_issues lists what in the tree contradicts itself and what may show a living person to the public and guests, for correcting and for the user to decide on.\n" +
         "- To store a record's image, call create_media_upload and send the file as the body of a POST to the address it returns, which takes one image and works for ten minutes. attach_media takes the bytes inline as base64, so it suits only an image of a few kilobytes.\n" +
         "\n" +
         "Privacy and safety:\n" +
@@ -40,5 +40,5 @@ public static class McpInstructions
 
     // How living people read to a client, in the instructions and in the descriptions of the reads that return people.
     public const string LivingPeople =
-        "A client acting for a viewer sees living people as the admin's viewer level for living people sets: in full, or by \"Living\" and their surname with their details withheld. A client acting for an editor or an admin sees everyone.";
+        "A client acting for a guest sees living people as the admin's guest level for living people sets: in full, or by \"Living\" and their surname with their details withheld. A client acting for an editor or an admin sees everyone.";
 }

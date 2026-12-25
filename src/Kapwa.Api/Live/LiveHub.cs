@@ -35,7 +35,7 @@ public sealed class LiveHub : Hub
 
 public static class LiveHubEndpoints
 {
-    // Whoever may read the tree may connect, a visitor included while public access is on.
+    // Whoever may read the tree may connect, someone with no session included while public access is on.
     public static IEndpointRouteBuilder MapLiveHub(this IEndpointRouteBuilder app)
     {
         app.MapHub<LiveHub>(LiveHub.Path).RequireAuthorization(KapwaPolicies.TreeRead);

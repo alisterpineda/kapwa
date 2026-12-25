@@ -16,20 +16,20 @@ namespace Kapwa.Tests.Integration.Host;
 public class PrivateRecordReadTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Visitors_and_viewers_get_nothing_of_a_private_record()
+    public async Task The_public_and_guests_get_nothing_of_a_private_record()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await using McpClient editorMcp = await McpTestClient.ConnectAsync(factory, editorToken);
-        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
+        await using McpClient guestMcp = await McpTestClient.ConnectAsync(factory, guestToken);
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("visible"), ct)).StatusCode);
@@ -233,18 +233,18 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             return (page.GetProperty("citationCount").GetInt32(), page.GetProperty("withPlacesWithin").GetProperty("citationCount").GetInt32());
         }
 
-        await AssertReadsAllAsync(visitor, null);
-        await AssertReadsAllAsync(viewerWeb, viewerMcp);
-        Assert.Equal((3, 3), await PlaceCitationsAsync(visitor));
-        Assert.Equal((3, 3), await PlaceCitationsAsync(viewerWeb));
-        Assert.Equal((2, 2, 3, 3), await CountsAsync(visitor));
-        Assert.Equal((2, 2, 3, 3), await CountsAsync(viewerWeb));
+        await AssertReadsAllAsync(anonymous, null);
+        await AssertReadsAllAsync(guestWeb, guestMcp);
+        Assert.Equal((3, 3), await PlaceCitationsAsync(anonymous));
+        Assert.Equal((3, 3), await PlaceCitationsAsync(guestWeb));
+        Assert.Equal((2, 2, 3, 3), await CountsAsync(anonymous));
+        Assert.Equal((2, 2, 3, 3), await CountsAsync(guestWeb));
 
         await EditAsync("update_source", $$$"""{"sourceId": "{{{hiddenSource}}}", "isPrivate": true}""");
         await EditAsync("update_citation", $$$"""{"citationId": "{{{hiddenCitation}}}", "isPrivate": true}""");
         await EditAsync("update_memo", $$$"""{"memoId": "{{{hiddenMemo}}}", "isPrivate": true}""");
 
-        foreach ((HttpClient web, McpClient? mcp) in new[] { (visitor, (McpClient?)null), (viewerWeb, viewerMcp) })
+        foreach ((HttpClient web, McpClient? mcp) in new[] { (anonymous, (McpClient?)null), (guestWeb, guestMcp) })
         {
             foreach (string url in pages)
             {
@@ -278,7 +278,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
 
         foreach (string filter in new[] { $$$"""{"citationId": "{{{hiddenCitation}}}"}""", $$$"""{"sourceId": "{{{hiddenSource}}}"}""" })
         {
-            Assert.Equal(0, (await McpTestClient.CallOkAsync(viewerMcp, "find_memos", filter, ct)).GetProperty("total").GetInt32());
+            Assert.Equal(0, (await McpTestClient.CallOkAsync(guestMcp, "find_memos", filter, ct)).GetProperty("total").GetInt32());
         }
 
         await AssertReadsAllAsync(editorWeb, editorMcp);
@@ -292,11 +292,11 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         await using McpClient editorMcp = await McpTestClient.ConnectAsync(factory, editorToken);
-        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
+        await using McpClient guestMcp = await McpTestClient.ConnectAsync(factory, guestToken);
 
         Guid person = await McpTestClient.CreatePersonAsync(editorMcp, "Pedro Reyes", ct);
         Guid father = await McpTestClient.CreatePersonAsync(editorMcp, "Juan Reyes", ct);
@@ -321,8 +321,8 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
         {
             foreach (JsonElement read in new[]
             {
-                await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{person}", ct),
-                await McpTestClient.GetPersonAsync(viewerMcp, person, ct),
+                await WebTestClient.GetOkAsync(guestWeb, $"/api/persons/{person}", ct),
+                await McpTestClient.GetPersonAsync(guestMcp, person, ct),
             })
             {
                 Assert.DoesNotContain(citation.ToString(), read.GetRawText());
@@ -333,7 +333,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             }
 
             JsonElement row = Assert.Single(
-                (await WebTestClient.GetOkAsync(viewerWeb, "/api/persons/list?unsourced=has", ct)).GetProperty("results").EnumerateArray(),
+                (await WebTestClient.GetOkAsync(guestWeb, "/api/persons/list?unsourced=has", ct)).GetProperty("results").EnumerateArray(),
                 r => r.GetProperty("id").GetGuid() == person);
             Assert.Equal(cited ? 1 : 2, row.GetProperty("unsourcedFacts").GetInt32());
         }

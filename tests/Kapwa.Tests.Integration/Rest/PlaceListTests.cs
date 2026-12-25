@@ -85,26 +85,26 @@ public class PlaceListTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         Seed seed = await SeedAsync(factory, editor, ct);
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
-        // A masked viewer: Ana's birth at Maribojoc is withheld, so only Al's death counts (1 fact, 1 person).
+        // A masked guest: Ana's birth at Maribojoc is withheld, so only Al's death counts (1 fact, 1 person).
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
-        JsonElement viewerList = await WebTestClient.GetOkAsync(viewerWeb, "/api/places/list", ct);
-        JsonElement maribojocViewer = Row(viewerList, seed.Maribojoc);
-        Assert.Equal(1, maribojocViewer.GetProperty("factCount").GetInt32());
-        Assert.Equal(1, maribojocViewer.GetProperty("personCount").GetInt32());
+        JsonElement guestList = await WebTestClient.GetOkAsync(guestWeb, "/api/places/list", ct);
+        JsonElement maribojocGuest = Row(guestList, seed.Maribojoc);
+        Assert.Equal(1, maribojocGuest.GetProperty("factCount").GetInt32());
+        Assert.Equal(1, maribojocGuest.GetProperty("personCount").GetInt32());
 
-        // A masked visitor: the same, Ana's birth is excluded from factCount and personCount.
-        JsonElement visitorList = await WebTestClient.GetOkAsync(anonymous, "/api/places/list", ct);
-        JsonElement maribojocVisitor = Row(visitorList, seed.Maribojoc);
-        Assert.Equal(1, maribojocVisitor.GetProperty("factCount").GetInt32());
-        Assert.Equal(1, maribojocVisitor.GetProperty("personCount").GetInt32());
+        // The public, masked: the same, Ana's birth is excluded from factCount and personCount.
+        JsonElement publicList = await WebTestClient.GetOkAsync(anonymous, "/api/places/list", ct);
+        JsonElement maribojocPublic = Row(publicList, seed.Maribojoc);
+        Assert.Equal(1, maribojocPublic.GetProperty("factCount").GetInt32());
+        Assert.Equal(1, maribojocPublic.GetProperty("personCount").GetInt32());
     }
 
     private sealed record Seed(Guid Philippines, Guid Bohol, Guid Maribojoc);

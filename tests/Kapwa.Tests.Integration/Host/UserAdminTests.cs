@@ -42,6 +42,8 @@ public class UserAdminTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NoContent, (await SetRoleAsync(adminWeb, editor.Id, "viewer", ct)).StatusCode);
         Assert.Equal("viewer", (await WebTestClient.GetOkAsync(editorWeb, "/api/auth/me", ct)).GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await SetRoleAsync(adminWeb, editor.Id, "guest", ct)).StatusCode);
+        Assert.Equal("guest", (await WebTestClient.GetOkAsync(editorWeb, "/api/auth/me", ct)).GetProperty("role").GetString());
 
         Assert.Equal("last_admin", await CodeAsync(await SetRoleAsync(adminWeb, admin.Id, "editor", ct), HttpStatusCode.BadRequest, ct));
         Assert.Equal("invalid_role", await CodeAsync(await SetRoleAsync(adminWeb, editor.Id, "Admin", ct), HttpStatusCode.BadRequest, ct));
@@ -75,11 +77,12 @@ public class UserAdminTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        Guid maria, mark, ana, pedro;
+        Guid maria, gina, mark, ana, pedro;
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             UserService service = scope.ServiceProvider.GetRequiredService<UserService>();
             maria = (await service.CreateAsync("Maria", ct, UserRole.Editor)).Id;
+            gina = (await service.CreateAsync("Gina", ct, UserRole.Guest)).Id;
             mark = (await service.CreateAsync("mark_50%", ct, UserRole.Viewer)).Id;
             ana = (await service.CreateAsync("Ana", ct)).Id;
             pedro = (await service.CreateAsync("Pedro", ct)).Id;
@@ -89,27 +92,28 @@ public class UserAdminTests(PostgresFixture postgres)
 
         // Newest first by default, with every role counted.
         JsonElement all = await WebTestClient.GetOkAsync(web, "/api/admin/users", ct);
-        Assert.Equal(5, all.GetProperty("total").GetInt32());
-        Assert.Equal([pedro, ana, mark, maria, admin.Id], Ids(all));
-        Assert.Equal(new Dictionary<string, int> { ["none"] = 2, ["viewer"] = 1, ["editor"] = 1, ["admin"] = 1 }, RoleCounts(all));
+        Assert.Equal(6, all.GetProperty("total").GetInt32());
+        Assert.Equal([pedro, ana, mark, gina, maria, admin.Id], Ids(all));
+        Assert.Equal(new Dictionary<string, int> { ["none"] = 2, ["guest"] = 1, ["viewer"] = 1, ["editor"] = 1, ["admin"] = 1 }, RoleCounts(all));
 
         // Sorting: by name, by role with most access first, oldest first.
-        Assert.Equal([ana, maria, mark, pedro], (await IdsAsync(web, "sort=name", ct)).Where(id => id != admin.Id));
-        Assert.Equal([admin.Id, maria, mark, pedro, ana], await IdsAsync(web, "sort=role", ct));
-        Assert.Equal([pedro, ana, mark, maria, admin.Id], await IdsAsync(web, "sort=role&dir=desc", ct));
-        Assert.Equal([admin.Id, maria, mark, ana, pedro], await IdsAsync(web, "sort=created&dir=asc", ct));
+        Assert.Equal([ana, gina, maria, mark, pedro], (await IdsAsync(web, "sort=name", ct)).Where(id => id != admin.Id));
+        Assert.Equal([admin.Id, maria, mark, gina, pedro, ana], await IdsAsync(web, "sort=role", ct));
+        Assert.Equal([pedro, ana, gina, mark, maria, admin.Id], await IdsAsync(web, "sort=role&dir=desc", ct));
+        Assert.Equal([admin.Id, maria, gina, mark, ana, pedro], await IdsAsync(web, "sort=created&dir=asc", ct));
 
         // Search ignores case and takes % and _ as themselves; role counts follow the search but not the role filter.
         JsonElement searched = await WebTestClient.GetOkAsync(web, "/api/admin/users?q=MAR&role=editor", ct);
         Assert.Equal([maria], Ids(searched));
-        Assert.Equal(new Dictionary<string, int> { ["none"] = 0, ["viewer"] = 1, ["editor"] = 1, ["admin"] = 0 }, RoleCounts(searched));
+        Assert.Equal(new Dictionary<string, int> { ["none"] = 0, ["guest"] = 0, ["viewer"] = 1, ["editor"] = 1, ["admin"] = 0 }, RoleCounts(searched));
+        Assert.Equal([gina], await IdsAsync(web, "role=guest", ct));
         Assert.Equal([mark], await IdsAsync(web, "q=_50%25", ct));
         Assert.Equal([pedro, ana, admin.Id], await IdsAsync(web, "role=none,admin", ct));
 
         // Paging and 400s.
         JsonElement page2 = await WebTestClient.GetOkAsync(web, "/api/admin/users?pageSize=2&page=2", ct);
-        Assert.Equal([mark, maria], Ids(page2));
-        Assert.Equal(5, page2.GetProperty("total").GetInt32());
+        Assert.Equal([mark, gina], Ids(page2));
+        Assert.Equal(6, page2.GetProperty("total").GetInt32());
         foreach (string bad in new[] { "sort=added", "dir=up", "role=owner", "role=Admin", "page=0", "pageSize=500" })
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await web.GetAsync($"/api/admin/users?{bad}", ct)).StatusCode);

@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 
 using Kapwa.Api.Auth;
+using Kapwa.Core.Model;
+using Kapwa.Tests.Integration.Support;
 
 using Microsoft.Extensions.Logging;
 
@@ -18,6 +20,7 @@ public class GroupRoleTests(PostgresFixture postgres)
         ["Oidc:AdminGroup"] = "admins",
         ["Oidc:EditorGroup"] = "editors",
         ["Oidc:ViewerGroup"] = "viewers",
+        ["Oidc:GuestGroup"] = "guests",
     };
 
     [Fact]
@@ -31,6 +34,8 @@ public class GroupRoleTests(PostgresFixture postgres)
         Assert.Equal("editor", await RoleAfterSignInAsync(factory, "sub-a", "ana", ["editors", "viewers"], ct));
         Assert.Equal("admin", await RoleAfterSignInAsync(factory, "sub-a", "ana", ["editors", "viewers", "admins"], ct));
         Assert.Equal("none", await RoleAfterSignInAsync(factory, "sub-b", "ben", [], ct));
+        Assert.Equal("guest", await RoleAfterSignInAsync(factory, "sub-d", "dee", ["guests"], ct));
+        Assert.Equal("viewer", await RoleAfterSignInAsync(factory, "sub-e", "eve", ["guests", "viewers"], ct));
 
         await using McpClient mcp = await McpTestClient.ConnectAsync(
             factory, factory.JwtIssuer.IssueToken("mcp-c", clientId: "kapwa-mcp", groups: ["staff", "viewers"]));
@@ -57,6 +62,20 @@ public class GroupRoleTests(PostgresFixture postgres)
         CapturingLoggerProvider.LogEntry warning = Assert.Single(
             logs.Entries, e => e.Category == typeof(ExternalLoginService).FullName && e.Level == LogLevel.Warning);
         Assert.Contains("ana", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_guest_group_alone_makes_roles_come_from_groups()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync())
+        {
+            Settings = new Dictionary<string, string?> { ["Oidc:GuestGroup"] = "guests" },
+        };
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
+
+        Assert.True((await WebTestClient.GetOkAsync(web, "/api/admin/users", ct)).GetProperty("rolesFromGroups").GetBoolean());
     }
 
     // Signs the subject in through the callback with the given groups and gives the role the session reads.

@@ -65,6 +65,6 @@ internal static class RecordTypes
 
     internal static string For(Type type) => ByType[type];
 
-    // Whether a record of this type can be hidden from visitors and viewers.
+    // Whether a record of this type can be hidden from the public and guests.
     internal static bool CanBePrivate(string type) => type is Source or Citation or Memo;
 }

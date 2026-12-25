@@ -795,7 +795,7 @@ export interface NewCitationFields {
   locator?: string;
   date?: string;
   notes?: string;
-  /** Hides the citation from visitors and viewers. Left out, a new citation is public and a stored one stays as it is. */
+  /** Hides the citation from the public and guests. Left out, a new citation is not private and a stored one stays as it is. */
   isPrivate?: boolean;
   /** The record's own words, exactly as typed. Left out, a stored citation's transcription is emptied. */
   transcription?: string;
@@ -817,7 +817,7 @@ export interface SourceSave {
   title: string;
   notes: string | null;
   date?: string | null;
-  /** Left out, a new source is public and a stored one stays as it is. */
+  /** Left out, a new source is not private and a stored one stays as it is. */
   isPrivate?: boolean;
 }
 
@@ -1058,7 +1058,7 @@ export interface MemoDetails {
   text: string | null;
   date: string | null;
   state: string | null;
-  /** Left out, a new memo is public and a stored one stays as it is. */
+  /** Left out, a new memo is not private and a stored one stays as it is. */
   isPrivate?: boolean;
 }
 
@@ -1108,7 +1108,7 @@ export interface ReadsView {
   memos: boolean;
 }
 
-/** Whether public access is on and what it gives a visitor, which anyone may ask. */
+/** Whether public access is on and what it gives the public, which anyone may ask. */
 export interface AccessView extends ReadsView {
   publicAccess: boolean;
 }
@@ -1138,26 +1138,26 @@ export interface AudienceSettingsView {
 
 /** Default living-people settings, as defined by the server. */
 export interface LivingPeopleDefaultsView {
-  visitors: AudienceSettingsView;
-  viewers: AudienceSettingsView;
+  public: AudienceSettingsView;
+  guests: AudienceSettingsView;
   infersDeaths: boolean;
 }
 
 /** What the Living people card saves: how living people show to each audience, and who counts as living. */
 export interface LivingPeopleSettingsView {
-  visitors: AudienceSettingsView;
-  viewers: AudienceSettingsView;
+  public: AudienceSettingsView;
+  guests: AudienceSettingsView;
   /** How many years after a death a person still shows as living does, or null while unset. */
   recentDeathYears: number | null;
   /** Whether people whose death is only inferred show in full, not as the living do. */
   infersDeaths: boolean;
 }
 
-/** Public access and how living people show to visitors and to viewers, for an admin. */
+/** Public access and how living people show to the public and to guests, for an admin. */
 export interface AdminAccessView {
   publicAccess: boolean;
-  visitors: AudienceSettingsView;
-  viewers: AudienceSettingsView;
+  public: AudienceSettingsView;
+  guests: AudienceSettingsView;
   /** How many years after a death a person still shows as living does, or null while unset. */
   recentDeathYears: number | null;
   /** Whether people whose death is only inferred show in full, not as the living do. */

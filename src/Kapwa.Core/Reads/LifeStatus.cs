@@ -14,7 +14,7 @@ public static class LifeStatus
     public const string Deceased = "deceased";
 
     // Nothing says either way: no death or burial, no counted birth or baptism date, and nothing that puts the birth long
-    // ago. Viewers and visitors are shown such a person as they are shown the living, since the tree cannot say the person is not.
+    // ago. Guests and the public are shown such a person as they are shown the living, since the tree cannot say the person is not.
     public const string Unknown = "unknown";
     public const string NoDates = "no_dates";
 

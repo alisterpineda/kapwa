@@ -195,8 +195,8 @@ public class IssueTests(PostgresFixture postgres)
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
-        async Task SetLivingAsync(object visitors, object viewers) =>
-            Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, visitors, viewers, ct)).StatusCode);
+        async Task SetLivingAsync(object @public, object guests) =>
+            Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, @public, guests, ct)).StatusCode);
         await SetLivingAsync(Audience("masked"), Audience("visible"));
 
         Task<JsonElement> EditAsync(string tool, string arguments) => McpTestClient.CallOkAsync(mcp, tool, arguments, ct);
@@ -726,11 +726,11 @@ public class IssueTests(PostgresFixture postgres)
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
-        async Task SetVisitorsMaskedAsync(bool sourceFiles) =>
+        async Task SetPublicMaskedAsync(bool sourceFiles) =>
             Assert.Equal(
                 HttpStatusCode.NoContent,
                 (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: sourceFiles), Audience("visible"), ct)).StatusCode);
-        await SetVisitorsMaskedAsync(true);
+        await SetPublicMaskedAsync(true);
 
         Task<JsonElement> EditAsync(string tool, string arguments) => McpTestClient.CallOkAsync(mcp, tool, arguments, ct);
 
@@ -867,11 +867,11 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Contains(issues, i => i.GetProperty("record").GetProperty("id").GetGuid() == musing);
 
         // Source files switched off take their names and notes with them; a citation's images do not depend on the switch.
-        await SetVisitorsMaskedAsync(false);
+        await SetPublicMaskedAsync(false);
         Assert.Equal(Sorted(otherRows), Sorted((await IssuesAsync(factory, web, ct)).Select(Row)));
 
         // Memos switched off take their titles and texts with them.
-        await SetVisitorsAsync(adminWeb, Audience("masked", memos: false), ct);
+        await SetPublicAsync(adminWeb, Audience("masked", memos: false), ct);
         Assert.Equal(
             Sorted([.. otherRows.Where(r => !r.Contains(" | memo | ", StringComparison.Ordinal)), .. fileRows]),
             Sorted((await IssuesAsync(factory, web, ct)).Select(Row)));
@@ -917,7 +917,7 @@ public class IssueTests(PostgresFixture postgres)
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
         // A baptism before the birth, a citation that names a living person, and her name in one source's title and notes.
-        // A new instance masks visitors.
+        // A new instance masks living people from the public.
         Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
         await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
@@ -1105,7 +1105,7 @@ public class IssueTests(PostgresFixture postgres)
         (string adminToken, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, adminToken);
-        await SetVisitorsAsync(web, Audience("masked"), ct);
+        await SetPublicAsync(web, Audience("masked"), ct);
 
         // Living people's names on a repository, and on a source's title and its file, which only the source files switch opens.
         await McpTestClient.CreatePersonAsync(mcp, "Ana Cruz", ct);
@@ -1133,11 +1133,11 @@ public class IssueTests(PostgresFixture postgres)
             ];
         }
 
-        await SetVisitorsAsync(web, Audience("masked", sourceFiles: false), ct);
+        await SetPublicAsync(web, Audience("masked", sourceFiles: false), ct);
         Assert.Equal([Box, Title], await RowsAsync("dismissed"));
-        await SetVisitorsAsync(web, Audience("visible"), ct);
+        await SetPublicAsync(web, Audience("visible"), ct);
         Assert.Empty(await RowsAsync("dismissed"));
-        await SetVisitorsAsync(web, Audience("masked"), ct);
+        await SetPublicAsync(web, Audience("masked"), ct);
         Assert.Equal([FileName, Box, Title], await RowsAsync("dismissed"));
         Assert.Empty(await RowsAsync("open"));
 
@@ -1145,11 +1145,11 @@ public class IssueTests(PostgresFixture postgres)
         async Task NoteAsync(string? notes) => Assert.True((await WebTestClient.SendJsonAsync(
             web, HttpMethod.Put, $"/api/repositories/{repository}", new { name = "Family box", notes, url = (string?)null }, ct)).IsSuccessStatusCode);
 
-        await SetVisitorsAsync(web, Audience("visible"), ct);
+        await SetPublicAsync(web, Audience("visible"), ct);
         await NoteAsync(null);
         Assert.Empty(await RowsAsync("open"));
         await NoteAsync("Kept by Ben Santos.");
-        await SetVisitorsAsync(web, Audience("masked"), ct);
+        await SetPublicAsync(web, Audience("masked"), ct);
         Assert.Equal([Box], await RowsAsync("open"));
         Assert.Equal([FileName, Title], await RowsAsync("dismissed"));
     }
@@ -1165,8 +1165,8 @@ public class IssueTests(PostgresFixture postgres)
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
-        // Visitors do not read memos by default, and a memo no masked audience reads has no issue.
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        // The public does not read memos by default, and a memo no masked audience reads has no issue.
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
 
         Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
@@ -1229,12 +1229,12 @@ public class IssueTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-        using HttpClient visitor = WebTestClient.Anonymous(factory);
-        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        await using McpClient guestMcp = await McpTestClient.ConnectAsync(factory, guestToken);
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
         async Task AssertAnswersAsync(HttpClient web, HttpStatusCode read, HttpStatusCode write)
@@ -1242,11 +1242,11 @@ public class IssueTests(PostgresFixture postgres)
             Assert.Equal(read, (await web.GetAsync("/api/issues", ct)).StatusCode);
             foreach (string action in new[] { "dismiss", "restore", "make-private" })
             {
-                // A visitor has no antiforgery token to send back.
+                // Someone with no session has no antiforgery token to send back.
                 object body = action == "dismiss"
                     ? new { issues = new[] { new ReadIssue("fact_before_birth:gone", "gone") } }
                     : new { keys = new[] { "fact_before_birth:gone" } };
-                HttpResponseMessage answer = web == visitor
+                HttpResponseMessage answer = web == anonymous
                     ? await web.PostAsJsonAsync($"/api/issues/{action}", body, ct)
                     : await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/issues/{action}", body, ct);
                 Assert.Equal(write, answer.StatusCode);
@@ -1255,9 +1255,9 @@ public class IssueTests(PostgresFixture postgres)
 
         await AssertAnswersAsync(editorWeb, HttpStatusCode.OK, HttpStatusCode.OK);
         await AssertAnswersAsync(adminWeb, HttpStatusCode.OK, HttpStatusCode.OK);
-        await AssertAnswersAsync(viewerWeb, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden);
-        await AssertAnswersAsync(visitor, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized);
-        Assert.DoesNotContain("find_issues", (await viewerMcp.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name));
+        await AssertAnswersAsync(guestWeb, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden);
+        await AssertAnswersAsync(anonymous, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized);
+        Assert.DoesNotContain("find_issues", (await guestMcp.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name));
     }
 
     [Fact]
@@ -1277,7 +1277,7 @@ public class IssueTests(PostgresFixture postgres)
 
         static Guid RecordOf(JsonElement issue) => issue.GetProperty("record").GetProperty("id").GetGuid();
 
-        // A baptism before the birth, and three citations naming a living person. A new instance masks visitors.
+        // A baptism before the birth, and three citations naming a living person. A new instance masks living people from the public.
         Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
         await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
@@ -1330,7 +1330,7 @@ public class IssueTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
-        // A baptism before the birth, and a living person named on a citation. A new instance masks visitors.
+        // A baptism before the birth, and a living person named on a citation. A new instance masks living people from the public.
         Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
         await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
@@ -1362,17 +1362,17 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_record_with_an_open_privacy_issue_reads_the_same_to_visitors_and_viewers()
+    public async Task A_record_with_an_open_privacy_issue_reads_the_same_to_the_public_and_guests()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
         Assert.Equal(
             HttpStatusCode.NoContent,
@@ -1386,13 +1386,13 @@ public class IssueTests(PostgresFixture postgres)
         async Task<string> ReadAsync(HttpClient reader) =>
             (await WebTestClient.GetOkAsync(reader, $"/api/citations/{citation}", ct)).GetRawText();
 
-        string visitorBefore = await ReadAsync(visitor);
-        string viewerBefore = await ReadAsync(viewerWeb);
+        string anonymousBefore = await ReadAsync(anonymous);
+        string guestBefore = await ReadAsync(guestWeb);
 
         Assert.Equal("citation_about_living", Assert.Single(await IssuesAsync(factory, web, ct)).GetProperty("kind").GetString());
 
-        Assert.Equal(visitorBefore, await ReadAsync(visitor));
-        Assert.Equal(viewerBefore, await ReadAsync(viewerWeb));
+        Assert.Equal(anonymousBefore, await ReadAsync(anonymous));
+        Assert.Equal(guestBefore, await ReadAsync(guestWeb));
     }
 
     [Fact]
@@ -1404,7 +1404,7 @@ public class IssueTests(PostgresFixture postgres)
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
-        // A baptism before the birth, and a living person named on a citation. A new instance masks visitors.
+        // A baptism before the birth, and a living person named on a citation. A new instance masks living people from the public.
         Guid pedro = await McpTestClient.CreatePersonAsync(mcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(mcp, "birth", "child", pedro, "1892", ct);
         await McpTestClient.AddFactAsync(mcp, "death", "subject", pedro, "1950", ct);
@@ -1437,14 +1437,14 @@ public class IssueTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
-        // Two people baptised before they were born, and a living person named on a citation. A new instance masks visitors.
+        // Two people baptised before they were born, and a living person named on a citation. A new instance masks living people from the public.
         async Task<Guid> BaptisedEarlyAsync(string name)
         {
             Guid person = await McpTestClient.CreatePersonAsync(mcp, name, ct);
@@ -1483,8 +1483,8 @@ public class IssueTests(PostgresFixture postgres)
         await factory.CheckIssuesAsync(ct);
         Assert.Equal((3, 1), await CountsAsync(web));
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewerWeb.GetAsync("/api/issues/counts", ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync("/api/issues/counts", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await guestWeb.GetAsync("/api/issues/counts", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/issues/counts", ct)).StatusCode);
     }
 
     [Fact]
@@ -1497,7 +1497,7 @@ public class IssueTests(PostgresFixture postgres)
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
 
         // A father born after his child, a citation loaded twice, a citation naming living Ana and a source whose title
-        // names her. A new instance masks visitors.
+        // names her. A new instance masks living people from the public.
         async Task<Guid> BornAsync(string name, string born)
         {
             Guid person = await McpTestClient.CreatePersonAsync(mcp, name, ct);

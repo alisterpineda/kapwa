@@ -19,9 +19,9 @@ public class RepositoryListTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         Seed seed = await SeedAsync(factory, editor, ct);
 
         JsonElement all = await WebTestClient.GetOkAsync(web, "/api/repositories/list", ct);
@@ -45,9 +45,9 @@ public class RepositoryListTests(PostgresFixture postgres)
         Assert.Equal([seed.First], await IdsAsync(web, "link=has", ct));
         Assert.Equal([seed.Third, seed.Second], await IdsAsync(web, "link=none", ct));
 
-        // Viewer reads the same repositories.
-        JsonElement viewerAll = await WebTestClient.GetOkAsync(viewerWeb, "/api/repositories/list", ct);
-        Assert.Equal(3, viewerAll.GetProperty("total").GetInt32());
+        // Guest reads the same repositories.
+        JsonElement guestAll = await WebTestClient.GetOkAsync(guestWeb, "/api/repositories/list", ct);
+        Assert.Equal(3, guestAll.GetProperty("total").GetInt32());
 
         // Paging and 400s.
         JsonElement page2 = await WebTestClient.GetOkAsync(web, "/api/repositories/list?pageSize=1&page=2", ct);

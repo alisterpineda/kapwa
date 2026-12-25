@@ -1048,7 +1048,7 @@ export function withStoredRepositoriesFrom(form: CitationForm, read: CitationFor
 
 /**
  * The form as private as the citation is stored now, unless the draft turned the switch itself, so saving a draft never
- * makes public a citation that was made private since.
+ * takes the privacy off a citation that was made private since.
  */
 export function withStoredPrivacyFrom(form: CitationForm, read: CitationForm, wasPrivate: boolean): CitationForm {
   const turned = form.locator.isPrivate !== wasPrivate;

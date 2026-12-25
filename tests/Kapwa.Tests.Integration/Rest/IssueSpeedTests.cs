@@ -36,7 +36,7 @@ public class IssueSpeedTests(PostgresFixture postgres)
             await using KapwaApiFactory factory = new(connectionString);
             (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
             using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
-            await SetVisitorsAsync(web, Audience("masked"), ct);
+            await SetPublicAsync(web, Audience("masked"), ct);
             TestDb db = new(connectionString);
             await FillAsync(db, people, ct);
 

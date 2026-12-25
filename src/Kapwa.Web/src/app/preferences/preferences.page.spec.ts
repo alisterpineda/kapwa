@@ -235,7 +235,7 @@ describe('PreferencesPage', () => {
     expect(root.querySelector('[hlmAlert]')).toBeNull();
   });
 
-  it('sends a visitor to sign in', async () => {
+  it('sends someone with no session to sign in', async () => {
     void harness.navigateByUrl('/preferences');
     (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
     (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: true, memos: true });

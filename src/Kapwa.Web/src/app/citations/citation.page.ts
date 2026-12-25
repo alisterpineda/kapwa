@@ -187,7 +187,7 @@ export class CitationPage {
   protected readonly media = signal<MediaView[]>([]);
   /** The stored citation's source date, kept outside the form so the draft's shape does not change. */
   protected readonly sourceDate = signal<SourceDate>({ date: null });
-  /** Whether visitors and viewers are kept from the stored citation, by its own switch or by its source's. */
+  /** Whether the public and guests are kept from the stored citation, by its own switch or by its source's. */
   protected readonly hidden = signal(false);
   protected readonly uploading = signal(false);
   protected readonly uploadMessage = signal<string | null>(null);

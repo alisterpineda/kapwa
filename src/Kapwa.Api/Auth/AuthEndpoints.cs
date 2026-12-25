@@ -43,7 +43,7 @@ public static class AuthEndpoints
     public static RouteHandlerBuilder RequireWebSession(this RouteHandlerBuilder builder) =>
         builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 
-    // The tree's reads need the role Viewer or above, or public access; refusals answer 401 or 403, never a redirect.
+    // The tree's reads need the role Guest or above, or public access; refusals answer 401 or 403, never a redirect.
     public static RouteHandlerBuilder RequireTreeRead(this RouteHandlerBuilder builder) =>
         builder.RequireAuthorization(KapwaPolicies.TreeRead).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 

@@ -286,7 +286,7 @@ describe('App', () => {
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/admin/users');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
-    (await openRequest(http, (r) => r.url === '/api/admin/users')).flush({ results: [], total: 0, page: 1, pageSize: 50, rolesFromGroups: false, facets: { role: { admin: 0, editor: 0, viewer: 0, none: 0 } } });
+    (await openRequest(http, (r) => r.url === '/api/admin/users')).flush({ results: [], total: 0, page: 1, pageSize: 50, rolesFromGroups: false, facets: { role: { admin: 0, editor: 0, viewer: 0, guest: 0, none: 0 } } });
     await navigation;
     await adminFixture.whenStable();
     adminFixture.detectChanges();
@@ -696,30 +696,30 @@ describe('App', () => {
     expect(root.querySelector('button[aria-label="Account menu"]')).toBeNull();
   });
 
-  it('shows a visitor the record kinds and a Sign in link while public access is on and a user with no role only the name while it is off', async () => {
-    const visitorFixture = TestBed.createComponent(App);
-    const visitorHarness = await RouterTestingHarness.create();
-    const visit = visitorHarness.navigateByUrl('/');
+  it('shows someone with no session the record kinds and a Sign in link while public access is on and a user with no role only the name while it is off', async () => {
+    const publicFixture = TestBed.createComponent(App);
+    const publicHarness = await RouterTestingHarness.create();
+    const visit = publicHarness.navigateByUrl('/');
     (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
     (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: true, memos: true });
     await visit;
-    await visitorFixture.whenStable();
-    visitorFixture.detectChanges();
-    const visitor = visitorFixture.nativeElement as HTMLElement;
-    expect(sidebarItems(visitor).map(([label]) => label)).toEqual(['People', 'Places', 'Memos', 'Citations', 'Sources', 'Repositories', 'Files']);
-    const signIn = Array.from(visitor.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
+    await publicFixture.whenStable();
+    publicFixture.detectChanges();
+    const reader = publicFixture.nativeElement as HTMLElement;
+    expect(sidebarItems(reader).map(([label]) => label)).toEqual(['People', 'Places', 'Memos', 'Citations', 'Sources', 'Repositories', 'Files']);
+    const signIn = Array.from(reader.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
-    expect(visitor.querySelector('button[aria-label="Account menu"]')).toBeNull();
+    expect(reader.querySelector('button[aria-label="Account menu"]')).toBeNull();
     expect(assign).not.toHaveBeenCalled();
 
     TestBed.inject(SessionService).forget();
-    const wait = visitorHarness.navigateByUrl('/places');
+    const wait = publicHarness.navigateByUrl('/places');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u3', userName: 'newcomer', role: 'none' });
     (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
     await wait;
-    await visitorFixture.whenStable();
-    visitorFixture.detectChanges();
-    const waiting = visitor;
+    await publicFixture.whenStable();
+    publicFixture.detectChanges();
+    const waiting = reader;
     expect(TestBed.inject(Router).url).toBe('/waiting');
     expect(waiting.querySelector('hlm-sidebar')).toBeNull();
     expect(sidebarItems(waiting)).toEqual([]);

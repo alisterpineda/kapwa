@@ -28,28 +28,34 @@ public class RoleTests(PostgresFixture postgres)
         await TestTokens.MintAsync(factory, role: UserRole.Admin);
         (string editorToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         (string noneToken, _) = await TestTokens.MintAsync(factory, role: UserRole.None);
 
         await using McpClient editor = await McpTestClient.ConnectAsync(factory, editorToken);
         await using McpClient viewerClient = await McpTestClient.ConnectAsync(factory, viewerToken);
+        await using McpClient guest = await McpTestClient.ConnectAsync(factory, guestToken);
         await using McpClient none = await McpTestClient.ConnectAsync(factory, noneToken);
 
         Assert.Equal(34, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
-        Assert.Equal(
-            [
-                "find_memos", "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source",
-                "search", "who_am_i",
-            ],
-            await ToolNamesAsync(viewerClient));
+        string[] readTools =
+        [
+            "find_memos", "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source",
+            "search", "who_am_i",
+        ];
+        Assert.Equal(readTools, await ToolNamesAsync(viewerClient));
+        Assert.Equal(readTools, await ToolNamesAsync(guest));
         Assert.Equal(["who_am_i"], await ToolNamesAsync(none));
 
         Assert.Equal("editor", await RoleAsync(editor));
         Assert.Equal("viewer", await RoleAsync(viewerClient));
+        Assert.Equal("guest", await RoleAsync(guest));
         Assert.Equal("none", await RoleAsync(none));
 
         await McpTestClient.SearchAsync(viewerClient, """{"kind": "person", "query": "Alagon"}""", ct);
         await Assert.ThrowsAnyAsync<McpException>(() =>
             McpTestClient.CallJsonAsync(viewerClient, "create_person", """{"nameAsWritten": "Antonio Alagon"}""", ct));
+        await Assert.ThrowsAnyAsync<McpException>(() =>
+            McpTestClient.CallJsonAsync(guest, "create_person", """{"nameAsWritten": "Antonio Alagon"}""", ct));
         Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "Persons" """, ct));
         await Assert.ThrowsAnyAsync<McpException>(() =>
             McpTestClient.CallJsonAsync(viewerClient, "delete_citation", $$$"""{"citationId": "{{{Guid.NewGuid()}}}"}""", ct));

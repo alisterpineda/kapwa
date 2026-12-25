@@ -44,16 +44,16 @@ public static class ActorClaims
         Required(user, ClaimTypes.Name),
         Actor.WebClientId);
 
-    // The web actor of a signed-in caller; a visitor reads as the visitor actor, since reads only pass the actor to the read projection.
+    // The web actor of a signed-in caller; a caller with no session reads as the public actor, since reads only pass the actor to the read projection.
     public static Actor ToReadActor(ClaimsPrincipal user) =>
-        user.Identity?.IsAuthenticated == true ? ToWebActor(user) with { Audience = AudienceOf(user) } : Actor.Visitor;
+        user.Identity?.IsAuthenticated == true ? ToWebActor(user) with { Audience = AudienceOf(user) } : Actor.Public;
 
-    // Editors and admins read everything, a viewer reads at the viewer level, and no session or no role reads at the visitor level.
-    public static Audience AudienceOf(ClaimsPrincipal? user) => user is null ? Audience.Visitor : RoleOf(user) switch
+    // Editors and admins read everything, guests and viewers read at the guest level, and no session or no role reads as the public.
+    public static Audience AudienceOf(ClaimsPrincipal? user) => user is null ? Audience.Public : RoleOf(user) switch
     {
         UserRole.Admin or UserRole.Editor => Audience.Full,
-        UserRole.Viewer => Audience.Viewer,
-        _ => Audience.Visitor,
+        UserRole.Guest or UserRole.Viewer => Audience.Guest,
+        _ => Audience.Public,
     };
 
     public static UserRole RoleOf(ClaimsPrincipal user) =>

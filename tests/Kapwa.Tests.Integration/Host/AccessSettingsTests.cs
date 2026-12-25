@@ -15,6 +15,8 @@ using ModelContextProtocol.Client;
 
 using Xunit;
 
+using static Kapwa.Tests.Integration.Support.LivingSettings;
+
 namespace Kapwa.Tests.Integration.Host;
 
 public class AccessSettingsTests(PostgresFixture postgres)
@@ -31,42 +33,44 @@ public class AccessSettingsTests(PostgresFixture postgres)
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
 
-        object hiddenVisitors = new { level = "hidden", sourceFiles = false, givenName = "initial", facts = true };
-        object maskedVisitors = LivingSettings.Audience("masked");
-        object viewers = LivingSettings.Audience("visible");
+        object hiddenPublic = new { level = "hidden", sourceFiles = false, givenName = "initial", facts = true };
+        object maskedPublic = Audience("masked");
+        object guests = Audience("visible");
 
         // Nothing stored yet: the defaults.
         JsonElement defaults = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(defaults.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(defaults.GetProperty("viewers"), "visible", sourceFiles: true, memos: true);
-        AssertAudience(defaults.GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
+        AssertAudience(defaults.GetProperty("guests"), "masked", sourceFiles: true, memos: false);
+        AssertAudience(defaults.GetProperty("public"), "masked", sourceFiles: false, memos: false);
+        AssertAudience(defaults.GetProperty("defaults").GetProperty("guests"), "masked", sourceFiles: true, memos: false);
+        AssertAudience(defaults.GetProperty("defaults").GetProperty("public"), "masked", sourceFiles: false, memos: false);
 
-        // Visitors sent as hidden are saved masked, a field the settings do not have is ignored, and public access on keeps them.
-        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = hiddenVisitors, viewers }, ct)).StatusCode);
+        // A public level sent as hidden is saved as masked, a field the settings do not have is ignored, and public access on keeps both.
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { @public = hiddenPublic, guests }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         JsonElement afterPublic = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.True(afterPublic.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(afterPublic.GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
+        AssertAudience(afterPublic.GetProperty("public"), "masked", sourceFiles: false, memos: false);
 
-        // Public access off, then masked visitors: public access stays off, and defaults stay unchanged.
+        // Public access off, then a masked public level: public access stays off, and defaults stay unchanged.
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = false }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors = maskedVisitors, viewers }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { @public = maskedPublic, guests }, ct)).StatusCode);
         JsonElement afterLiving = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
         Assert.False(afterLiving.GetProperty("publicAccess").GetBoolean());
-        AssertAudience(afterLiving.GetProperty("visitors"), "masked", sourceFiles: true, memos: true);
-        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("visitors"), "masked", sourceFiles: false, memos: false);
-        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("viewers"), "visible", sourceFiles: true, memos: true);
+        AssertAudience(afterLiving.GetProperty("public"), "masked", sourceFiles: true, memos: true);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("public"), "masked", sourceFiles: false, memos: false);
+        AssertAudience(afterLiving.GetProperty("defaults").GetProperty("guests"), "masked", sourceFiles: true, memos: false);
 
-        // Anyone still reads only whether public access is on and what it gives visitors.
+        // Anyone still reads only whether public access is on and what it gives the public.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);
         Assert.Equal(["publicAccess", "sourceFiles", "memos"], open.EnumerateObject().Select(p => p.Name));
 
         // A level the settings do not have, or a missing audience, is refused and stores nothing.
         foreach (object body in new object[]
         {
-            new { visitors = LivingSettings.Audience("secret"), viewers },
-            new { visitors = maskedVisitors, viewers = LivingSettings.Audience("full") },
-            new { visitors = maskedVisitors },
+            new { @public = Audience("secret"), guests },
+            new { @public = maskedPublic, guests = Audience("full") },
+            new { @public = maskedPublic },
         })
         {
             HttpResponseMessage refused = await Put(adminWeb, "/api/admin/access/living", body, ct);
@@ -74,14 +78,14 @@ public class AccessSettingsTests(PostgresFixture postgres)
             Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
 
-        Assert.Equal("masked", (await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct)).GetProperty("visitors").GetProperty("level").GetString());
+        Assert.Equal("masked", (await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct)).GetProperty("public").GetProperty("level").GetString());
 
-        // An editor is forbidden and a visitor is unauthorised.
+        // An editor is forbidden and someone with no session is unauthorised.
         Assert.Equal(HttpStatusCode.Forbidden, (await editorWeb.GetAsync("/api/admin/access", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/admin/access", ct)).StatusCode);
         foreach (string url in new[] { "/api/admin/access", "/api/admin/access/living" })
         {
-            object body = url.EndsWith("living", StringComparison.Ordinal) ? new { visitors = maskedVisitors, viewers } : new { publicAccess = true };
+            object body = url.EndsWith("living", StringComparison.Ordinal) ? new { @public = maskedPublic, guests } : new { publicAccess = true };
             Assert.Equal(HttpStatusCode.Forbidden, (await Put(editorWeb, url, body, ct)).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync(url, body, ct)).StatusCode);
         }
@@ -99,11 +103,11 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         (_, User none) = await TestTokens.MintAsync(factory, role: UserRole.None);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient noneWeb = await WebTestClient.SignedInAsync(factory, none.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
 
@@ -113,14 +117,14 @@ public class AccessSettingsTests(PostgresFixture postgres)
             Assert.Equal((sourceFiles, memos), (told.GetProperty("sourceFiles").GetBoolean(), told.GetProperty("memos").GetBoolean()));
         }
 
-        // Visitors have both switched on and viewers one each way round, while public access is still off.
+        // The public has both switched on and guests one each way round, while public access is still off.
         Assert.Equal(
             HttpStatusCode.NoContent,
-            (await LivingSettings.PutLivingAsync(
-                adminWeb, LivingSettings.Audience("masked"), LivingSettings.Audience("visible", sourceFiles: true, memos: false), ct)).StatusCode);
+            (await PutLivingAsync(
+                adminWeb, Audience("masked"), Audience("visible", sourceFiles: true, memos: false), ct)).StatusCode);
         await AssertReadsAsync(anonymous, "/api/access", false, false);
         await AssertReadsAsync(noneWeb, "/api/auth/me", false, false);
-        await AssertReadsAsync(viewerWeb, "/api/auth/me", true, false);
+        await AssertReadsAsync(guestWeb, "/api/auth/me", true, false);
         await AssertReadsAsync(editorWeb, "/api/auth/me", true, true);
 
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
@@ -129,10 +133,10 @@ public class AccessSettingsTests(PostgresFixture postgres)
 
         Assert.Equal(
             HttpStatusCode.NoContent,
-            (await LivingSettings.PutLivingAsync(
-                adminWeb, LivingSettings.Audience("masked", sourceFiles: false), LivingSettings.Audience("visible", sourceFiles: false), ct)).StatusCode);
+            (await PutLivingAsync(
+                adminWeb, Audience("masked", sourceFiles: false), Audience("visible", sourceFiles: false), ct)).StatusCode);
         await AssertReadsAsync(anonymous, "/api/access", false, true);
-        await AssertReadsAsync(viewerWeb, "/api/auth/me", false, true);
+        await AssertReadsAsync(guestWeb, "/api/auth/me", false, true);
         await AssertReadsAsync(adminWeb, "/api/auth/me", true, true);
     }
 
@@ -144,15 +148,15 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        object visitors = LivingSettings.Audience("masked");
-        object viewers = LivingSettings.Audience("visible");
+        object publicSettings = Audience("masked");
+        object guests = Audience("visible");
 
         async Task<JsonElement> RecentDeathYearsAsync() =>
             (await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct)).GetProperty("recentDeathYears");
 
         Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: 25)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, publicSettings, guests, ct, recentDeathYears: 25)).StatusCode);
         Assert.Equal(25, (await RecentDeathYearsAsync()).GetInt32());
 
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
@@ -160,19 +164,19 @@ public class AccessSettingsTests(PostgresFixture postgres)
 
         foreach (int refused in new[] { 0, 111, -5 })
         {
-            HttpResponseMessage response = await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: refused);
+            HttpResponseMessage response = await PutLivingAsync(adminWeb, publicSettings, guests, ct, recentDeathYears: refused);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal("invalid_value", (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
             Assert.Equal(25, (await RecentDeathYearsAsync()).GetInt32());
         }
 
         // A body without the key unsets it, as does a null.
-        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: 25)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors, viewers }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, publicSettings, guests, ct, recentDeathYears: 25)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { @public = publicSettings, guests }, ct)).StatusCode);
         Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: 25)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, recentDeathYears: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, publicSettings, guests, ct, recentDeathYears: 25)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, publicSettings, guests, ct, recentDeathYears: null)).StatusCode);
         Assert.Equal(JsonValueKind.Null, (await RecentDeathYearsAsync()).ValueKind);
     }
 
@@ -183,8 +187,8 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        object visitors = LivingSettings.Audience("masked");
-        object viewers = LivingSettings.Audience("visible");
+        object publicSettings = Audience("masked");
+        object guests = Audience("visible");
 
         async Task AssertInfersAsync(bool infers)
         {
@@ -195,11 +199,11 @@ public class AccessSettingsTests(PostgresFixture postgres)
         }
 
         await AssertInfersAsync(false);
-        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, visitors, viewers, ct, infersDeaths: true)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, publicSettings, guests, ct, infersDeaths: true)).StatusCode);
         await AssertInfersAsync(true);
         Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         await AssertInfersAsync(true);
-        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { visitors, viewers }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access/living", new { @public = publicSettings, guests }, ct)).StatusCode);
         await AssertInfersAsync(false);
     }
 
@@ -211,10 +215,10 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
 
         // Ana is living; her father, her child and her spouse have died. A citation that names her cites her link to her father.
         Guid ana;
@@ -268,16 +272,16 @@ public class AccessSettingsTests(PostgresFixture postgres)
         // The row holds what an earlier settings page could store: a hidden level beside the fields it had.
         Assert.Equal(
             HttpStatusCode.NoContent,
-            (await LivingSettings.PutLivingAsync(adminWeb, LivingSettings.Audience("masked"), LivingSettings.Audience("visible"), ct)).StatusCode);
+            (await PutLivingAsync(adminWeb, Audience("masked"), Audience("visible"), ct)).StatusCode);
         const string stored = """
             {"publicAccess":false,
-             "visitors":{"level":"masked","givenName":"hidden","surname":"full","facts":false,"relationships":true,"sourceFiles":false},
-             "viewers":{"level":"hidden","givenName":"initial","surname":"hidden","facts":true,"relationships":false,"photo":true,"notes":true,"externalIds":true,"citationsInFull":true,"sourceFiles":true}}
+             "public":{"level":"masked","givenName":"hidden","surname":"full","facts":false,"relationships":true,"sourceFiles":false},
+             "guests":{"level":"hidden","givenName":"initial","surname":"hidden","facts":true,"relationships":false,"photo":true,"notes":true,"externalIds":true,"citationsInFull":true,"sourceFiles":true}}
             """;
         await new TestDb(connectionString).ExecuteAsync(
             """UPDATE "InstanceSettings" SET "Value" = CAST(@value AS jsonb) WHERE "Key" = 'access'""", ct, ("value", stored));
 
-        JsonElement page = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct);
+        JsonElement page = await WebTestClient.GetOkAsync(guestWeb, $"/api/persons/{ana}", ct);
         Assert.Equal("Living Santos", Assert.Single(page.GetProperty("names").EnumerateArray()).GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("female", page.GetProperty("sex").GetString());
         Assert.Equal(
@@ -296,7 +300,7 @@ public class AccessSettingsTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, page.GetProperty("photo").ValueKind);
         Assert.Equal(JsonValueKind.Null, page.GetProperty("untrusted").GetProperty("notes").ValueKind);
 
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, viewerToken);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, guestToken);
         JsonElement people = await McpTestClient.CallOkAsync(client, "get_people", $$$"""{"personIds": ["{{{ana}}}"]}""", ct);
         foreach (string body in new[] { page.GetRawText(), people.GetRawText() })
         {
@@ -305,22 +309,13 @@ public class AccessSettingsTests(PostgresFixture postgres)
         }
 
         JsonElement read = await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/access", ct);
-        Assert.Equal("masked", read.GetProperty("viewers").GetProperty("level").GetString());
+        Assert.Equal("masked", read.GetProperty("guests").GetProperty("level").GetString());
 
         // The row was stored before memos had a setting, so each audience has its own default.
-        Assert.False(read.GetProperty("visitors").GetProperty("memos").GetBoolean());
-        Assert.True(read.GetProperty("viewers").GetProperty("memos").GetBoolean());
+        Assert.False(read.GetProperty("public").GetProperty("memos").GetBoolean());
+        Assert.False(read.GetProperty("guests").GetProperty("memos").GetBoolean());
     }
 
     private static Task<HttpResponseMessage> Put(HttpClient web, string url, object body, CancellationToken ct) =>
         WebTestClient.SendJsonAsync(web, HttpMethod.Put, url, body, ct);
-
-    // An audience reads back as its level and whether it has source files and memos, and nothing else.
-    private static void AssertAudience(JsonElement audience, string level, bool sourceFiles, bool memos)
-    {
-        Assert.Equal(["level", "sourceFiles", "memos"], audience.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(level, audience.GetProperty("level").GetString());
-        Assert.Equal(sourceFiles, audience.GetProperty("sourceFiles").GetBoolean());
-        Assert.Equal(memos, audience.GetProperty("memos").GetBoolean());
-    }
 }

@@ -163,7 +163,7 @@ public class PersonListTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
 
         // She shows by her masked name with nothing drawn from her facts or citations, and no one's life status shows.
         JsonElement all = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
@@ -243,7 +243,7 @@ public class PersonListTests(PostgresFixture postgres)
 
         // A masked audience sees no photo of a living person; the dead are shown in full.
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
         JsonElement withheld = await WebTestClient.GetOkAsync(anonymous, "/api/persons/list", ct);
         Assert.Equal(alKey, PhotoKey(withheld, tree.Al));
         Assert.Null(PhotoKey(withheld, tree.Cy));
@@ -317,7 +317,7 @@ public class PersonListTests(PostgresFixture postgres)
 
         // A masked audience sees no photo of a living person; the dead are shown in full.
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
         Dictionary<Guid, string?> withheld = await KeysAsync(anonymous);
         Assert.Equal(alKey, withheld[tree.Al]);
         Assert.Null(withheld[tree.Cy]);

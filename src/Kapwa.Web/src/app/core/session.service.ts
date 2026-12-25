@@ -7,8 +7,8 @@ import { ReadsView } from './models';
 import { RecordKind } from './record-kinds';
 import { Toasts } from './toasts';
 
-/** What a user may do: an admin and an editor read and write, a viewer reads, and `none` waits for an admin. */
-export type Role = 'admin' | 'editor' | 'viewer' | 'none';
+/** What a user may do: an admin and an editor read and write, a viewer and a guest read, and `none` waits for an admin. */
+export type Role = 'admin' | 'editor' | 'viewer' | 'guest' | 'none';
 
 export interface SessionUser {
   userId: string;
@@ -31,14 +31,14 @@ export class SessionService {
 
   /**
    * Whether an admin has opened the tree to read without a role. It is asked only of someone who has no role to read
-   * with: a visitor with no session, or a user whose role is `none`.
+   * with: someone with no session, or a user whose role is `none`.
    */
   readonly publicAccess = signal(false);
 
-  /** Whether the tree may be read: with a role of viewer or above, or by anyone while public access is on. */
+  /** Whether the tree may be read: with a role of guest or above, or by anyone while public access is on. */
   readonly canRead = computed(() => {
     const role = this.user()?.role;
-    return role === 'viewer' || role === 'editor' || role === 'admin' || this.publicAccess();
+    return role === 'guest' || role === 'viewer' || role === 'editor' || role === 'admin' || this.publicAccess();
   });
 
   /** Whether records may be added, changed and deleted. */
@@ -81,7 +81,7 @@ export class SessionService {
   /**
    * Has the next page opened ask the server who the user is, for when the answer may have changed: a request was
    * refused, or the user comes back to the tab, having perhaps signed out in another. While public access is on, a
-   * request made after that is not refused, only answered as for a visitor.
+   * request made after that is not refused, only answered as for the public.
    */
   forget(): void {
     this.known = false;

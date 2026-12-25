@@ -11,7 +11,7 @@ Kapwa asks every search engine to stay out: a `noindex, nofollow` header on ever
 
 ## The agreed design
 
-- Indexing is its own admin setting, on top of public access. It is off by default, available only while public access is on, and turned off with it. Turning it on asks for confirmation, in words that carry the sentence that search engines and archives may copy what visitors can read and that their copies stay after the settings change.
+- Indexing is its own admin setting, on top of public access. It is off by default, available only while public access is on, and turned off with it. Turning it on asks for confirmation, in words that carry the sentence that search engines and archives may copy what the public can read and that their copies stay after the settings change.
 - It lives in a "Search engines" card between Public access and Living people. Its switch saves at once, and its other fields share a Save.
 - A checkbox per kind of page: People, Places, Sources, Repositories and Citations, all ticked by default. Files and images are never indexable.
 - Only record pages are indexable. Lists, the tree view, search and a person's Citations view (`?view=citations`) always get a `noindex` tag. Masked people are never indexable.
@@ -27,7 +27,7 @@ As found on 2026-12-19:
 
 - The web app has no not-found page and no `**` route.
 - A person read carries no flag saying the person is masked for the reader.
-- `GET /api/access` returns only `publicAccess` and, since 2026-12-24, whether visitors are given source files and memos, so visitors' browsers cannot learn the indexing settings.
+- `GET /api/access` returns only `publicAccess` and, since 2026-12-24, whether the public is given source files and memos, so a browser with no session cannot learn the indexing settings.
 - The `noindex` tag must be added only once a page's outcome is known, never while it loads, since Google may skip rendering a page whose first HTML has `noindex`.
 - `robots.txt` must not disallow `/api` while indexing is on, since Google's renderer reads each page's data from it.
 - A sitemap under `/api` can list pages outside `/api` only because `robots.txt` names it.

@@ -148,7 +148,7 @@ builder.Services.AddAuthorization(o =>
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .RequireAuthenticatedUser());
 
-    // No RequireAuthenticatedUser: the handler lets a visitor through while public access is on.
+    // No RequireAuthenticatedUser: the handler lets a caller with no session through while public access is on.
     o.AddPolicy(KapwaPolicies.TreeRead, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .AddRequirements(new TreeReadRequirement()));

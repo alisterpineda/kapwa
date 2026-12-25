@@ -101,13 +101,13 @@ public class ConcurrentEditTests(PostgresFixture postgres)
             web,
             db => RecordLocks.LockTreeWritesAsync(db, ct),
             () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct),
-            () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access/living", new { visitors = LivingSettings.Audience("visible"), viewers = LivingSettings.Audience("visible") }, ct),
+            () => WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access/living", new { @public = LivingSettings.Audience("visible"), guests = LivingSettings.Audience("visible") }, ct),
             ct);
 
         Assert.All(answers, a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
         JsonElement access = await WebTestClient.GetOkAsync(web, "/api/admin/access", ct);
         Assert.True(access.GetProperty("publicAccess").GetBoolean());
-        Assert.Equal("visible", access.GetProperty("visitors").GetProperty("level").GetString());
+        Assert.Equal("visible", access.GetProperty("public").GetProperty("level").GetString());
     }
 
     [Fact]

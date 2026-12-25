@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 
 using Xunit;
 
@@ -11,10 +12,19 @@ public static class LivingSettings
     public static object Audience(string level, bool sourceFiles = true, bool memos = true) => new { level, sourceFiles, memos };
 
     public static Task<HttpResponseMessage> PutLivingAsync(
-        HttpClient admin, object visitors, object viewers, CancellationToken ct, int? recentDeathYears = null, bool infersDeaths = false) =>
-        WebTestClient.SendJsonAsync(admin, HttpMethod.Put, "/api/admin/access/living", new { visitors, viewers, recentDeathYears, infersDeaths }, ct);
+        HttpClient admin, object @public, object guests, CancellationToken ct, int? recentDeathYears = null, bool infersDeaths = false) =>
+        WebTestClient.SendJsonAsync(admin, HttpMethod.Put, "/api/admin/access/living", new { @public, guests, recentDeathYears, infersDeaths }, ct);
 
-    // Sets the visitors' settings, with viewers at Visible, and checks the admin's save went through.
-    public static async Task SetVisitorsAsync(HttpClient admin, object visitors, CancellationToken ct) =>
-        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(admin, visitors, Audience("visible"), ct)).StatusCode);
+    // Sets the public's settings, with guests at Visible, and checks the admin's save went through.
+    public static async Task SetPublicAsync(HttpClient admin, object @public, CancellationToken ct) =>
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(admin, @public, Audience("visible"), ct)).StatusCode);
+
+    // An audience, stored or read back, is its level and whether it has source files and memos, and nothing else.
+    public static void AssertAudience(JsonElement audience, string level, bool sourceFiles, bool memos)
+    {
+        Assert.Equivalent(new[] { "level", "sourceFiles", "memos" }, audience.EnumerateObject().Select(p => p.Name).ToArray(), strict: true);
+        Assert.Equal(level, audience.GetProperty("level").GetString());
+        Assert.Equal(sourceFiles, audience.GetProperty("sourceFiles").GetBoolean());
+        Assert.Equal(memos, audience.GetProperty("memos").GetBoolean());
+    }
 }

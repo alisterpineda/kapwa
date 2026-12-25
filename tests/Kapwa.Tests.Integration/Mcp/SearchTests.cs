@@ -372,9 +372,9 @@ public class SearchTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (string token, User user) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (string viewerToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await using McpClient viewer = await McpTestClient.ConnectAsync(factory, viewerToken);
+        await using McpClient guest = await McpTestClient.ConnectAsync(factory, guestToken);
         using HttpClient admin = await WebTestClient.SignedInAsync(factory, user.Id);
 
         async Task<Guid> CreateAsync(string given, string surname, string id) =>
@@ -412,12 +412,12 @@ public class SearchTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(
             admin, LivingSettings.Audience("visible"), LivingSettings.Audience("masked"), ct)).StatusCode);
-        Assert.Empty(Ids(await McpTestClient.SearchAsync(viewer, shared, ct)));
+        Assert.Empty(Ids(await McpTestClient.SearchAsync(guest, shared, ct)));
 
         // A masked carrier takes no place under the limit: with Zoe dead, she alone is the hit and nothing is cut off.
         await McpTestClient.AddFactAsync(client, "death", "subject", zoe, "1940", ct);
         JsonElement dead = await McpTestClient.SearchAsync(
-            viewer, """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "limit": 1}""", ct);
+            guest, """{"kind": "person", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}, "limit": 1}""", ct);
         Assert.Equal([zoe], Ids(dead));
         Assert.False(dead.GetProperty("truncated").GetBoolean());
     }

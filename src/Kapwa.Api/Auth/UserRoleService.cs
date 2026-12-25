@@ -60,8 +60,8 @@ public sealed class UserRoleService(KapwaDbContext db, IOptions<GroupOptions> gr
         {
             UserListQuery.ByCreated => ListQuery.OrderByAdded(users, descending, u => u.CreatedAt, u => u.Id),
             UserListQuery.ByName => By(u => u.UserName),
-            // Most access first: admin, editor, viewer, then no access.
-            _ => By(u => u.Role == UserRole.Admin ? 0 : u.Role == UserRole.Editor ? 1 : u.Role == UserRole.Viewer ? 2 : 3),
+            // Most access first: admin, editor, viewer, guest, then no access.
+            _ => By(u => u.Role == UserRole.Admin ? 0 : u.Role == UserRole.Editor ? 1 : u.Role == UserRole.Viewer ? 2 : u.Role == UserRole.Guest ? 3 : 4),
         };
     }
 

@@ -16,7 +16,7 @@ namespace Kapwa.Tests.Integration.Rest;
 
 public class CitationTextSearchTests(PostgresFixture postgres)
 {
-    private sealed record Seeded(KapwaApiFactory Factory, HttpClient Editor, HttpClient Visitor, HttpClient Admin, Guid Fisherman, Guid Plain, Guid Drowned);
+    private sealed record Seeded(KapwaApiFactory Factory, HttpClient Editor, HttpClient Anonymous, HttpClient Admin, Guid Fisherman, Guid Plain, Guid Drowned);
 
     // Three citations. The first holds a transcription and an English translation; the second, of the same source, holds
     // no text; the third sits under a source of its own, names a living person and holds a transcription.
@@ -60,7 +60,7 @@ public class CitationTextSearchTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
         return new Seeded(factory, editorWeb, anonymous, adminWeb, first, second, third);
     }
 
@@ -88,7 +88,7 @@ public class CitationTextSearchTests(PostgresFixture postgres)
         Seeded s = await SeedAsync(ct);
         await using KapwaApiFactory factory = s.Factory;
         using HttpClient editor = s.Editor;
-        using HttpClient visitor = s.Visitor;
+        using HttpClient anonymous = s.Anonymous;
         using HttpClient admin = s.Admin;
 
         foreach (Func<HttpClient, string, CancellationToken, Task<Guid[]>> find in new Func<HttpClient, string, CancellationToken, Task<Guid[]>>[] { SearchAsync, BrowseAsync, AllAsync })
@@ -97,9 +97,9 @@ public class CitationTextSearchTests(PostgresFixture postgres)
             Assert.Equal(Sorted(s.Fisherman, s.Drowned), await find(editor, "fisherman", ct));
             Assert.Equal([s.Drowned], await find(editor, "drowned", ct));
 
-            Assert.Equal(Sorted(s.Fisherman, s.Drowned), await find(s.Visitor, "fisherman", ct));
-            Assert.Equal([s.Drowned], await find(s.Visitor, "drowned", ct));
-            Assert.Equal([s.Drowned], await find(s.Visitor, "chronicle", ct));
+            Assert.Equal(Sorted(s.Fisherman, s.Drowned), await find(s.Anonymous, "fisherman", ct));
+            Assert.Equal([s.Drowned], await find(s.Anonymous, "drowned", ct));
+            Assert.Equal([s.Drowned], await find(s.Anonymous, "chronicle", ct));
         }
     }
 
@@ -110,7 +110,7 @@ public class CitationTextSearchTests(PostgresFixture postgres)
         Seeded s = await SeedAsync(ct);
         await using KapwaApiFactory factory = s.Factory;
         using HttpClient editor = s.Editor;
-        using HttpClient visitor = s.Visitor;
+        using HttpClient anonymous = s.Anonymous;
         using HttpClient admin = s.Admin;
 
         JsonElement found = await WebTestClient.GetOkAsync(editor, "/api/citations/list?q=fisherman", ct);
@@ -118,9 +118,9 @@ public class CitationTextSearchTests(PostgresFixture postgres)
         Assert.Equal(2, found.GetProperty("total").GetInt32());
         Assert.Equal([s.Fisherman], IdsOf(await WebTestClient.GetOkAsync(editor, "/api/citations/list?q=FILIUM%20legitimum", ct)));
 
-        JsonElement visited = await WebTestClient.GetOkAsync(visitor, "/api/citations/list?q=fisherman", ct);
-        Assert.Equal(Sorted(s.Fisherman, s.Drowned), IdsOf(visited));
-        Assert.Equal(2, visited.GetProperty("total").GetInt32());
-        Assert.Equal([s.Drowned], IdsOf(await WebTestClient.GetOkAsync(visitor, "/api/citations/list?q=drowned", ct)));
+        JsonElement answered = await WebTestClient.GetOkAsync(anonymous, "/api/citations/list?q=fisherman", ct);
+        Assert.Equal(Sorted(s.Fisherman, s.Drowned), IdsOf(answered));
+        Assert.Equal(2, answered.GetProperty("total").GetInt32());
+        Assert.Equal([s.Drowned], IdsOf(await WebTestClient.GetOkAsync(anonymous, "/api/citations/list?q=drowned", ct)));
     }
 }

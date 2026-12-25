@@ -159,7 +159,7 @@ public class KinshipTests(PostgresFixture postgres)
         HttpResponseMessage married = await WebTestClient.SendJsonAsync(
             tree.Editor, HttpMethod.Post, $"/api/persons/{husband}/facts", new { type = Vocabulary.Marriage, date = "1900", otherPersonId = wife, citations }, ct);
         Assert.Equal(HttpStatusCode.OK, married.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await tree.Viewer.GetAsync($"/api/citations/{citationId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await tree.Guest.GetAsync($"/api/citations/{citationId}", ct)).StatusCode);
 
         JsonElement son = Assert.Single((await tree.KinshipAsync(husband, child, ct)).GetProperty("connections").EnumerateArray());
         Assert.False(son.GetProperty("toOther")[0].GetProperty("links")[0].GetProperty("unsourced").GetBoolean());
@@ -179,10 +179,10 @@ public class KinshipTests(PostgresFixture postgres)
 
         foreach (string url in new[] { $"/api/persons/{Guid.NewGuid()}/kinship?to={child}", $"/api/persons/{child}/kinship?to={Guid.NewGuid()}" })
         {
-            await RefusedAsync(tree.Viewer, url, HttpStatusCode.NotFound, "person_not_found", ct);
+            await RefusedAsync(tree.Guest, url, HttpStatusCode.NotFound, "person_not_found", ct);
         }
 
-        await RefusedAsync(tree.Viewer, $"/api/persons/{child}/kinship?to={child}", HttpStatusCode.BadRequest, "invalid_value", ct);
+        await RefusedAsync(tree.Guest, $"/api/persons/{child}/kinship?to={child}", HttpStatusCode.BadRequest, "invalid_value", ct);
 
         JsonElement preview = await WebTestClient.GetOkAsync(tree.Editor, $"/api/persons/{duplicate}/merge-preview?into={child}", ct);
         HttpResponseMessage merged = await WebTestClient.SendJsonAsync(
@@ -197,7 +197,7 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.Equal(child, answer.GetProperty("otherPersonId").GetGuid());
         Assert.Equal("son", Assert.Single(answer.GetProperty("connections").EnumerateArray()).GetProperty("kin").GetString());
         Assert.Equal(child, (await tree.KinshipAsync(duplicate, parent, ct)).GetProperty("personId").GetGuid());
-        await RefusedAsync(tree.Viewer, $"/api/persons/{child}/kinship?to={duplicate}", HttpStatusCode.BadRequest, "invalid_value", ct);
+        await RefusedAsync(tree.Guest, $"/api/persons/{child}/kinship?to={duplicate}", HttpStatusCode.BadRequest, "invalid_value", ct);
 
         using HttpClient anonymous = WebTestClient.Anonymous(tree.Factory);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/persons/{parent}/kinship?to={child}", ct)).StatusCode);
@@ -244,16 +244,21 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
     }
 
-    // The tree of an instance, which its editor writes and its viewer reads.
+    // The tree of an instance, which its editor writes and its guest reads, living people in full.
     private sealed class Tree(TestInstance instance) : IAsyncDisposable
     {
         public KapwaApiFactory Factory => instance.Factory;
 
         public HttpClient Editor => instance.Editor;
 
-        public HttpClient Viewer => instance.Viewer;
+        public HttpClient Guest => instance.Guest;
 
-        public static async Task<Tree> CreateAsync(PostgresFixture postgres) => new(await TestInstance.CreateAsync(postgres));
+        public static async Task<Tree> CreateAsync(PostgresFixture postgres)
+        {
+            TestInstance instance = await TestInstance.CreateAsync(postgres);
+            await LivingSettings.SetPublicAsync(instance.Admin, LivingSettings.Audience("masked"), TestContext.Current.CancellationToken);
+            return new(instance);
+        }
 
         public Task<Guid> PersonAsync(string name, string sex, CancellationToken ct) => instance.PersonAsync(name, sex, ct);
 
@@ -286,7 +291,7 @@ public class KinshipTests(PostgresFixture postgres)
         }
 
         public Task<JsonElement> KinshipAsync(Guid personId, Guid otherPersonId, CancellationToken ct) =>
-            WebTestClient.GetOkAsync(Viewer, $"/api/persons/{personId}/kinship?to={otherPersonId}", ct);
+            WebTestClient.GetOkAsync(Guest, $"/api/persons/{personId}/kinship?to={otherPersonId}", ct);
 
         public ValueTask DisposeAsync() => instance.DisposeAsync();
     }

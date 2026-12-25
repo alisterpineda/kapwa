@@ -2,7 +2,7 @@ using System.Security.Claims;
 
 namespace Kapwa.Api.Auth;
 
-// The identity provider's groups that give a role, bound from the Oidc section. With none of the three
+// The identity provider's groups that give a role, bound from the Oidc section. With none of the four
 // groups set, roles are set by an admin instead.
 public sealed class GroupOptions
 {
@@ -16,10 +16,13 @@ public sealed class GroupOptions
 
     public string? ViewerGroup { get; set; }
 
+    public string? GuestGroup { get; set; }
+
     public bool Configured =>
         !string.IsNullOrWhiteSpace(AdminGroup)
         || !string.IsNullOrWhiteSpace(EditorGroup)
-        || !string.IsNullOrWhiteSpace(ViewerGroup);
+        || !string.IsNullOrWhiteSpace(ViewerGroup)
+        || !string.IsNullOrWhiteSpace(GuestGroup);
 
     public IReadOnlyCollection<string> GroupsOf(ClaimsPrincipal? principal) =>
         principal is null

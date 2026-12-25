@@ -25,10 +25,10 @@ public class MemoListTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         Seed seed = await SeedAsync(factory, editor, ct);
 
         // Added in this order; by title they read third, first, second, and by date second, first.
@@ -139,18 +139,18 @@ public class MemoListTests(PostgresFixture postgres)
             Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
         }
 
-        // A viewer from whom living people are masked counts and finds the memo that links to one, though not by that person.
+        // A guest from whom living people are masked counts and finds the memo that links to one, though not by that person.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("masked"), ct)).StatusCode);
 
-        JsonElement seen = await ListAsync(viewerWeb, "");
+        JsonElement seen = await ListAsync(guestWeb, "");
         Assert.Equal([third, second, first], Ids(seen));
         Assert.Equal(3, seen.GetProperty("total").GetInt32());
         foreach (string query in new[] { "q=penaranda", $"repositoryId={seed.Repository}" })
         {
-            Assert.Equal([third], Ids(await ListAsync(viewerWeb, query)));
+            Assert.Equal([third], Ids(await ListAsync(guestWeb, query)));
         }
 
-        Assert.Equal(0, (await ListAsync(viewerWeb, $"personId={seed.Living}")).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await ListAsync(guestWeb, $"personId={seed.Living}")).GetProperty("total").GetInt32());
     }
 
     // A parent and a child who have died, the child's occupation, the relationship between them, a citation naming the

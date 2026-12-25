@@ -28,6 +28,7 @@ IResourceBuilder<Aspire.Hosting.Dotnet.DotnetProjectResource> api = builder.AddD
     .WithEnvironment("Oidc__AdminGroup", "kapwa-admins")
     .WithEnvironment("Oidc__EditorGroup", "kapwa-editors")
     .WithEnvironment("Oidc__ViewerGroup", "kapwa-viewers")
+    .WithEnvironment("Oidc__GuestGroup", "kapwa-guests")
     .WithEnvironment("McpAuth__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/kapwa"))
     .WithEnvironment("McpAuth__Audience", "kapwa-mcp")
     .WithHttpHealthCheck("/health");

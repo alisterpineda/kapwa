@@ -58,7 +58,7 @@ const adminOpenKey = 'kapwa.sidebar.admin';
  * The frame around every page: for whoever may read the tree, a sidebar that collapses to its icons, with the site's
  * name, one item for each kind of record, in groups, which leads to the list of them, the number of open issues beside
  * Issues, for an admin an item that opens to the admin's pages, and, in its footer, the user's menu, which leads to
- * the user's preferences, chooses the theme and signs out, or for a visitor with no session a link to sign in; and
+ * the user's preferences, chooses the theme and signs out, or for someone with no session a link to sign in; and
  * beside it the page under a header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens
  * too. The palette's actions add a person or a citation; otherwise each list page has the button for its own kind.
  * For someone who may not read the tree, signed out or waiting for an admin to give them a role, there is no sidebar,
@@ -284,7 +284,7 @@ export class App {
     }
   }
 
-  /** The address that signs a visitor in and brings them back to the page that is open. */
+  /** The address that signs in someone with no session and brings them back to the page that is open. */
   protected signInHref(): string {
     return signInUrl(returnTarget(this.location, isDevMode()));
   }

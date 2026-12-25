@@ -70,7 +70,7 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         }
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
 
         // L is a box named "Living" with nothing from their facts, and I hangs under it.
         JsonElement fromG = await WebTestClient.GetOkAsync(anonymous, $"/api/persons/{g}/descendants?generations=2", ct);
@@ -106,15 +106,15 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_viewer_sees_a_masked_spouses_couple_marks_without_date_or_kind()
+    public async Task A_guest_sees_a_masked_spouses_couple_marks_without_date_or_kind()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
 
         // Pedro died in 2010; Ana, born 1960, is living. They married in 1985 and had no children.
         Guid pedro;
@@ -137,10 +137,10 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 ct);
         }
 
-        // Masked to viewers: the couple stays, with its marriage mark and no date or kind.
+        // Masked to guests: the couple stays, with its marriage mark and no date or kind.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         string url = $"/api/persons/{pedro}/descendants";
-        JsonElement masked = Assert.Single((await WebTestClient.GetOkAsync(viewerWeb, url, ct)).GetProperty("root").GetProperty("families").EnumerateArray());
+        JsonElement masked = Assert.Single((await WebTestClient.GetOkAsync(guestWeb, url, ct)).GetProperty("root").GetProperty("families").EnumerateArray());
         Assert.Equal("couple", masked.GetProperty("kind").GetString());
         Assert.Equal(ana, Assert.Single(masked.GetProperty("coParents").EnumerateArray()).GetProperty("personId").GetGuid());
         Assert.Equal("spouse", masked.GetProperty("couple").GetProperty("relation").GetString());
@@ -157,15 +157,15 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_viewer_sees_no_marks_on_a_couple_of_two_masked_people_and_no_such_couple_without_children()
+    public async Task A_guest_sees_no_marks_on_a_couple_of_two_masked_people_and_no_such_couple_without_children()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
 
         // Pedro died in 2010; his daughter Ana, born 1960, Bob, born 1958, and Dan, born 1965, are living. Ana married Bob
         // in 1985 and divorced him in 2001, with no children; she married Dan in 2003, and their daughter Carla was born in 2005.
@@ -215,11 +215,11 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 ct);
         }
 
-        // Masked to viewers: Ana's couple with Dan keeps its family, its relation and Carla, and shows no mark
+        // Masked to guests: Ana's couple with Dan keeps its family, its relation and Carla, and shows no mark
         // at all; her couple with Bob, which has no children, is left out, as her page leaves it out.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
         string url = $"/api/persons/{pedro}/descendants?generations=2";
-        JsonElement masked = Assert.Single(ChildOf((await WebTestClient.GetOkAsync(viewerWeb, url, ct)).GetProperty("root")).GetProperty("families").EnumerateArray());
+        JsonElement masked = Assert.Single(ChildOf((await WebTestClient.GetOkAsync(guestWeb, url, ct)).GetProperty("root")).GetProperty("families").EnumerateArray());
         Assert.Equal("couple", masked.GetProperty("kind").GetString());
         Assert.Equal(dan, Assert.Single(masked.GetProperty("coParents").EnumerateArray()).GetProperty("personId").GetGuid());
         Assert.Equal("spouse", masked.GetProperty("couple").GetProperty("relation").GetString());
@@ -227,7 +227,7 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         Assert.Equal(carla, Assert.Single(masked.GetProperty("children").EnumerateArray()).GetProperty("person").GetProperty("personId").GetGuid());
 
         // Both of Ana's couples are with a masked person, so her page lists neither.
-        Assert.Empty((await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct)).GetProperty("couples").EnumerateArray());
+        Assert.Empty((await WebTestClient.GetOkAsync(guestWeb, $"/api/persons/{ana}", ct)).GetProperty("couples").EnumerateArray());
 
         // The admin sees both couples, with their marks.
         JsonElement fullAna = ChildOf((await WebTestClient.GetOkAsync(adminWeb, url, ct)).GetProperty("root"));
@@ -246,9 +246,9 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
 
         // Pedro died in 2010 and was married to Rosa; Ana is his daughter. Ana is married to Dan, and their daughter
         // is Carla. Eva is married to Finn, with no children. Everyone but Pedro is living.
@@ -302,7 +302,7 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                 .GetProperty("connections").EnumerateArray().Select(c => c.GetProperty("kin").GetString())];
 
         // The path runs through Ana, and both she and Carla are masked on it.
-        JsonElement down = await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{pedro}/kinship?to={carla}", ct);
+        JsonElement down = await WebTestClient.GetOkAsync(guestWeb, $"/api/persons/{pedro}/kinship?to={carla}", ct);
         Assert.Equal("granddaughter", Assert.Single(down.GetProperty("connections").EnumerateArray()).GetProperty("kin").GetString());
         Dictionary<Guid, JsonElement> people = down.GetProperty("people").EnumerateArray().ToDictionary(p => p.GetProperty("personId").GetGuid());
         Assert.Equal(new[] { pedro, ana, carla }.Order(), people.Keys.Order());
@@ -313,13 +313,13 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         Assert.NotEqual(JsonValueKind.Null, people[pedro].GetProperty("life").ValueKind);
 
         // A couple of two masked people is not used; with a child they are linked through the child.
-        Assert.Empty(await KinAsync(viewerWeb, eva, finn));
+        Assert.Empty(await KinAsync(guestWeb, eva, finn));
         Assert.Equal(["husband"], await KinAsync(adminWeb, eva, finn));
-        Assert.Equal(["child's father"], await KinAsync(viewerWeb, ana, dan));
+        Assert.Equal(["child's father"], await KinAsync(guestWeb, ana, dan));
         Assert.Equal(["husband"], await KinAsync(adminWeb, ana, dan));
 
         // One of the two is not masked.
-        Assert.Equal(["wife"], await KinAsync(viewerWeb, pedro, rosa));
+        Assert.Equal(["wife"], await KinAsync(guestWeb, pedro, rosa));
         Assert.Equal(["wife"], await KinAsync(adminWeb, pedro, rosa));
     }
 

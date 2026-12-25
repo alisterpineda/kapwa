@@ -17,13 +17,14 @@ public class PreferencesTests(PostgresFixture postgres)
         await using TestInstance instance = await TestInstance.CreateAsync(postgres);
         TestDb testDb = new(instance.ConnectionString);
         Guid person = await instance.PersonAsync("Ana Cruz", "female", ct);
+        await SetPublicAsync(instance.Admin, Audience("masked"), ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Viewer, person, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, person, ct)).StatusCode);
 
-        JsonElement chosen = await ChosenAsync(instance.Viewer, ct);
+        JsonElement chosen = await ChosenAsync(instance.Guest, ct);
         Assert.Equal(person, chosen.GetProperty("personId").GetGuid());
         Assert.Equal("Ana Cruz", chosen.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
-        Assert.Equal(person, await SessionPersonIdAsync(instance.Viewer, ct));
+        Assert.Equal(person, await SessionPersonIdAsync(instance.Guest, ct));
         Assert.Equal(JsonValueKind.Null, (await ChosenAsync(instance.Editor, ct)).ValueKind);
         Assert.Null(await SessionPersonIdAsync(instance.Editor, ct));
 
@@ -33,13 +34,13 @@ public class PreferencesTests(PostgresFixture postgres)
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "UserPreferences" """, ct));
 
         HttpResponseMessage forged = await WebTestClient.SendAsync(
-            instance.Viewer, HttpMethod.Put, "/api/preferences/self", JsonContent.Create(new { personId = (Guid?)null }), withToken: false, ct);
+            instance.Guest, HttpMethod.Put, "/api/preferences/self", JsonContent.Create(new { personId = (Guid?)null }), withToken: false, ct);
         Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
-        Assert.Equal(person, await SessionPersonIdAsync(instance.Viewer, ct));
+        Assert.Equal(person, await SessionPersonIdAsync(instance.Guest, ct));
 
-        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Viewer, null, ct)).StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await ChosenAsync(instance.Viewer, ct)).ValueKind);
-        Assert.Null(await SessionPersonIdAsync(instance.Viewer, ct));
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, null, ct)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await ChosenAsync(instance.Guest, ct)).ValueKind);
+        Assert.Null(await SessionPersonIdAsync(instance.Guest, ct));
 
         using HttpClient anonymous = WebTestClient.Anonymous(instance.Factory);
         foreach (bool publicAccess in new[] { false, true })
@@ -57,7 +58,7 @@ public class PreferencesTests(PostgresFixture postgres)
         await using TestInstance instance = await TestInstance.CreateAsync(postgres);
         Guid duplicate = await instance.PersonAsync("Ana Cruz", "female", ct);
         Guid kept = await instance.PersonAsync("Ana Santos Cruz", "female", ct);
-        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Viewer, duplicate, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, duplicate, ct)).StatusCode);
 
         JsonElement preview = await WebTestClient.GetOkAsync(instance.Editor, $"/api/persons/{duplicate}/merge-preview?into={kept}", ct);
         HttpResponseMessage merged = await WebTestClient.SendJsonAsync(
@@ -68,8 +69,8 @@ public class PreferencesTests(PostgresFixture postgres)
             ct);
         Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
 
-        Assert.Equal(kept, (await ChosenAsync(instance.Viewer, ct)).GetProperty("personId").GetGuid());
-        Assert.Equal(kept, await SessionPersonIdAsync(instance.Viewer, ct));
+        Assert.Equal(kept, (await ChosenAsync(instance.Guest, ct)).GetProperty("personId").GetGuid());
+        Assert.Equal(kept, await SessionPersonIdAsync(instance.Guest, ct));
 
         // A merged person's ID chooses the person kept.
         Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Editor, duplicate, ct)).StatusCode);
@@ -79,12 +80,12 @@ public class PreferencesTests(PostgresFixture postgres)
             HttpStatusCode.NoContent,
             (await WebTestClient.SendJsonAsync(instance.Editor, HttpMethod.Delete, $"/api/persons/{kept}", null, ct)).StatusCode);
 
-        Assert.Equal(JsonValueKind.Null, (await ChosenAsync(instance.Viewer, ct)).ValueKind);
-        Assert.Null(await SessionPersonIdAsync(instance.Viewer, ct));
+        Assert.Equal(JsonValueKind.Null, (await ChosenAsync(instance.Guest, ct)).ValueKind);
+        Assert.Null(await SessionPersonIdAsync(instance.Guest, ct));
     }
 
     [Fact]
-    public async Task A_viewer_reads_their_own_living_person_by_the_masked_name()
+    public async Task A_guest_reads_their_own_living_person_by_the_masked_name()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using TestInstance instance = await TestInstance.CreateAsync(postgres);
@@ -93,9 +94,9 @@ public class PreferencesTests(PostgresFixture postgres)
             HttpStatusCode.NoContent,
             (await PutLivingAsync(instance.Admin, Audience("visible"), Audience("masked"), ct)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Viewer, person, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, person, ct)).StatusCode);
 
-        JsonElement chosen = await ChosenAsync(instance.Viewer, ct);
+        JsonElement chosen = await ChosenAsync(instance.Guest, ct);
         Assert.Equal(person, chosen.GetProperty("personId").GetGuid());
         Assert.StartsWith("Living", chosen.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(JsonValueKind.Null, chosen.GetProperty("life").ValueKind);

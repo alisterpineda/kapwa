@@ -214,9 +214,9 @@ public class AssociationTests(PostgresFixture postgres)
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User owner) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, owner.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         Actor actor = new(owner.Id, owner.UserName!, "test");
 
         // Ana is living; Berto died long ago.
@@ -262,13 +262,13 @@ public class AssociationTests(PostgresFixture postgres)
 
         // Living people masked: Ana by her masked name, and no notes.
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("visible"), Audience("masked"), ct)).StatusCode);
-        JsonElement masked = AssociationRecord(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{berto}", ct));
+        JsonElement masked = AssociationRecord(await WebTestClient.GetOkAsync(guestWeb, $"/api/persons/{berto}", ct));
         Assert.Equal(ana, masked.GetProperty("otherPerson").GetProperty("personId").GetGuid());
         Assert.Equal("Living Santos", masked.GetProperty("otherPerson").GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(JsonValueKind.Null, masked.GetProperty("untrusted").GetProperty("notes").ValueKind);
 
         // Ana's own page, masked: the record to Berto stays, without its notes or citations.
-        JsonElement own = AssociationRecord(await WebTestClient.GetOkAsync(viewerWeb, $"/api/persons/{ana}", ct));
+        JsonElement own = AssociationRecord(await WebTestClient.GetOkAsync(guestWeb, $"/api/persons/{ana}", ct));
         Assert.Equal(berto, own.GetProperty("otherPerson").GetProperty("personId").GetGuid());
         Assert.Equal(JsonValueKind.Null, own.GetProperty("untrusted").GetProperty("notes").ValueKind);
         Assert.Empty(own.GetProperty("citations").EnumerateArray());

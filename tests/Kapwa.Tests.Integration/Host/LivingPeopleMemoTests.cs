@@ -81,7 +81,7 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
         Assert.Equal(
             HttpStatusCode.NoContent,
             (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
-        await SetVisitorsAsync(adminWeb, Audience("masked"), ct);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
 
         Task<JsonElement> ReadAsync(HttpClient web, Guid id) => WebTestClient.GetOkAsync(web, $"/api/memos/{id}", ct);
 
@@ -135,13 +135,13 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string guestToken, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
-        using HttpClient visitor = WebTestClient.Anonymous(factory);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await using McpClient editorMcp = await McpTestClient.ConnectAsync(factory, editorToken);
-        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
+        await using McpClient guestMcp = await McpTestClient.ConnectAsync(factory, guestToken);
 
         Guid person = await McpTestClient.CreatePersonAsync(editorMcp, "Pedro Reyes", ct);
         await McpTestClient.AddFactAsync(editorMcp, "death", "subject", person, "1900", ct);
@@ -163,23 +163,30 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
             Assert.Equal(reads ? 1 : 0, found.GetProperty("results").GetArrayLength());
         }
 
-        // The defaults: viewers read memos and visitors do not.
-        await AssertReadsAsync(visitor, false);
-        await AssertReadsAsync(viewerWeb, true);
+        // The defaults: neither the public nor guests read memos.
+        await AssertReadsAsync(anonymous, false);
+        await AssertReadsAsync(guestWeb, false);
+
+        // Guests are given them, and the public is still not.
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false, memos: false), Audience("masked"), ct)).StatusCode);
+        await AssertReadsAsync(anonymous, false);
+        await AssertReadsAsync(guestWeb, true);
 
         // The switch is its own, also where living people are Visible.
         Assert.Equal(
             HttpStatusCode.NoContent,
             (await PutLivingAsync(adminWeb, Audience("visible"), Audience("visible", memos: false), ct)).StatusCode);
-        await AssertReadsAsync(visitor, true);
-        await AssertReadsAsync(viewerWeb, false);
-        await McpTestClient.AssertRefusedAsync(viewerMcp, "get_memo", $$$"""{"memoId": "{{{memo}}}"}""", "memo_not_found", ct);
-        Assert.Equal(0, (await McpTestClient.CallOkAsync(viewerMcp, "find_memos", "{}", ct)).GetProperty("total").GetInt32());
+        await AssertReadsAsync(anonymous, true);
+        await AssertReadsAsync(guestWeb, false);
+        await McpTestClient.AssertRefusedAsync(guestMcp, "get_memo", $$$"""{"memoId": "{{{memo}}}"}""", "memo_not_found", ct);
+        Assert.Equal(0, (await McpTestClient.CallOkAsync(guestMcp, "find_memos", "{}", ct)).GetProperty("total").GetInt32());
 
         // Settings sent without it open no memos.
         object without = new { level = "visible", sourceFiles = true };
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, without, without, ct)).StatusCode);
-        await AssertReadsAsync(visitor, false);
+        await AssertReadsAsync(anonymous, false);
         await AssertReadsAsync(editorWeb, true);
     }
 
@@ -191,10 +198,10 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
 
         // A person born 1975 is living.
         Guid maria;
@@ -233,11 +240,11 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
         Assert.Equal(new[] { hidden }, one);
         Assert.True(oneTruncated);
 
-        (Guid[] seen, bool seenTruncated) = await FindAsync(viewerWeb);
+        (Guid[] seen, bool seenTruncated) = await FindAsync(guestWeb);
         Assert.Equal(new[] { living, open }, seen);
         Assert.False(seenTruncated);
 
-        JsonElement hit = (await WebTestClient.GetOkAsync(viewerWeb, "/api/search/all?q=parola", ct))
+        JsonElement hit = (await WebTestClient.GetOkAsync(guestWeb, "/api/search/all?q=parola", ct))
             .GetProperty("memos").GetProperty("results")[0];
         Assert.Equal("Where now?", hit.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
     }

@@ -78,23 +78,23 @@ public class FileListTests(PostgresFixture postgres)
         await using KapwaApiFactory factory = new(connectionString);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
-        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
-        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await SeedAsync(factory, editor, ct);
 
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked", sourceFiles: false), Audience("visible", sourceFiles: true), ct)).StatusCode);
 
-        // Viewer with sourceFiles=true sees all 3 files.
-        Assert.Equal(3, (await WebTestClient.GetOkAsync(viewerWeb, "/api/files/list", ct)).GetProperty("total").GetInt32());
+        // Guest with sourceFiles=true sees all 3 files.
+        Assert.Equal(3, (await WebTestClient.GetOkAsync(guestWeb, "/api/files/list", ct)).GetProperty("total").GetInt32());
 
-        // Visitor with sourceFiles=false sees 0 files and 0 options.
-        JsonElement visitorList = await WebTestClient.GetOkAsync(anonymous, "/api/files/list", ct);
-        Assert.Equal(0, visitorList.GetProperty("total").GetInt32());
-        Assert.Empty(Ids(visitorList));
-        Assert.Equal(0, visitorList.GetProperty("facets").GetProperty("type").GetProperty("pdf").GetInt32());
+        // The public with sourceFiles=false sees 0 files and 0 options.
+        JsonElement publicList = await WebTestClient.GetOkAsync(anonymous, "/api/files/list", ct);
+        Assert.Equal(0, publicList.GetProperty("total").GetInt32());
+        Assert.Empty(Ids(publicList));
+        Assert.Equal(0, publicList.GetProperty("facets").GetProperty("type").GetProperty("pdf").GetInt32());
         Assert.Empty(await OptionsAsync(anonymous, "repositories", "", ct));
         Assert.Empty(await OptionsAsync(anonymous, "sources", "", ct));
     }

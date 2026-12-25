@@ -89,6 +89,7 @@ public sealed class ExternalLoginService(
         return InGroup(options.AdminGroup) ? UserRole.Admin
             : InGroup(options.EditorGroup) ? UserRole.Editor
             : InGroup(options.ViewerGroup) ? UserRole.Viewer
+            : InGroup(options.GuestGroup) ? UserRole.Guest
             : UserRole.None;
     }
 

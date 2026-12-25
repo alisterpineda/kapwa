@@ -23,7 +23,7 @@ public static class UserEndpoints
     private static async Task<IResult> SetRoleAsync(Guid id, RoleChange change, UserRoleService service, CancellationToken ct)
     {
         UserRole role = UserRoles.Parse(change.Role)
-            ?? throw new WriteRejectedException("invalid_role", "The role must be admin, editor, viewer or none.");
+            ?? throw new WriteRejectedException("invalid_role", "The role must be admin, editor, viewer, guest or none.");
         await service.SetRoleAsync(id, role, ct);
         return Results.NoContent();
     }

@@ -158,6 +158,23 @@ public class ToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_server_calls_its_restricted_readers_guests_and_the_public()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+        string text = client.ServerInstructions + string.Join(' ', tools.Select(t => t.Description + t.ProtocolTool.InputSchema.GetRawText()));
+
+        Assert.Contains("the public and guests", text, StringComparison.Ordinal);
+        Assert.Contains("the admin's guest level", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("visitor", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task The_fact_descriptions_name_the_types_that_take_a_value_or_have_versions()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

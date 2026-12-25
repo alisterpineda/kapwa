@@ -10,7 +10,7 @@ public class Memo : TreeRecord, IDated
     // Open or closed, or neither.
     public string? State { get; set; }
 
-    // Hidden from visitors and viewers; only editors and admins read it.
+    // Hidden from the public and guests; only editors and admins read it.
     public bool IsPrivate { get; set; }
 
     public string? Date { get; set; }

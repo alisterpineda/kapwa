@@ -70,7 +70,7 @@ export class EditService {
     return this.http.put<void>('/api/admin/access', { publicAccess });
   }
 
-  /** Sets how living people show to visitors and to viewers, and how many years after a death a person counts as living. An admin only. */
+  /** Sets how living people show to the public and to guests, and how many years after a death a person counts as living. An admin only. */
   setLivingPeople(settings: LivingPeopleSettingsView): Observable<void> {
     return this.http.put<void>('/api/admin/access/living', settings);
   }

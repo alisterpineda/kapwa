@@ -8,7 +8,7 @@ public record Actor(Guid UserId, string UserName, string ClientId)
 
     public const string IssueCheckClientId = "issue_check";
 
-    public static readonly Actor Visitor = new(Guid.Empty, "visitor", WebClientId) { Audience = Audience.Visitor };
+    public static readonly Actor Public = new(Guid.Empty, "public", WebClientId) { Audience = Audience.Public };
 
     // The background check for issues, which is no user.
     public static readonly Actor IssueCheck = new(Guid.Empty, "issue check", IssueCheckClientId);

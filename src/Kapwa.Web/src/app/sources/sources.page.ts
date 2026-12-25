@@ -269,5 +269,5 @@ export class SourcesPage {
   });
   protected readonly loaded = this.list.loaded;
 
-  protected readonly showsFiles: Signal<boolean> = computed(() => this.loaded()?.result?.showsFiles ?? this.session.canEdit());
+  protected readonly showsFiles: Signal<boolean> = computed(() => this.loaded()?.result?.showsFiles ?? this.session.readsAll());
 }

@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
-import { adminGuard, editGuard, readGuard, signedInGuard } from './core/session.guard';
+import { adminGuard, editGuard, fullReadGuard, readGuard, signedInGuard } from './core/session.guard';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { NotFoundPage } from './core/not-found.page';
 import { WaitingPage } from './core/waiting.page';
@@ -112,7 +112,7 @@ const pages: Routes = [
   {
     path: 'issues',
     loadComponent: () => import('./issues/issues.page').then((m) => m.IssuesPage),
-    canActivate: [editGuard],
+    canActivate: [fullReadGuard],
   },
   {
     path: 'files',

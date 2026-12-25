@@ -29,7 +29,7 @@ public sealed class AudienceRules
         Masks = settings is not null && settings.Level != AudienceSettings.Visible;
     }
 
-    // For editors and admins: nothing is loaded and nothing is masked.
+    // For viewers, editors and admins: nothing is loaded and nothing is masked.
     public static AudienceRules FullFor(Actor actor) => new(actor, null, [], []);
 
     public Actor Actor { get; }

@@ -79,7 +79,7 @@ export interface MemoContext {
       <hlm-field orientation="horizontal">
         <hlm-field-content>
           <label hlmFieldLabel class="cursor-pointer" for="memo-private">Private</label>
-          <hlm-field-description>Only editors and admins see it.</hlm-field-description>
+          <hlm-field-description>Only viewers, editors and admins see it.</hlm-field-description>
         </hlm-field-content>
         <hlm-switch inputId="memo-private" formControlName="isPrivate" />
       </hlm-field>

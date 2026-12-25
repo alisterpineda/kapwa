@@ -14,7 +14,7 @@ import { issueSentence } from './issue-words';
 
 /**
  * What is wrong with the record whose page it is on, with links to the other records involved. It only says: nothing is
- * dismissed or changed from here. Only whoever may edit is told.
+ * dismissed or changed from here. Only whoever reads everything is told.
  */
 @Component({
   selector: 'app-issue-notice',
@@ -46,8 +46,8 @@ export class IssueNotice {
   readonly type = input.required<IssueView['record']['type']>();
   readonly recordId = input.required<string>();
 
-  /** The record whose issues are asked for, or null for whoever may not edit. */
-  private readonly record = computed(() => (this.session.canEdit() ? { type: this.type(), id: this.recordId() } : null));
+  /** The record whose issues are asked for, or null for whoever does not read everything. */
+  private readonly record = computed(() => (this.session.readsAll() ? { type: this.type(), id: this.recordId() } : null));
 
   private readonly version$ = toObservable(inject(IssueUpdates).version);
 

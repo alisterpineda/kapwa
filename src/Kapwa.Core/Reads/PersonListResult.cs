@@ -4,8 +4,8 @@ namespace Kapwa.Core.Reads;
 public sealed record PersonListResult(IReadOnlyList<PersonListItem> Results, int Total, int Page, int PageSize, PersonListFacets Facets);
 
 // A person as the list shows them. Each value is what the audience may see: null where it is withheld, as LifeStatus is
-// for anyone but editors and admins, and the dates, counts and photo are for a living person the audience may not read in
-// full. PhotoKey names the person's photo, read at /api/persons/{id}/photo/{key}; null when they have none.
+// for anyone but viewers, editors and admins, and the dates, counts and photo are for a living person the audience may not
+// read in full. PhotoKey names the person's photo, read at /api/persons/{id}/photo/{key}; null when they have none.
 public sealed record PersonListItem(
     Guid Id,
     string Sex,
@@ -26,7 +26,7 @@ public sealed record LifeYearView(int Year, string Fact);
 public sealed record UntrustedPersonListText(string? NameAsWritten, string? WrittenAs = null, string? WrittenInSourceTitle = null);
 
 // For each filter, how many people would match with that option picked and every other filter as it is. Status is
-// null for anyone but editors and admins.
+// null for anyone but viewers, editors and admins.
 public sealed record PersonListFacets(IReadOnlyDictionary<string, int> Sex, IReadOnlyDictionary<string, int>? Status);
 
 // The surnames a surname filter can pick from, most common first, each with how many people would match it with every

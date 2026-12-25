@@ -8,6 +8,8 @@ using Kapwa.Core.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using ModelContextProtocol.Client;
+
 using Xunit;
 
 namespace Kapwa.Tests.Integration.Host;
@@ -36,6 +38,87 @@ public class RoleTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement after = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(ct));
         Assert.Equal("admin", after.GetProperty("role").GetString());
+    }
+
+    [Fact]
+    public async Task A_viewer_reads_what_an_editor_reads_whatever_the_access_settings()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        await using McpClient editorMcp = await McpTestClient.ConnectAsync(factory, editorToken);
+        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
+
+        object masked = LivingSettings.Audience("masked", sourceFiles: false, memos: false);
+        Assert.Equal(HttpStatusCode.NoContent, (await LivingSettings.PutLivingAsync(adminWeb, masked, masked, ct)).StatusCode);
+
+        // A living person, named by a private citation of a private source with a file, and a private memo about them.
+        Guid person = await McpTestClient.CreatePersonAsync(editorMcp, "Maria Santos", ct);
+        await McpTestClient.AddFactAsync(editorMcp, "birth", "child", person, "1990", ct);
+        JsonElement loaded = await McpTestClient.CallOkAsync(
+            editorMcp,
+            "add_citation",
+            $$$"""
+            {
+              "source": {"title": "Family papers", "isPrivate": true},
+              "citation": {"locator": "folio 1", "isPrivate": true},
+              "names": [{"ref": "a", "personId": "{{{person}}}", "nameAsWritten": "Maria Santos"}]
+            }
+            """,
+            ct);
+        Guid source = loaded.GetProperty("sourceId").GetGuid();
+        Guid citation = loaded.GetProperty("citationId").GetGuid();
+        Guid file = await TestMedia.UploadToSourceAsync(editorWeb, source, null, TestImages.Jpeg(200, 100), "maria.jpg", ct);
+        Guid memo = await WebTestClient.CreateAsync(
+            editorWeb, "/api/memos", new { title = "Where is she now?", isPrivate = true, links = new object[] { new { personId = person } } }, ct);
+
+        string[] pages =
+        [
+            $"/api/persons/{person}",
+            $"/api/sources/{source}",
+            $"/api/citations/{citation}",
+            $"/api/memos/{memo}",
+            "/api/persons/list?status=living",
+            "/api/sources/list",
+            "/api/memos/list",
+        ];
+        foreach (string page in pages)
+        {
+            JsonElement read = await WebTestClient.GetOkAsync(editorWeb, page, ct);
+            Assert.Equal(read.GetRawText(), (await WebTestClient.GetOkAsync(viewerWeb, page, ct)).GetRawText());
+        }
+
+        byte[] bytes = await editorWeb.GetByteArrayAsync($"/api/media/{file}", ct);
+        Assert.Equal(bytes, await viewerWeb.GetByteArrayAsync($"/api/media/{file}", ct));
+
+        foreach ((string tool, string arguments) in new[]
+        {
+            ("get_people", $$$"""{"personIds": ["{{{person}}}"]}"""),
+            ("get_citation", $$$"""{"citationId": "{{{citation}}}"}"""),
+        })
+        {
+            JsonElement read = await McpTestClient.CallOkAsync(editorMcp, tool, arguments, ct);
+            Assert.Equal(read.GetRawText(), (await McpTestClient.CallOkAsync(viewerMcp, tool, arguments, ct)).GetRawText());
+        }
+
+        JsonElement me = await WebTestClient.GetOkAsync(viewerWeb, "/api/auth/me", ct);
+        Assert.True(me.GetProperty("sourceFiles").GetBoolean());
+        Assert.True(me.GetProperty("memos").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await guestWeb.GetAsync($"/api/sources/{source}", ct)).StatusCode);
+        HttpResponseMessage refused = await guestWeb.GetAsync("/api/persons/list?status=living", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains(
+            "Only viewers, editors and admins can filter or sort by whether a person is living.",
+            await refused.Content.ReadAsStringAsync(ct));
     }
 
     [Fact]

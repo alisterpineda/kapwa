@@ -152,6 +152,9 @@ builder.Services.AddAuthorization(o =>
     o.AddPolicy(KapwaPolicies.TreeRead, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .AddRequirements(new TreeReadRequirement()));
+    o.AddPolicy(KapwaPolicies.TreeReadAll, p => p
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireRole(KapwaPolicies.FullReaderRoles.Split(',')));
     o.AddPolicy(KapwaPolicies.TreeWrite, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .RequireRole(KapwaPolicies.WriterRoles.Split(',')));

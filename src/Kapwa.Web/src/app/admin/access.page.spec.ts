@@ -75,6 +75,11 @@ describe('AccessPage', () => {
     harness = await RouterTestingHarness.create();
   });
 
+  it('says that viewers, editors and admins always see everyone', async () => {
+    await open(false);
+    expect(root.textContent).toContain('Viewers, editors and admins always see everyone. People whose life status is unknown count as living.');
+  });
+
   it('asks before turning public access on and not before turning it off', async () => {
     await open(false);
     expect(root.textContent).toContain('Only signed-in editors and admins can change the tree.');

@@ -66,7 +66,7 @@ export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
       <hlm-field orientation="horizontal">
         <hlm-field-content>
           <label hlmFieldLabel class="cursor-pointer" for="source-private">Private</label>
-          <hlm-field-description>Only editors and admins see it, its citations and its files.</hlm-field-description>
+          <hlm-field-description>Only viewers, editors and admins see it, its citations and its files.</hlm-field-description>
         </hlm-field-content>
         <hlm-switch inputId="source-private" formControlName="isPrivate" />
       </hlm-field>

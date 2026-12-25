@@ -47,15 +47,21 @@ export class SessionService {
     return role === 'editor' || role === 'admin';
   });
 
+  /**
+   * Whether the reader is given all the tree holds, private records, living people and issues included, whatever the
+   * access settings are.
+   */
+  readonly readsAll = computed(() => this.user()?.role === 'viewer' || this.canEdit());
+
   /** Whether the server gives the reader source files and memos, as it last said. */
   private readonly reads = signal<ReadsView>({ sourceFiles: true, memos: true });
 
   /**
-   * Whether the reader is given records of the kind at all, so that a list of them is worth offering. An editor and an
-   * admin are given every kind.
+   * Whether the reader is given records of the kind at all, so that a list of them is worth offering. A viewer, an
+   * editor and an admin are given every kind.
    */
   readsKind(kind: RecordKind): boolean {
-    if (this.canEdit()) {
+    if (this.readsAll()) {
       return true;
     }
     switch (kind) {

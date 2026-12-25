@@ -97,7 +97,17 @@ describe('IssueNotice', () => {
     expect(element.textContent).toBe('');
   });
 
-  it.each(['viewer', null] as const)('sends nothing and shows nothing to %s', async (role) => {
+  it('tells a viewer', async () => {
+    await draw('viewer');
+    await answerRecordIssues(http, [twice]);
+    await settle();
+
+    expect(sentences()).toEqual(['Ben Cruz is recorded as a parent twice']);
+    expect(element.querySelector('li a')!.getAttribute('href')).toBe('/persons/x1');
+    expect(element.querySelector('button')).toBeNull();
+  });
+
+  it.each(['guest', null] as const)('sends nothing and shows nothing to %s', async (role) => {
     await draw(role);
     TestBed.inject(IssueUpdates).bump();
     await settle();

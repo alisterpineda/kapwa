@@ -127,11 +127,11 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     // The rows the audience may see and the filters the query sets, each named by the facet whose counts leave it out.
     private async Task<Listing> ListingAsync(Actor actor, PersonListQuery query, CancellationToken ct)
     {
-        // Only editors and admins read the derived life status, as on a person's page.
+        // Only viewers, editors and admins read the derived life status, as on a person's page.
         bool readsStatus = actor.Audience == Audience.Full;
         if (!readsStatus && (query.Statuses is { Count: > 0 } || query.Sort == PersonListQuery.ByStatus))
         {
-            throw PersonListQuery.Refused("Only editors and admins can filter or sort by whether a person is living.");
+            throw PersonListQuery.Refused("Only viewers, editors and admins can filter or sort by whether a person is living.");
         }
 
         AudienceRules rules = await audience.ForAsync(actor, ct);
@@ -364,7 +364,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
     // How many people the query keeps, and how many each option of the sex and status filters would keep, each counted
     // without its own filter. Sex and status have few values, so one count of the people every other filter keeps, by
-    // sex and by status, gives all three; only editors and admins' counts are split by status.
+    // sex and by status, gives all three; only viewers, editors and admins' counts are split by status.
     private static async Task<Tally> TallyAsync(Listing listing, PersonListQuery query, CancellationToken ct)
     {
         IQueryable<Row> others = listing.Matching(SexFacet, StatusFacet);
@@ -444,7 +444,7 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
 
         public string? SortKey { get; init; }
 
-        // Read only when the audience is editors and admins.
+        // Read only when the audience is viewers, editors and admins.
         public string Status { get; init; } = LifeStatus.Unknown;
 
         public DateOnly? Born { get; init; }

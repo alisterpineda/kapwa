@@ -16,7 +16,7 @@ public class Source : TreeRecord, IDated
 
     public string? Notes { get; set; }
 
-    // Hidden from the public and guests, with its citations and files; only editors and admins read it.
+    // Hidden from the public and guests, with its citations and files; only viewers, editors and admins read it.
     public bool IsPrivate { get; set; }
 
     public string SearchText { get; set; } = "";

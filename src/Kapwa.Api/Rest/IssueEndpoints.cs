@@ -10,8 +10,8 @@ public static class IssueEndpoints
 {
     public static IEndpointRouteBuilder MapIssues(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/issues", ListAsync).RequireTreeWriterRead();
-        app.MapGet("/api/issues/counts", CountAsync).RequireTreeWriterRead();
+        app.MapGet("/api/issues", ListAsync).RequireTreeReadAll();
+        app.MapGet("/api/issues/counts", CountAsync).RequireTreeReadAll();
         app.MapPost("/api/issues/dismiss", DismissAsync).RequireTreeWrite();
         app.MapPost("/api/issues/restore", RestoreAsync).RequireTreeWrite();
         app.MapPost("/api/issues/make-private", MakePrivateAsync).RequireTreeWrite();

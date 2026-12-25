@@ -359,15 +359,32 @@ describe('IssuesPage', () => {
     expect(done).toHaveBeenLastCalledWith('1 issue restored');
   });
 
-  it('sends a viewer to the start page', async () => {
+  it('shows a viewer the issues with nothing to act on them', async () => {
+    const { root, answer } = await openListPage<IssueListResult>('/issues', '/api/issues', 'viewer');
+    await answer(page(examples));
+
+    expect(Array.from(root.querySelectorAll('.issues thead th'), (th) => th.textContent!.trim())).toEqual(['Category', 'Problem', 'Record']);
+    const drawn = Array.from(root.querySelectorAll('.issues tbody tr'));
+    expect(drawn.map((row) => row.querySelectorAll('td').length)).toEqual([3, 3, 3]);
+    expect(drawn.map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(['/citations/c1', '/sources/s1', '/persons/p1']);
+    expect(root.querySelector('hlm-checkbox')).toBeNull();
+    expect(bar(root)).toBeNull();
+    expect(root.querySelector('app-row-menu')).toBeNull();
+
+    findButton(root, 'Dismissed')!.click();
+    expect(await answer(page(examples))).toEqual({ state: 'dismissed', pageSize: '50' });
+    expect(root.querySelector('app-row-menu')).toBeNull();
+  });
+
+  it('sends a guest to the start page', async () => {
     await TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     }).compileComponents();
     const http = TestBed.inject(HttpTestingController);
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/issues');
-    const viewer = { userId: 'u2', userName: 'vi', role: 'viewer' };
-    (await pendingRequest(http, '/api/auth/me')).flush(viewer);
+    const guest = { userId: 'u2', userName: 'vi', role: 'guest' };
+    (await pendingRequest(http, '/api/auth/me')).flush(guest);
     await navigation;
 
     expect(TestBed.inject(Router).url).toBe('/');

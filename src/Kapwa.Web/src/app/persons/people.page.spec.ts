@@ -252,9 +252,18 @@ describe('PeoplePage', () => {
     expect(JSON.parse(localStorage.getItem(peopleColumnsKey)!)).toEqual(['born', 'status', 'sex']);
   });
 
-  it('gives a viewer no status filter or columns', async () => {
+  it('gives a viewer the status filter and column, and no New person', async () => {
+    const { root, answer } = await openPeoplePage('/persons?status=living&sort=status', 'viewer');
+    const sent = await answer(page([person('p1', 'Juan Alagon')]));
+    expect(sent).toEqual({ status: 'living', sort: 'status', pageSize: '50' });
+    expect(root.querySelector('[aria-label="Status: Living"]')).not.toBeNull();
+    expect(headers(root)).toEqual(['Name', 'Born', 'Died', 'Status']);
+    expect(findButton(root, 'New person')).toBeUndefined();
+  });
+
+  it('gives a guest no status filter or columns', async () => {
     // A link an editor shared, with a status filter and order, asks for neither.
-    const { root, answer } = await openPeoplePage('/persons?status=living&sort=status&sex=male', 'viewer');
+    const { root, answer } = await openPeoplePage('/persons?status=living&sort=status&sex=male', 'guest');
     const sent = await answer(page([person('p1', 'Juan Alagon', { lifeStatus: null })], { facets: { sex: { male: 1 }, status: null } }));
     expect(sent).toEqual({ sex: 'male', pageSize: '50' });
     expect(headers(root)).toEqual(['Name', 'Born', 'Died']);

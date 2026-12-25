@@ -365,7 +365,7 @@
   <hlm-field orientation="horizontal">
     <hlm-field-content>
       <label hlmFieldLabel class="cursor-pointer" for="citation-private">Private</label>
-      <hlm-field-description>Only editors and admins see it.</hlm-field-description>
+      <hlm-field-description>Only viewers, editors and admins see it.</hlm-field-description>
     </hlm-field-content>
     <hlm-switch inputId="citation-private" [checked]="form().locator.isPrivate" (checkedChange)="setPrivate($event)" />
   </hlm-field>

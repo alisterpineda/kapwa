@@ -9,8 +9,8 @@ namespace Kapwa.Core;
 
 public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
-    // Whether this context's reads leave out private sources, citations and memos, which only editors and admins
-    // read; ReadAudience sets it. A private source does not by itself hide the rows under it, so a read that reaches a
+    // Whether this context's reads leave out private sources, citations and memos, which only viewers, editors
+    // and admins read; ReadAudience sets it. A private source does not by itself hide the rows under it, so a read that reaches a
     // citation, a file or an image checks that its source is there too.
     public bool HidesPrivate { get; set; }
 

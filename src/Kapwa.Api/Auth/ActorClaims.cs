@@ -48,11 +48,11 @@ public static class ActorClaims
     public static Actor ToReadActor(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true ? ToWebActor(user) with { Audience = AudienceOf(user) } : Actor.Public;
 
-    // Editors and admins read everything, guests and viewers read at the guest level, and no session or no role reads as the public.
+    // Viewers, editors and admins read everything, guests read at the guest level, and no session or no role reads as the public.
     public static Audience AudienceOf(ClaimsPrincipal? user) => user is null ? Audience.Public : RoleOf(user) switch
     {
-        UserRole.Admin or UserRole.Editor => Audience.Full,
-        UserRole.Guest or UserRole.Viewer => Audience.Guest,
+        UserRole role when KapwaPolicies.ReadsAll(role) => Audience.Full,
+        UserRole.Guest => Audience.Guest,
         _ => Audience.Public,
     };
 

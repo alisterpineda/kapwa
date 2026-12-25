@@ -223,7 +223,7 @@ describe('MemoPage', () => {
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-memo-dialog');
     expect(privacy().getAttribute('aria-checked')).toBe('true');
-    expect(box('form').textContent).toContain('Only editors and admins see it.');
+    expect(box('form').textContent).toContain('Only viewers, editors and admins see it.');
     typeInto('#memo-title', 'When was Ana baptised?');
     save();
     const kept = http.expectOne(url);

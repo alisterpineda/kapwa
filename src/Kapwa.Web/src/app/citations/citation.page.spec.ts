@@ -1955,7 +1955,7 @@ describe('CitationPage on an existing citation', () => {
     const put = () => http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
     editDetails();
     expect(privacy().getAttribute('aria-checked')).toBe('true');
-    expect(root.querySelector('[data-detail-boxes]')!.textContent).toContain('Only editors and admins see it.');
+    expect(root.querySelector('[data-detail-boxes]')!.textContent).toContain('Only viewers, editors and admins see it.');
 
     type('#citation-notes', 'Water damaged');
     press('Save changes');

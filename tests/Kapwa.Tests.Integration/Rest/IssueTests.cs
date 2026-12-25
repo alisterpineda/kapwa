@@ -1222,24 +1222,30 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Only_editors_and_admins_read_or_change_issues()
+    public async Task A_viewer_reads_the_issues_and_only_editors_and_admins_change_them()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (string viewerToken, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
+        (string editorToken, _) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (string guestToken, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
         using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        await using McpClient editorMcp = await McpTestClient.ConnectAsync(factory, editorToken);
+        await using McpClient viewerMcp = await McpTestClient.ConnectAsync(factory, viewerToken);
         await using McpClient guestMcp = await McpTestClient.ConnectAsync(factory, guestToken);
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
 
         async Task AssertAnswersAsync(HttpClient web, HttpStatusCode read, HttpStatusCode write)
         {
             Assert.Equal(read, (await web.GetAsync("/api/issues", ct)).StatusCode);
+            Assert.Equal(read, (await web.GetAsync("/api/issues/counts", ct)).StatusCode);
             foreach (string action in new[] { "dismiss", "restore", "make-private" })
             {
                 // Someone with no session has no antiforgery token to send back.
@@ -1255,9 +1261,22 @@ public class IssueTests(PostgresFixture postgres)
 
         await AssertAnswersAsync(editorWeb, HttpStatusCode.OK, HttpStatusCode.OK);
         await AssertAnswersAsync(adminWeb, HttpStatusCode.OK, HttpStatusCode.OK);
+        await AssertAnswersAsync(viewerWeb, HttpStatusCode.OK, HttpStatusCode.Forbidden);
         await AssertAnswersAsync(guestWeb, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden);
         await AssertAnswersAsync(anonymous, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized);
         Assert.DoesNotContain("find_issues", (await guestMcp.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name));
+
+        // A living person named on a citation, which is an issue a new instance lists.
+        Guid ana = await McpTestClient.CreatePersonAsync(editorMcp, "Ana Cruz", ct);
+        await McpTestClient.CallOkAsync(
+            editorMcp, "add_citation", $$$"""{"source": {"title": "Register"}, "citation": {}, "names": [{"ref": "a", "personId": "{{{ana}}}"}]}""", ct);
+        await factory.CheckIssuesAsync(ct);
+
+        string listed = Assert.Single(await IssuesAsync(factory, editorWeb, ct)).GetRawText();
+        Assert.Equal(listed, Assert.Single(await IssuesAsync(factory, viewerWeb, ct)).GetRawText());
+        Assert.Equal(1, (await WebTestClient.GetOkAsync(viewerWeb, "/api/issues/counts", ct)).GetProperty("open").GetInt32());
+        JsonElement found = await McpTestClient.CallOkAsync(viewerMcp, "find_issues", "{}", ct);
+        Assert.Equal("citation_about_living", Assert.Single(found.GetProperty("results").EnumerateArray()).GetProperty("kind").GetString());
     }
 
     [Fact]
@@ -1431,15 +1450,17 @@ public class IssueTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task The_counts_leave_out_dismissed_issues_and_answer_only_editors_and_admins()
+    public async Task The_counts_leave_out_dismissed_issues_and_answer_only_who_reads_everything()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
         (string editorToken, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
         (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient viewerWeb = await WebTestClient.SignedInAsync(factory, viewer.Id);
         using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
         using HttpClient anonymous = WebTestClient.Anonymous(factory);
         await using McpClient mcp = await McpTestClient.ConnectAsync(factory, editorToken);
@@ -1468,6 +1489,7 @@ public class IssueTests(PostgresFixture postgres)
         JsonElement[] issues = await IssuesAsync(factory, web, ct);
         Assert.Equal((3, 1), await CountsAsync(web));
         Assert.Equal((3, 1), await CountsAsync(adminWeb));
+        Assert.Equal((3, 1), await CountsAsync(viewerWeb));
 
         JsonElement data = issues.First(i => i.GetProperty("records")[1].GetProperty("id").GetGuid() == baptism);
         ReadIssue read = new(data.GetProperty("key").GetString(), data.GetProperty("fingerprint").GetString());
@@ -1475,6 +1497,7 @@ public class IssueTests(PostgresFixture postgres)
             1,
             await CountAsync(await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/issues/dismiss", new { issues = new[] { read } }, ct), ct));
         Assert.Equal((2, 1), await CountsAsync(web));
+        Assert.Equal((2, 1), await CountsAsync(viewerWeb));
 
         Assert.Equal(
             HttpStatusCode.NoContent,

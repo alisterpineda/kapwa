@@ -63,5 +63,8 @@ export const signedInGuard = guardBy((session) => session.user() !== null && ses
 /** For a page that adds a record; a user who only reads goes to the start page. */
 export const editGuard = guardBy((session) => session.canEdit(), '/');
 
+/** For a page about what only a full reader is told; a guest or the public goes to the start page. */
+export const fullReadGuard = guardBy((session) => session.readsAll(), '/');
+
 /** For an admin's page; any other user goes to the start page. */
 export const adminGuard = guardBy((session) => session.isAdmin(), '/');

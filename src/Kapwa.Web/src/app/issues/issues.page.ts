@@ -24,6 +24,7 @@ import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
 import { segmentedItem, segmentedTrack } from '../core/segmented';
 import { serverCode } from '../core/server-message';
+import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { RowMenu } from '../edit/row-menu';
 import { issueCategoryLabels, issueKindLabels, issueProblem, issueRecord } from './issue-words';
@@ -82,9 +83,9 @@ function counted(count: number, sent: number): string {
 }
 
 /**
- * Lists the open or the dismissed issues as a searchable, filterable, paged table, and acts on one issue from its row's
- * menu or on several ticked ones at once. It reads the list again when the issues change, and says when the tree was
- * last checked.
+ * Lists the open or the dismissed issues as a searchable, filterable, paged table. Whoever may edit acts on one issue
+ * from its row's menu or on several ticked ones at once; a viewer only reads. It reads the list again when the issues
+ * change, and says when the tree was last checked.
  */
 @Component({
   imports: [
@@ -168,7 +169,7 @@ function counted(count: number, sent: number): string {
           (reset)="ctrl.reset()"
         />
       } @else {
-        @if (ticked().length; as count) {
+        @if (session.canEdit() && ticked().length; as count) {
           <div class="selection-bar mt-4 flex flex-wrap items-center gap-2">
             <span class="text-sm font-medium" aria-live="polite">{{ count }} selected</span>
             @if (dismissedShown()) {
@@ -192,18 +193,22 @@ function counted(count: number, sent: number): string {
           <table hlmTable>
             <thead hlmTHead>
               <tr hlmTr>
-                <th hlmTh scope="col" class="w-8">
-                  <hlm-checkbox
-                    aria-label="Select all issues on this page"
-                    [checked]="allTicked()"
-                    [indeterminate]="ticked().length > 0 && !allTicked()"
-                    (checkedChange)="tickAll($event)"
-                  />
-                </th>
+                @if (session.canEdit()) {
+                  <th hlmTh scope="col" class="w-8">
+                    <hlm-checkbox
+                      aria-label="Select all issues on this page"
+                      [checked]="allTicked()"
+                      [indeterminate]="ticked().length > 0 && !allTicked()"
+                      (checkedChange)="tickAll($event)"
+                    />
+                  </th>
+                }
                 <th hlmTh scope="col">Category</th>
                 <th hlmTh scope="col">Problem</th>
                 <th hlmTh scope="col">Record</th>
-                <th hlmTh scope="col" class="w-8"><span class="sr-only">Actions</span></th>
+                @if (session.canEdit()) {
+                  <th hlmTh scope="col" class="w-8"><span class="sr-only">Actions</span></th>
+                }
               </tr>
             </thead>
             <tbody hlmTBody>
@@ -211,21 +216,25 @@ function counted(count: number, sent: number): string {
                 @let record = recordOf(issue);
                 @let problem = problemOf(issue);
                 <tr hlmTr [attr.data-state]="selection().has(issue.key) ? 'selected' : null">
-                  <td hlmTd>
-                    <hlm-checkbox
-                      [aria-label]="problem + ', ' + record.text"
-                      [checked]="selection().has(issue.key)"
-                      (checkedChange)="tick(issue.key, $event)"
-                    />
-                  </td>
+                  @if (session.canEdit()) {
+                    <td hlmTd>
+                      <hlm-checkbox
+                        [aria-label]="problem + ', ' + record.text"
+                        [checked]="selection().has(issue.key)"
+                        (checkedChange)="tick(issue.key, $event)"
+                      />
+                    </td>
+                  }
                   <td hlmTd><span hlmBadge variant="outline">{{ categoryLabels[issue.category] }}</span></td>
                   <td hlmTd class="whitespace-normal">{{ problem }}</td>
                   <td hlmTd class="whitespace-normal">
                     <a class="font-medium no-underline hover:underline" [routerLink]="[record.path, issue.record.id]">{{ record.text }}</a>
                   </td>
-                  <td hlmTd class="text-end">
-                    <app-row-menu [label]="'Actions for ' + problem + ', ' + record.text" [menu]="actions" [data]="{ $implicit: issue }" />
-                  </td>
+                  @if (session.canEdit()) {
+                    <td hlmTd class="text-end">
+                      <app-row-menu [label]="'Actions for ' + problem + ', ' + record.text" [menu]="actions" [data]="{ $implicit: issue }" />
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -263,6 +272,7 @@ export class IssuesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly updates = inject(IssueUpdates);
+  protected readonly session = inject(SessionService);
 
   protected readonly categoryOptions = categoryOptions;
   protected readonly kindOptions = kindOptions;

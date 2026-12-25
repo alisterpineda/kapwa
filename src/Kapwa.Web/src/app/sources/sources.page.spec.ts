@@ -51,7 +51,7 @@ describe('SourcesPage', () => {
   });
 
   it('hides the Files column and filter when the audience cannot read source files', async () => {
-    const { root, answer } = await openSourcesPage('/sources', 'viewer');
+    const { root, answer } = await openSourcesPage('/sources', 'guest');
     await answer(page([source('s1', 'Baptism register', { fileCount: null })], { showsFiles: false }));
     expect(headers(root)).toEqual(['Title', 'Date', 'Repositories', 'Citations']);
     const offered = openMenuFrom(findButton(root, 'Filter')!);
@@ -59,7 +59,7 @@ describe('SourcesPage', () => {
   });
 
   it('recovers when a shared link sorts or filters by files for an audience without source files', async () => {
-    const { root, answer } = await openSourcesPage('/sources?sort=files&files=has', 'viewer');
+    const { root, answer } = await openSourcesPage('/sources?sort=files&files=has', 'guest');
     expect(await answer(null, 400)).toEqual({ files: 'has', sort: 'files', pageSize: '50' });
     expect(await answer(page([source('s1', 'Baptism register', { fileCount: null })], { showsFiles: false }))).toEqual({ pageSize: '50' });
     expect(address()).toEqual({});

@@ -135,13 +135,13 @@ export class App {
   /**
    * The sidebar's items, in groups: each kind of record, with the page that lists it. The people and places of the tree
    * and the memos about them come first, under no label, then the evidence, from the citation down to where it is kept.
-   * Last, for whoever may edit, is the upkeep of the tree: its issues, which the template follows with the Admin item. A
+   * Last, for whoever reads everything, is the upkeep of the tree: its issues, which the template follows with the Admin item. A
    * kind the reader is given none of is left out.
    */
   protected readonly groups = computed<{ label: string | null; items: { path: string; label: string; icon: string }[] }[]>(() => [
     { label: null, items: this.kindsRead('persons', 'places', 'memos') },
     { label: 'Evidence', items: this.kindsRead('citations', 'sources', 'repositories', 'files') },
-    ...(this.session.canEdit() ? [{ label: null, items: [issuesPage] }] : []),
+    ...(this.session.readsAll() ? [{ label: null, items: [issuesPage] }] : []),
   ]);
 
   private kindsRead(...kinds: RecordKind[]) {
@@ -229,10 +229,10 @@ export class App {
     this.readPage();
     effect(() => this.title.setTitle(this.tabTitle()));
     // The hub takes only whoever may read the tree, so its connection is open for as long as they may. It decides what to
-    // tell a connection when that opens, by whether the user may edit, so a change of either opens another.
+    // tell a connection when that opens, by whether the user reads everything, so a change of either opens another.
     effect(() => {
       const canRead = this.session.canRead();
-      this.session.canEdit();
+      this.session.readsAll();
       void this.hub.stop();
       if (canRead) {
         this.hub.start();

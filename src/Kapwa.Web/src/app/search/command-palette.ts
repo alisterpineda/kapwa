@@ -40,8 +40,10 @@ import { CreatedInDialog, NewRecords } from '../edit/new-records';
 type PaletteAction = {
   label: string;
   icon: 'lucidePlus' | 'lucideArrowRight';
-  /** Whether the action writes or leads where only editors go, so only someone who may edit is offered it. */
+  /** Whether the action writes, so that it is offered only to someone who may edit. */
   writes?: boolean;
+  /** Whether the action leads to what only a full reader is told, so that it is offered only to someone who reads everything. */
+  readsAll?: boolean;
   /** The kind of record the action lists, so that it is offered only to someone who is given any. */
   lists?: RecordKind;
 } & ({ path: string } | { creates: CreatedInDialog });
@@ -64,7 +66,7 @@ const actions: readonly PaletteAction[] = [
   { label: 'New memo', icon: 'lucidePlus', creates: 'memos', writes: true },
   ...kinds.flatMap((kind): PaletteAction[] => [
     { label: `Go to ${kind.label}`, icon: 'lucideArrowRight', path: kind.path, lists: kind.key },
-    ...(kind.key === 'memos' ? [{ label: `Go to ${issuesPage.label}`, icon: 'lucideArrowRight', path: issuesPage.path, writes: true } as const] : []),
+    ...(kind.key === 'memos' ? [{ label: `Go to ${issuesPage.label}`, icon: 'lucideArrowRight', path: issuesPage.path, readsAll: true } as const] : []),
   ]),
 ];
 
@@ -250,11 +252,16 @@ export class CommandPalette {
   protected readonly term = signal('');
   private readonly session = inject(SessionService);
   /**
-   * The actions the session may use: adding a record and the issues go to someone who may edit, and a list page to
-   * someone who is given records of its kind.
+   * The actions the session may use: adding a record goes to someone who may edit, the issues to someone who reads
+   * everything, and a list page to someone who is given records of its kind.
    */
   protected readonly actions = computed(() =>
-    actions.filter((action) => (!action.writes || this.session.canEdit()) && (!action.lists || this.session.readsKind(action.lists))),
+    actions.filter(
+      (action) =>
+        (!action.writes || this.session.canEdit()) &&
+        (!action.readsAll || this.session.readsAll()) &&
+        (!action.lists || this.session.readsKind(action.lists)),
+    ),
   );
   protected readonly keepsRow = keepsRow;
   protected readonly actionPrefix = actionPrefix;

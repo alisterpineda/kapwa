@@ -37,12 +37,13 @@ public class LiveHubTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Only_editors_and_admins_are_told_when_a_check_changes_the_issues()
+    public async Task Only_viewers_editors_and_admins_are_told_when_a_check_changes_the_issues()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync()) { ChecksIssues = true };
         (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User viewer) = await TestTokens.MintAsync(factory, role: UserRole.Viewer);
         (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
         using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
@@ -53,15 +54,16 @@ public class LiveHubTests(PostgresFixture postgres)
         await factory.IssuesCoveredAsync(ct);
         await using Tab editorTab = await Tab.OpenAsync(factory, await WebTestClient.SessionCookieAsync(factory, editor.Id), ct);
         await using Tab adminTab = await Tab.OpenAsync(factory, await WebTestClient.SessionCookieAsync(factory, admin.Id), ct);
+        await using Tab viewerTab = await Tab.OpenAsync(factory, await WebTestClient.SessionCookieAsync(factory, viewer.Id), ct);
         await using Tab guestTab = await Tab.OpenAsync(factory, await WebTestClient.SessionCookieAsync(factory, guest.Id), ct);
         await using Tab anonymousTab = await Tab.OpenAsync(factory, cookie: null, ct);
 
         await ContradictionAsync(editorWeb, "Pedro Reyes", ct);
         await Eventually.TrueAsync(
-            () => Task.FromResult(editorTab.Told > 0 && adminTab.Told > 0),
-            "The editor and the admin were not told that the list changed.",
+            () => Task.FromResult(editorTab.Told > 0 && adminTab.Told > 0 && viewerTab.Told > 0),
+            "The viewer, the editor and the admin were not told that the list changed.",
             ct);
-        Assert.Equal((1, 1, 0, 0), (editorTab.Told, adminTab.Told, guestTab.Told, anonymousTab.Told));
+        Assert.Equal((1, 1, 1, 0, 0), (editorTab.Told, adminTab.Told, viewerTab.Told, guestTab.Told, anonymousTab.Told));
 
         // A person with nothing wrong brings a check that leaves the list as it was.
         DateTimeOffset before = await CheckedAtAsync(editorWeb, ct);
@@ -71,10 +73,10 @@ public class LiveHubTests(PostgresFixture postgres)
         // A connection gets its messages in order, so one sent by that check would be counted before this change's.
         await ContradictionAsync(editorWeb, "Juan Cruz", ct);
         await Eventually.TrueAsync(
-            () => Task.FromResult(editorTab.Told > 1 && adminTab.Told > 1),
-            "The editor and the admin were not told that the list changed again.",
+            () => Task.FromResult(editorTab.Told > 1 && adminTab.Told > 1 && viewerTab.Told > 1),
+            "The viewer, the editor and the admin were not told that the list changed again.",
             ct);
-        Assert.Equal((2, 2, 0, 0), (editorTab.Told, adminTab.Told, guestTab.Told, anonymousTab.Told));
+        Assert.Equal((2, 2, 2, 0, 0), (editorTab.Told, adminTab.Told, viewerTab.Told, guestTab.Told, anonymousTab.Told));
     }
 
     // A dead person with a baptism dated before their birth.

@@ -35,7 +35,7 @@ export class LiveHub {
   /** The connection came back after a drop, or opened after failing to. */
   readonly reconnected: Observable<void> = this.reconnects.asObservable();
 
-  /** A check changed the list of issues. Only the tabs of whoever may edit are told. */
+  /** A check changed the list of issues. Only the tabs of whoever reads everything are told. */
   readonly issuesChanged: Observable<void> = this.issueChanges.asObservable();
 
   /** Opens the connection. Does nothing while one is open or being tried. */

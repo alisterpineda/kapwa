@@ -40,5 +40,5 @@ public static class McpInstructions
 
     // How living people read to a client, in the instructions and in the descriptions of the reads that return people.
     public const string LivingPeople =
-        "A client acting for a guest sees living people as the admin's guest level for living people sets: in full, or by \"Living\" and their surname with their details withheld. A client acting for an editor or an admin sees everyone.";
+        "A client acting for a guest sees living people as the admin's guest level for living people sets: in full, or by \"Living\" and their surname with their details withheld. A client acting for a viewer, an editor or an admin sees everyone.";
 }

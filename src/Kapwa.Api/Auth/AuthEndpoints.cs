@@ -39,24 +39,33 @@ public static class AuthEndpoints
     }
 
     // Only the session cookie opens the endpoint, and a caller without one gets 401, not a redirect to sign in.
-    // The endpoint's refusals are answered here too, by RestRefusalFilter, so no handler catches its own.
     public static RouteHandlerBuilder RequireWebSession(this RouteHandlerBuilder builder) =>
-        builder.RequireAuthorization(WebSessionPolicy).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
+        builder.RequirePolicy(WebSessionPolicy);
 
     // The tree's reads need the role Guest or above, or public access; refusals answer 401 or 403, never a redirect.
     public static RouteHandlerBuilder RequireTreeRead(this RouteHandlerBuilder builder) =>
-        builder.RequireAuthorization(KapwaPolicies.TreeRead).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
+        builder.RequirePolicy(KapwaPolicies.TreeRead);
 
-    // A read only editors and admins may make: it needs their role but, being a GET, no antiforgery token.
+    // A read of what guests and the public are given none of: it needs the role Viewer, Editor or Admin.
+    public static RouteHandlerBuilder RequireTreeReadAll(this RouteHandlerBuilder builder) =>
+        builder.RequirePolicy(KapwaPolicies.TreeReadAll);
+
+    // A read that is a step of an edit, so only editors and admins may make it: it needs their role but, being a GET, no
+    // antiforgery token.
     public static RouteHandlerBuilder RequireTreeWriterRead(this RouteHandlerBuilder builder) =>
-        builder.RequireAuthorization(KapwaPolicies.TreeWrite).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
+        builder.RequirePolicy(KapwaPolicies.TreeWrite);
 
     // A write needs the role Editor or Admin and the antiforgery token, which the middleware in Program.cs checks for endpoints carrying the marker.
     public static RouteHandlerBuilder RequireTreeWrite(this RouteHandlerBuilder builder) =>
         builder.RequireTreeWriterRead().WithMetadata(new WebWriteMetadata());
 
     public static RouteHandlerBuilder RequireAdmin(this RouteHandlerBuilder builder) =>
-        builder.RequireAuthorization(KapwaPolicies.AdminOnly).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
+        builder.RequirePolicy(KapwaPolicies.AdminOnly);
+
+    // A caller the policy refuses gets 401 or 403, never a redirect to sign in. The endpoint's own refusals are answered
+    // here too, by RestRefusalFilter, so no handler catches its own.
+    private static RouteHandlerBuilder RequirePolicy(this RouteHandlerBuilder builder, string policy) =>
+        builder.RequireAuthorization(policy).DisableCookieRedirect().AddEndpointFilter<RestRefusalFilter>();
 
     private static async Task<IResult> LoginAsync(
         string? returnUrl, IAuthenticationSchemeProvider schemes, IWebHostEnvironment environment)

@@ -548,8 +548,8 @@ export interface PersonListResult {
 }
 
 /**
- * A person as the list shows them. A null value is withheld from the reader: `lifeStatus` for anyone but editors and
- * admins, and the dates, counts and photo for a living person the reader may not see in full. `photoKey` names the
+ * A person as the list shows them. A null value is withheld from the reader: `lifeStatus` for anyone but viewers, editors
+ * and admins, and the dates, counts and photo for a living person the reader may not see in full. `photoKey` names the
  * person's photo for `photoUrl`; null when they have none.
  */
 export interface PersonListItem {
@@ -575,7 +575,7 @@ export interface LifeYearView {
 /** For each filter, how many people match with that option picked and every other filter as it is. */
 export interface PersonListFacets {
   sex: Record<string, number>;
-  /** Null for anyone but editors and admins. */
+  /** Null for anyone but viewers, editors and admins. */
   status: Record<string, number> | null;
 }
 

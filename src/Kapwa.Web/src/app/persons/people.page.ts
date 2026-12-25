@@ -141,7 +141,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
           (clear)="ctrl.clearSearch()"
         />
         <app-facet-filter label="Sex" [options]="sexOptions()" [picked]="q.facets['sex'] ?? []" (pickedChange)="ctrl.setFacet('sex', $event)" />
-        @if (session.canEdit()) {
+        @if (session.readsAll()) {
           <app-facet-filter label="Status" [options]="statusOptions()" [picked]="q.facets['status'] ?? []" (pickedChange)="ctrl.setFacet('status', $event)" />
         }
         @if (ctrl.addable().length > 0) {
@@ -283,7 +283,7 @@ export class PeoplePage {
   private readonly columns: ListControllerColumn<ColumnKey, SortKey>[] = [
     { key: 'born', label: 'Born', sort: 'born' },
     { key: 'died', label: 'Died', sort: 'died' },
-    { key: 'status', label: 'Status', sort: 'status', visible: () => this.session.canEdit() },
+    { key: 'status', label: 'Status', sort: 'status', visible: () => this.session.readsAll() },
     { key: 'sex', label: 'Sex', sort: 'sex' },
     { key: 'citations', label: 'Citations', sort: 'citations', numeric: true },
     { key: 'unsourced', label: 'Unsourced facts', sort: 'unsourced', numeric: true },
@@ -292,7 +292,7 @@ export class PeoplePage {
   ];
 
   protected readonly ctrl = createListController<SortKey, FilterKind, ColumnKey>({
-    spec: computed(() => (this.session.canEdit() ? fullSpec : readerSpec)),
+    spec: computed(() => (this.session.readsAll() ? fullSpec : readerSpec)),
     writeSpec: fullSpec,
     filterKinds,
     columns: this.columns,

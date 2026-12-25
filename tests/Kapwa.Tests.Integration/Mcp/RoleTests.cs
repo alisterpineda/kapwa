@@ -42,7 +42,7 @@ public class RoleTests(PostgresFixture postgres)
             "find_memos", "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source",
             "search", "who_am_i",
         ];
-        Assert.Equal(readTools, await ToolNamesAsync(viewerClient));
+        Assert.Equal(readTools.Append("find_issues").Order(StringComparer.Ordinal), await ToolNamesAsync(viewerClient));
         Assert.Equal(readTools, await ToolNamesAsync(guest));
         Assert.Equal(["who_am_i"], await ToolNamesAsync(none));
 

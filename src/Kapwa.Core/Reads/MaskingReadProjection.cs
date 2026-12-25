@@ -62,7 +62,7 @@ public class MaskingReadProjection : IReadProjection
             })],
         };
 
-    // Only editors and admins read the derived life status.
+    // Only viewers, editors and admins read the derived life status.
     private static PersonView MaskPerson(AudienceRules rules, PersonView person)
     {
         person = person with { LifeStatus = null };

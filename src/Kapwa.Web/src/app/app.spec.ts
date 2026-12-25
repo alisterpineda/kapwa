@@ -241,13 +241,13 @@ describe('App', () => {
       [undefined, 'Issues'],
     ]);
 
-    TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'vi', role: 'viewer' });
+    TestBed.inject(SessionService).user.set({ userId: 'u2', userName: 'vi', role: 'guest' });
     fixture.detectChanges();
     expect(sidebarItems(root).map(([label]) => label)).not.toContain('Issues');
     expect(root.querySelectorAll('hlm-sidebar [hlmSidebarGroup]').length).toBe(2);
   });
 
-  it('shows the number of open issues beside Issues to whoever may edit', async () => {
+  it('shows the number of open issues beside Issues to whoever reads everything', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
     const badge = () => root.querySelector('hlm-sidebar [hlmSidebarMenuBadge]');
@@ -268,13 +268,25 @@ describe('App', () => {
     await counted(0);
     expect(badge()).toBeNull();
 
-    TestBed.inject(SessionService).user.set({ userId: 'u1', userName: 'owner', role: 'viewer' });
+    TestBed.inject(SessionService).user.set({ userId: 'u1', userName: 'owner', role: 'guest' });
     await fixture.whenStable();
     TestBed.inject(IssueUpdates).bump();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(badge()).toBeNull();
     http.expectNone('/api/issues/counts');
+  });
+
+  it('shows a viewer Issues with the number open', async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    await signedIn(harness.navigateByUrl('/'), fixture, 'viewer');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(sidebarItems(root)).toContainEqual(['Issues', '/issues']);
+
+    (await pendingRequest(http, '/api/issues/counts')).flush({ open: 3, openPrivacy: 1 });
+    await settled(fixture);
+    expect(root.querySelector('hlm-sidebar [hlmSidebarMenuBadge]')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('3 open issues');
   });
 
   it('shows the Admin item, after Issues, only to an admin', async () => {
@@ -745,10 +757,10 @@ describe('App', () => {
     expect(sidebarItems(root).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories']);
     expect(root.querySelector('nav[aria-label="Breadcrumb"]')!.textContent?.trim()).toBe('Memos');
 
-    // A viewer is told with who they are, each kind by its own switch.
+    // A guest is told with who they are, each kind by its own switch.
     TestBed.inject(SessionService).forget();
     const view = harness.navigateByUrl('/places');
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'vi', role: 'viewer', sourceFiles: false, memos: true });
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'vi', role: 'guest', sourceFiles: false, memos: true });
     await settle(view);
     expect(sidebarItems(root).map(([label]) => label)).toEqual(['People', 'Places', 'Memos', 'Citations', 'Sources', 'Repositories']);
   });
@@ -913,24 +925,24 @@ describe('App', () => {
     expect(hub.open).toBe(true);
   });
 
-  it('connects to the live hub anew when the user may edit from now on, or no longer', async () => {
+  it('connects to the live hub anew when the user reads everything from now on, or no longer', async () => {
     const fixture = TestBed.createComponent(App);
     const hub = TestBed.inject(FakeLiveHub);
     const user = TestBed.inject(SessionService).user;
-    user.set({ userId: 'u1', userName: 'ana', role: 'viewer' });
+    user.set({ userId: 'u1', userName: 'ana', role: 'guest' });
     await fixture.whenStable();
     expect([hub.open, hub.connections]).toEqual([true, 1]);
 
-    // The hub tells only a connection that an editor or an admin opened that the issues changed.
-    user.set({ userId: 'u1', userName: 'ana', role: 'editor' });
+    // The hub tells only a connection that a viewer, an editor or an admin opened that the issues changed.
+    user.set({ userId: 'u1', userName: 'ana', role: 'viewer' });
     await fixture.whenStable();
     expect([hub.open, hub.connections]).toEqual([true, 2]);
 
-    user.set({ userId: 'u1', userName: 'ana', role: 'admin' });
+    user.set({ userId: 'u1', userName: 'ana', role: 'editor' });
     await fixture.whenStable();
     expect(hub.connections).toBe(2);
 
-    user.set({ userId: 'u1', userName: 'ana', role: 'viewer' });
+    user.set({ userId: 'u1', userName: 'ana', role: 'guest' });
     await fixture.whenStable();
     expect([hub.open, hub.connections]).toEqual([true, 3]);
   });

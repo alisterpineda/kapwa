@@ -105,19 +105,25 @@ describe('CommandPalette', () => {
     );
   });
 
-  it('offers no new records to a viewer', async () => {
+  it('offers a viewer Issues and no new records, and a guest neither', async () => {
     signInAs('viewer');
     await opened();
 
-    expect(shown()).toEqual(actionLabels.filter((label) => !label.startsWith('New ') && label !== 'Go to Issues'));
+    const lists = actionLabels.filter((label) => !label.startsWith('New '));
+    expect(shown()).toEqual(lists);
     await type('new');
     expect(shown()).toEqual([]);
+
+    await type('');
+    signInAs('guest');
+    await fixture.whenStable();
+    expect(shown()).toEqual(lists.filter((label) => label !== 'Go to Issues'));
   });
 
-  it('offers no list of memos or files to a viewer who is given none', async () => {
+  it('offers no list of memos or files to a guest who is given none', async () => {
     const http = TestBed.inject(HttpTestingController);
     const loaded = TestBed.inject(SessionService).load();
-    http.expectOne('/api/auth/me').flush({ userId: 'u2', userName: 'vi', role: 'viewer', sourceFiles: false, memos: false });
+    http.expectOne('/api/auth/me').flush({ userId: 'u2', userName: 'vi', role: 'guest', sourceFiles: false, memos: false });
     await loaded;
     await opened();
 

@@ -244,7 +244,7 @@ describe('SourcePage', () => {
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-source-dialog');
     expect(privacy().getAttribute('aria-checked')).toBe('true');
-    expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Only editors and admins see it, its citations and its files.');
+    expect(document.body.querySelector('app-source-dialog')!.textContent).toContain('Only viewers, editors and admins see it, its citations and its files.');
     typeInto('#source-notes', 'Rebound');
     save();
     const kept = http.expectOne(url);

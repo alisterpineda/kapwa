@@ -36,6 +36,19 @@ it does not, and from a newer minor or major version, it does.
 A main build promises none of this. Any of them may migrate the database, so between two main builds, going
 back always needs a backup restore.
 
+## Viewers become guests
+
+**If your install sets `Oidc__ViewerGroup`, move that group to the guests in the same change that takes the new version:** set `Oidc__GuestGroup` to it and remove `Oidc__ViewerGroup`, or give `Oidc__ViewerGroup` a group of people who should read everything. **Otherwise everyone in the old group becomes a full viewer, who reads private records and every living person, at their next web sign-in or MCP token check.**
+
+The role that was called viewer is now called guest, and viewer is now a role that reads everything an editor does, private records, living people and Issues included, and changes nothing. Visitors are now called the public.
+
+Otherwise an admin need change nothing:
+
+- Every viewer becomes a guest, with the access they had. To let someone read everything, give them the role viewer on Admin › Users, or, where roles come from groups, put them in the viewer group.
+- The settings saved for Visitors and Viewers on Admin › Access are now under Public and Guests.
+- An install that has users but never saved its Access settings gets the old viewer settings saved for guests: living people in full, with source files and memos.
+- A new install starts guests on Masked, with source files and without memos.
+
 ## Before upgrading to the simpler masking of living people
 
 Kapwa used to mask citations and memos (then called research notes) about living people. It no longer does: visitors and viewers read them in full unless they are private, including names as written, text, dates and images. The one exception is that visitors read no memos until you turn them on (see "Memos and visitors" below). Check your tree before you take that version.

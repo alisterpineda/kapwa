@@ -194,6 +194,32 @@ describe('PreferencesPage', () => {
     expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
   });
 
+  it('shows the person saved after Discard was pressed while the save was being sent', async () => {
+    await open(nora);
+    await press('Choose someone else');
+    await pick('p2', 'Mabel Whitlock');
+    save().click();
+    const saving = await pendingRequest(http, '/api/preferences/self');
+    await press('Discard');
+    saving.flush(null, noContent);
+    await draw();
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+    expect(root.textContent).toContain('Saved');
+    expect(root.textContent).not.toContain('Unsaved changes');
+  });
+
+  it('keeps a Clear made while the first choice was being sent', async () => {
+    await open(null);
+    await pick('p2', 'Mabel Whitlock');
+    save().click();
+    const saving = await pendingRequest(http, '/api/preferences/self');
+    await press('Clear');
+    saving.flush(null, noContent);
+    await draw();
+    expect(picker()).not.toBeNull();
+    expect(root.textContent).toContain('Unsaved changes');
+  });
+
   it.each(['Choose someone else', 'Clear'])('takes the refusal of one person off the card on %s', async (button) => {
     await open(null);
     await pick('p2', 'Mabel Whitlock');

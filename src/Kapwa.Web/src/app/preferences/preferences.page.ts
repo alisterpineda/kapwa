@@ -109,6 +109,8 @@ export class PreferencesPage implements HasUnsavedChanges {
   protected readonly message = signal<string | null>(null);
   /** Shows a brief Saved indicator right after a save. */
   protected readonly justSaved = signal(false);
+  /** Whether Discard was pressed and nothing entered since: a save still being sent then sets the person entered. */
+  private discarded = false;
 
   /** Used by `unsavedChangesGuard` to warn before navigating away with unsaved edits. */
   hasUnsavedChanges(): boolean {
@@ -123,6 +125,7 @@ export class PreferencesPage implements HasUnsavedChanges {
 
   protected pick(hit: SearchHit): void {
     this.message.set(null);
+    this.discarded = false;
     this.entered.set({ id: hit.id, name: hit.untrusted.nameAsWritten ?? unnamedPersonName, life: null });
     this.picking.set(false);
   }
@@ -136,6 +139,7 @@ export class PreferencesPage implements HasUnsavedChanges {
 
   protected clear(): void {
     this.message.set(null);
+    this.discarded = false;
     this.entered.set(null);
   }
 
@@ -143,6 +147,7 @@ export class PreferencesPage implements HasUnsavedChanges {
     this.message.set(null);
     this.justSaved.set(false);
     this.picking.set(false);
+    this.discarded = true;
     this.entered.set(this.saved());
   }
 
@@ -152,12 +157,14 @@ export class PreferencesPage implements HasUnsavedChanges {
     }
     this.message.set(null);
     this.justSaved.set(false);
+    this.discarded = false;
     const self = this.entered();
     this.edit.setSelf(self?.id ?? null).subscribe({
       next: () => {
         this.saved.set(self);
-        // What the user changed while the save was sent stays. An open search has nothing entered but the person saved.
-        if (this.picking()) {
+        // What the user changed while the save was sent stays. An open search and Discard have nothing entered but the
+        // person saved.
+        if (this.picking() || this.discarded) {
           this.entered.set(self);
         }
         this.session.user.update((user) => user && { ...user, personId: self?.id ?? null });

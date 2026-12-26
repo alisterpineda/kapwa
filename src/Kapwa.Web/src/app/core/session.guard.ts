@@ -1,20 +1,8 @@
-import { isDevMode, inject } from '@angular/core';
+import { inject } from '@angular/core';
 import { CanActivateFn, Router, UrlTree } from '@angular/router';
 import { BrowserLocation } from './browser-location';
 import { pathOf } from './leaving';
 import { SessionService } from './session.service';
-
-/**
- * Where the identity provider should send the browser back to. In dev mode the dev
- * server and the API are different origins, so the absolute page URL is needed;
- * otherwise the local path keeps a deep link working on a deployment.
- */
-export function returnTarget(
-  location: Pick<BrowserLocation, 'href' | 'path'>,
-  devMode: boolean,
-): string {
-  return devMode ? location.href() : location.path();
-}
 
 /** The address that starts a sign-in and comes back to `target` afterwards. */
 export function signInUrl(target: string): string {
@@ -22,20 +10,22 @@ export function signInUrl(target: string): string {
 }
 
 /**
- * The address the identity provider comes back to for a page of the app other than the one the browser is on. In dev
- * mode it is made absolute on the page's own origin, as `returnTarget` does.
+ * Where the identity provider should send the browser back to for a page of the app. In dev mode the dev server and the
+ * API are different origins, so the URL is made absolute on the origin of the page the browser is on; otherwise the
+ * local path keeps a deep link working on a deployment.
  */
 export function providerTarget(
   path: string,
   location: Pick<BrowserLocation, 'href'>,
   devMode: boolean,
 ): string {
-  return returnTarget({ href: () => new URL(path, location.href()).href, path: () => path }, devMode);
+  return devMode ? new URL(path, location.href()).href : path;
 }
 
 /**
- * Pages that open without asking who the user is, so that signing in would leave the user on them: the sign-in page,
- * and the pages that say there is nothing to see.
+ * Pages that signing in would leave the user on: the sign-in page, its old signed-out address, which redirects to it, and
+ * the page that says there is nothing to see yet. The sign-in page is already open when a password is taken, so a path
+ * that leads back to it would not run its guard again.
  */
 const deadEnds = ['/sign-in', '/signed-out', '/waiting'];
 
@@ -51,27 +41,18 @@ export function safeReturnPath(returnUrl: string | null): string {
   return deadEnds.includes(pathOf(returnUrl)) ? '/' : returnUrl;
 }
 
-/** Leaves for the identity provider. It never answers, so that the router does not move in the history meanwhile. */
-function leaveToSignIn(location: BrowserLocation, target: string): Promise<never> {
-  location.assign(signInUrl(target));
-  return new Promise<never>(() => {});
-}
-
 /**
- * A guard that lets the page open when `allowed` says the session may, sends someone with no session to sign in, on
- * the app's own page while there is a shared password and at the identity provider while there is none, and
- * sends a signed-in user it does not allow to `elsewhere`. It asks the server who the user is only when that is not
- * remembered, or before it turns someone away, whose role may have been raised since. A page it lets open on what is
- * remembered opens at once, so nothing can be typed in a dialog between the question about it and its closing. The
- * server checks every request itself, so a remembered role that is out of date never shows more than the user may see.
- * Such a page could not be loaded, and `OpenPage` checks it again, or, while public access is on, shows what the public
- * sees. On the way to the identity provider the guard never answers: the router puts a refused Back right by moving in
- * the history, which could cancel the redirect.
+ * A guard that lets the page open when `allowed` says the session may, sends someone with no session to the sign-in
+ * page, which leads back to the page asked for, and sends a signed-in user it does not allow to `elsewhere`. It asks
+ * the server who the user is only when that is not remembered, or before it turns someone away, whose role may have
+ * been raised since. A page it lets open on what is remembered opens at once, so nothing can be typed in a dialog
+ * between the question about it and its closing. The server checks every request itself, so a remembered role that is
+ * out of date never shows more than the user may see. Such a page could not be loaded, and `OpenPage` checks it again,
+ * or, while public access is on, shows what the public sees.
  */
 function guardBy(allowed: (session: SessionService) => boolean, elsewhere: string): CanActivateFn {
   return (_route, state) => {
     const session = inject(SessionService);
-    const location = inject(BrowserLocation);
     const router = inject(Router);
     if (session.remembered && allowed(session)) {
       return true;
@@ -83,30 +64,17 @@ function guardBy(allowed: (session: SessionService) => boolean, elsewhere: strin
       if (user) {
         return router.parseUrl(elsewhere);
       }
-      if (session.sharedPasswords()) {
-        return router.createUrlTree(['/sign-in'], { queryParams: { returnUrl: state.url } });
-      }
-      return leaveToSignIn(location, returnTarget(location, isDevMode()));
+      return router.createUrlTree(['/sign-in'], { queryParams: { returnUrl: state.url } });
     });
   };
 }
 
-/**
- * For the sign-in page: someone with a session goes on to the page it would have led to, and someone with none leaves
- * for the identity provider while there is no shared password to type.
- */
+/** For the sign-in page: someone with a session goes on to the page it would have led to. */
 export const signInGuard: CanActivateFn = (route) => {
   const session = inject(SessionService);
-  const location = inject(BrowserLocation);
   const router = inject(Router);
   const path = safeReturnPath(route.queryParamMap.get('returnUrl'));
-  return session.load().then((user): boolean | UrlTree | Promise<never> => {
-    if (user) {
-      return router.parseUrl(path);
-    }
-    // The browser is still on the page before while a guard runs, so the target comes from `returnUrl`.
-    return session.sharedPasswords() || leaveToSignIn(location, providerTarget(path, location, isDevMode()));
-  });
+  return session.load().then((user): boolean | UrlTree => (user ? router.parseUrl(path) : true));
 };
 
 /** For a page that reads the tree; a user with no role to read with waits for an admin. */

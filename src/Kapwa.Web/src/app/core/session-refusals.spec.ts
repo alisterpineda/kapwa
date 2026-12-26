@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { pendingRequest } from '../testing/http';
-import { BrowserLocation } from './browser-location';
+import { SignInStandInPage, answerNoSession } from '../testing/session';
 import { ListFailed } from './list-failed';
 import { LoadFailed } from './load-failed';
 import { adminGuard, readGuard } from './session.guard';
@@ -41,13 +41,10 @@ class ReadingPage {
 }
 
 describe('sessionRefusals', () => {
-  const assign = vi.fn<(url: string) => void>();
-  const page = 'http://localhost:4200/places';
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
 
   beforeEach(async () => {
-    assign.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([sessionRefusals])),
@@ -57,8 +54,8 @@ describe('sessionRefusals', () => {
           { path: 'places', component: ReadingPage, canActivate: [readGuard] },
           { path: 'admin', component: ReadingPage, canActivate: [adminGuard] },
           { path: 'waiting', component: WaitingPage },
+          { path: 'sign-in', component: SignInStandInPage },
         ]),
-        { provide: BrowserLocation, useValue: { assign, href: () => page, path: () => '/places' } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -83,17 +80,11 @@ describe('sessionRefusals', () => {
     harness.detectChanges();
   }
 
-  /** Answers the session check the way the server does once the session has ended, with public access as given. */
-  async function answerNoSession(publicAccess: boolean): Promise<void> {
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess });
-  }
-
   it('sends the user to sign in, once, when the reads of a page find the session ended', async () => {
     await openAs('viewer', '/places');
     refuseReads(401);
-    await answerNoSession(false);
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith('/api/auth/login?returnUrl=' + encodeURIComponent(page)));
+    await answerNoSession(http);
+    await vi.waitFor(() => expect(url()).toBe('/sign-in?returnUrl=%2Fplaces'));
     http.expectNone('/api/auth/me');
   });
 
@@ -103,7 +94,6 @@ describe('sessionRefusals', () => {
     (await pendingRequest(http, '/api/auth/me')).flush(user('viewer'));
     await vi.waitFor(() => expect(url()).toBe('/'));
     expect(TestBed.inject(SessionService).isAdmin()).toBe(false);
-    expect(assign).not.toHaveBeenCalled();
   });
 
   it('sends a user whose role was taken away to wait for access', async () => {
@@ -130,8 +120,8 @@ describe('sessionRefusals', () => {
     expect(TestBed.inject(SessionService).canEdit()).toBe(true);
 
     void harness.navigateByUrl('/');
-    await answerNoSession(false);
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
+    await answerNoSession(http);
+    await vi.waitFor(() => expect(url()).toBe('/sign-in?returnUrl=%2F'));
   }
 
   it.each(['GET', 'POST'])('leaves a page that is drawn alone when a %s it makes later is refused', async (method) => {

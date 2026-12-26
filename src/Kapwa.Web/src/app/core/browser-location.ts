@@ -7,12 +7,7 @@ export class BrowserLocation {
     return window.location.href;
   }
 
-  /** Path, query and fragment: the page without its origin. */
-  path(): string {
-    const { pathname, search, hash } = window.location;
-    return pathname + search + hash;
-  }
-
+  /** Leaves for `url` with a full page load. */
   assign(url: string): void {
     window.location.assign(url);
   }

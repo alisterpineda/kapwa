@@ -15,10 +15,10 @@ export interface HasUnsavedChanges {
  * Asks before a navigation leaves a page with something unsaved: first about an open dialog with a change, which is
  * discarded on yes, and then about the page's own edits, if it reports any. Every route that shows a component has it,
  * and no other such guard, since two would ask at once and the second question answers the first with no. It refuses
- * unasked while a dialog's save is being sent, and lets through whoever has no user or is going to the signed-out page.
+ * unasked while a dialog's save is being sent, and lets through whoever has no user.
  */
-export const unsavedChangesGuard: CanDeactivateFn<Partial<HasUnsavedChanges>> = (component, _currentRoute, _currentState, nextState) => {
-  if (inject(SessionService).user() === null || nextState?.url === '/signed-out') {
+export const unsavedChangesGuard: CanDeactivateFn<Partial<HasUnsavedChanges>> = (component) => {
+  if (inject(SessionService).user() === null) {
     return true;
   }
   const openEdits = inject(OpenEdits);
@@ -42,8 +42,8 @@ export const unsavedChangesGuard: CanDeactivateFn<Partial<HasUnsavedChanges>> = 
       if (!discard) {
         return of(false);
       }
-      // At once, since the dialogs otherwise stay open and changed when the page asked for redirects or sends the
-      // browser to sign in, and would ask again or warn.
+      // At once, since the dialogs otherwise stay open and changed when the page asked for redirects, as to the sign-in
+      // page, and would ask again or warn.
       openEdits.discard();
       const leave = leavePage();
       return typeof leave === 'boolean' ? of(leave) : leave;

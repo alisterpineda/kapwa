@@ -6,6 +6,7 @@ using Kapwa.Core.Reads;
 using Kapwa.Core.Settings;
 using Kapwa.Core.Writes;
 
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,9 +25,10 @@ public static class AccessEndpoints
 
     public sealed record AccessDetails(bool PublicAccess);
 
-    // What anyone may ask: whether the public may read the tree, whether they are given source files and memos, and
-    // whether there is a shared password to sign in with.
-    public sealed record PublicReads(bool PublicAccess, bool SourceFiles, bool Memos, bool SharedPasswords);
+    // What anyone may ask: whether the public may read the tree, whether they are given source files and memos,
+    // whether there is a shared password to sign in with, and whether an identity provider is configured to sign in with
+    // an account.
+    public sealed record PublicReads(bool PublicAccess, bool SourceFiles, bool Memos, bool SharedPasswords, bool AccountSignIn);
 
     public sealed record LivingPeopleDefaults(AudienceSettings Public, AudienceSettings Guests, bool InfersDeaths);
 
@@ -42,7 +44,8 @@ public static class AccessEndpoints
     public sealed record LivingPeopleDetails(
         AudienceSettings? Public, AudienceSettings? Guests, int? RecentDeathYears = null, bool InfersDeaths = false);
 
-    private static async Task<IResult> GetAsync(InstanceSettings settings, KapwaDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(
+        InstanceSettings settings, KapwaDbContext db, IAuthenticationSchemeProvider schemes, CancellationToken ct)
     {
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
         AudienceReads reads = access.ReadsOf(Audience.Public);
@@ -50,7 +53,8 @@ public static class AccessEndpoints
             access.PublicAccess,
             SourceFiles: reads.SourceFiles,
             Memos: reads.Memos,
-            SharedPasswords: await db.SharedPasswords.AnyAsync(ct)));
+            SharedPasswords: await db.SharedPasswords.AnyAsync(ct),
+            AccountSignIn: await schemes.GetSchemeAsync(AuthEndpoints.OidcScheme) is not null));
     }
 
     // InferredDeaths is how many people InfersDeaths shows in full who are otherwise shown as living, whether it is on or off.

@@ -61,9 +61,10 @@ public class AccessSettingsTests(PostgresFixture postgres)
         AssertAudience(afterLiving.GetProperty("defaults").GetProperty("public"), "masked", sourceFiles: false, memos: false);
         AssertAudience(afterLiving.GetProperty("defaults").GetProperty("guests"), "masked", sourceFiles: true, memos: false);
 
-        // Anyone still reads only whether public access is on, what it gives the public, and whether there is a shared password.
+        // Anyone still reads only whether public access is on, what it gives the public, whether there is a shared password, and
+        // whether there is an identity provider.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);
-        Assert.Equal(["publicAccess", "sourceFiles", "memos", "sharedPasswords"], open.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["publicAccess", "sourceFiles", "memos", "sharedPasswords", "accountSignIn"], open.EnumerateObject().Select(p => p.Name));
 
         // A level the settings do not have, or a missing audience, is refused and stores nothing.
         foreach (object body in new object[]
@@ -94,6 +95,29 @@ public class AccessSettingsTests(PostgresFixture postgres)
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         Assert.Equal(4, await scope.ServiceProvider.GetRequiredService<KapwaDbContext>().AuditEntries
             .CountAsync(a => a.RecordType == "instance_setting", ct));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Anyone_is_told_whether_there_is_a_provider_to_sign_in_with(bool configured)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Dictionary<string, string?> provider = new()
+        {
+            ["Oidc:Authority"] = "https://provider.example",
+            ["Oidc:ClientId"] = "kapwa-web",
+            ["Oidc:ClientSecret"] = "test-secret",
+        };
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync())
+        {
+            Settings = configured ? provider : [],
+        };
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        JsonElement open = await WebTestClient.GetOkAsync(anonymous, "/api/access", ct);
+        Assert.Equal(configured, open.GetProperty("accountSignIn").GetBoolean());
+        Assert.False(open.GetProperty("sharedPasswords").GetBoolean());
     }
 
     [Fact]

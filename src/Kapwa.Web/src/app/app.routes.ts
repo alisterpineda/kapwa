@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
-import { SignedOutPage } from './core/signed-out.page';
 import { adminGuard, editGuard, fullReadGuard, readGuard, signInGuard, signedInGuard } from './core/session.guard';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { NotFoundPage } from './core/not-found.page';
@@ -13,7 +12,6 @@ import { SearchPage } from './search/search.page';
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
 const pages: Routes = [
-  { path: 'signed-out', component: SignedOutPage },
   { path: 'waiting', component: WaitingPage },
   {
     path: 'sign-in',
@@ -147,6 +145,7 @@ const pages: Routes = [
     data: { trail: { page: 'System' } satisfies Trail },
   },
   { path: 'admin/public-access', redirectTo: 'admin/access' },
+  { path: 'signed-out', redirectTo: 'sign-in' },
   // Matches every other address, so it stays last. The guard loads the session, without which there is no sidebar.
   { path: '**', component: NotFoundPage, canActivate: [readGuard], data: { trail: { page: 'Page not found' } satisfies Trail } },
 ];

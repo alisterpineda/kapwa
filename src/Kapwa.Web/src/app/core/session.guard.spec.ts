@@ -4,11 +4,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { BrowserLocation } from './browser-location';
-import { editGuard, readGuard, returnTarget } from './session.guard';
+import { editGuard, providerTarget, readGuard } from './session.guard';
 import { SessionService } from './session.service';
 import { WaitingPage } from './waiting.page';
 import { pendingRequest } from '../testing/http';
+import { SignInStandInPage } from '../testing/session';
 
 @Component({ template: '<p>start page</p>' })
 class StartPage {}
@@ -19,24 +19,11 @@ class PlacesPage {}
 @Component({ template: '<p>new citation page</p>' })
 class NewCitationPage {}
 
-class FakeLocation {
-  assign = vi.fn<(url: string) => void>();
-  href() {
-    return 'http://localhost:4200/persons/p1?x=1#fact-f1';
-  }
-  path() {
-    return '/persons/p1?x=1#fact-f1';
-  }
-}
-
 describe('readGuard and editGuard', () => {
-  let location: FakeLocation;
   let http: HttpTestingController;
   let harness: RouterTestingHarness | undefined;
-  const signInUrl = () => '/api/auth/login?returnUrl=' + encodeURIComponent(location.href());
 
   beforeEach(() => {
-    location = new FakeLocation();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -46,8 +33,8 @@ describe('readGuard and editGuard', () => {
           { path: 'places', component: PlacesPage, canActivate: [readGuard] },
           { path: 'citations/new', component: NewCitationPage, canActivate: [editGuard] },
           { path: 'waiting', component: WaitingPage },
+          { path: 'sign-in', component: SignInStandInPage },
         ]),
-        { provide: BrowserLocation, useValue: location },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -76,40 +63,32 @@ describe('readGuard and editGuard', () => {
     return harness;
   }
 
-  /** Opens `url` with no session, for a page that someone with no session may not open, which leaves for sign-in and never ends the navigation. */
-  async function sentToSignIn(url: string, publicAccess: boolean): Promise<RouterTestingHarness> {
-    harness ??= await RouterTestingHarness.create();
-    TestBed.inject(SessionService).forget();
-    void harness.navigateByUrl(url);
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess });
-    await vi.waitFor(() => expect(location.assign).toHaveBeenCalled());
+  const url = () => TestBed.inject(Router).url;
+
+  /** Opens `target` with no session, for a page that someone with no session may not open, which leads to sign-in. */
+  async function sentToSignIn(target: string, publicAccess: boolean): Promise<RouterTestingHarness> {
+    const harness = await open(target, null, publicAccess);
+    expect(url()).toBe('/sign-in?returnUrl=' + encodeURIComponent(target));
     return harness;
   }
 
   it('lets someone with no session read while public access is on and sends a user with no role to the waiting page while it is off', async () => {
     const publicWhileOff = await sentToSignIn('/places', false);
-    expect(location.assign).toHaveBeenCalledTimes(1);
-    expect(location.assign).toHaveBeenCalledWith(signInUrl());
-    expect(publicWhileOff.routeNativeElement?.textContent ?? '').not.toContain('places page');
-    location.assign.mockReset();
+    expect(publicWhileOff.routeNativeElement?.textContent).not.toContain('places page');
 
     const publicWhileOn = await open('/places', null, true);
+    expect(url()).toBe('/places');
     expect(publicWhileOn.routeNativeElement?.textContent).toContain('places page');
-    expect(location.assign).not.toHaveBeenCalled();
 
     const noRole = await open('/', { userId: 'u1', userName: 'owner', role: 'none' }, false);
-    expect(TestBed.inject(Router).url).toBe('/waiting');
+    expect(url()).toBe('/waiting');
     expect(noRole.routeNativeElement?.textContent).toContain('waiting for an admin');
-    expect(location.assign).not.toHaveBeenCalled();
 
     const viewerCreating = await open('/citations/new', { userId: 'u2', userName: 'viewer', role: 'viewer' });
-    expect(TestBed.inject(Router).url).toBe('/');
+    expect(url()).toBe('/');
     expect(viewerCreating.routeNativeElement?.textContent).toContain('start page');
 
     await sentToSignIn('/citations/new', true);
-    expect(location.assign).toHaveBeenCalledTimes(1);
-    expect(location.assign).toHaveBeenCalledWith(signInUrl());
   });
 
   it('lets a viewer read without asking whether public access is on', async () => {
@@ -126,7 +105,6 @@ describe('readGuard and editGuard', () => {
 
   it('lets an editor open a page that creates a record', async () => {
     const harness = await open('/citations/new', { userId: 'u1', userName: 'owner', role: 'editor' });
-    expect(location.assign).not.toHaveBeenCalled();
     expect(harness.routeNativeElement?.textContent).toContain('new citation page');
   });
 
@@ -150,7 +128,9 @@ describe('readGuard and editGuard', () => {
   });
 
   it('returns the absolute URL in dev mode and the local path otherwise', () => {
-    expect(returnTarget(location, true)).toBe(location.href());
-    expect(returnTarget(location, false)).toBe('/persons/p1?x=1#fact-f1');
+    const location = { href: () => 'http://localhost:4200/sign-in?returnUrl=%2Fplaces' };
+    const path = '/persons/p1?x=1#fact-f1';
+    expect(providerTarget(path, location, true)).toBe('http://localhost:4200/persons/p1?x=1#fact-f1');
+    expect(providerTarget(path, location, false)).toBe(path);
   });
 });

@@ -23,13 +23,12 @@ import { NewRecords } from './edit/new-records';
 import { answerDiscardQuestion, cancelDialog, clearOverlays, confirmDialog, dialogDrawn, dialogGone, findButton, typeInto } from './testing/dialog';
 import { openRequest, pendingRequest } from './testing/http';
 import { FakeLiveHub, provideFakeLiveHub } from './testing/live-hub';
+import { answerNoSession } from './testing/session';
 
 describe('App', () => {
-  const assign = vi.fn<(url: string) => void>();
   let http: HttpTestingController;
 
   beforeEach(async () => {
-    assign.mockReset();
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -40,10 +39,6 @@ describe('App', () => {
         dialogDefaults,
         // A history that Back can move in.
         { provide: PlatformLocation, useClass: MockPlatformLocation },
-        {
-          provide: BrowserLocation,
-          useValue: { assign, href: () => 'http://localhost:4200/', path: () => '/' },
-        },
       ],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
@@ -340,7 +335,7 @@ describe('App', () => {
     expect(lastGroupLinks(adminRoot)).toEqual([['Issues', '/issues']]);
 
     const router = TestBed.inject(Router);
-    await router.navigateByUrl('/signed-out');
+    await router.navigateByUrl('/waiting');
     const opened = router.navigateByUrl('/admin/users');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u2', userName: 'ed', role: 'editor' });
     await opened;
@@ -579,22 +574,21 @@ describe('App', () => {
 
     /** Answers the checks a guard makes once the session has ended and public access is off. */
     async function sessionEnded(): Promise<void> {
-      (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-      (await pendingRequest(http, '/api/access')).flush({ publicAccess: false });
-      await vi.waitFor(() =>
-        expect(assign).toHaveBeenCalledExactlyOnceWith('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/')),
-      );
+      await answerNoSession(http);
+      // The sign-in page's own guard asks again.
+      await answerNoSession(http);
+      await vi.waitFor(() => expect(router().url).toBe('/sign-in?returnUrl=%2F'));
       await settle();
     }
 
-    it('leaves the history alone when Back finds the session ended', async () => {
+    it('opens the sign-in page in place of the page Back went to when the session has ended', async () => {
       await openAt('/persons/p1');
       TestBed.inject(SessionService).forget();
 
       TestBed.inject(Location).back();
       await sessionEnded();
 
-      expect(path()).toBe('');
+      expect(path()).toBe('/sign-in?returnUrl=%2F');
     });
 
     it('asks once when Back finds the session ended behind a changed dialog, and leaves nothing to warn about', async () => {
@@ -607,7 +601,7 @@ describe('App', () => {
       await answerDiscardQuestion('Discard');
       await sessionEnded();
 
-      expect(path()).toBe('');
+      expect(path()).toBe('/sign-in?returnUrl=%2F');
       expect(TestBed.inject(OpenEdits).changed()).toBe(false);
       expect(document.body.querySelector(confirmDialog)).toBeNull();
     });
@@ -733,8 +727,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/sign-in?returnUrl=%2Fpersons%2Fp1');
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush(access);
+    await answerNoSession(http, access);
     await navigation;
     await fixture.whenStable();
     fixture.detectChanges();
@@ -747,8 +740,7 @@ describe('App', () => {
     const publicFixture = TestBed.createComponent(App);
     const publicHarness = await RouterTestingHarness.create();
     const visit = publicHarness.navigateByUrl('/');
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: true, memos: true });
+    await answerNoSession(http, { publicAccess: true, sourceFiles: true, memos: true });
     await visit;
     await publicFixture.whenStable();
     publicFixture.detectChanges();
@@ -757,7 +749,7 @@ describe('App', () => {
     const signIn = Array.from(reader.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/sign-in?returnUrl=%2F');
     expect(reader.querySelector('button[aria-label="Account menu"]')).toBeNull();
-    expect(assign).not.toHaveBeenCalled();
+    expect(TestBed.inject(Router).url).toBe('/');
 
     TestBed.inject(SessionService).forget();
     const wait = publicHarness.navigateByUrl('/places');
@@ -786,8 +778,7 @@ describe('App', () => {
     };
 
     const visit = harness.navigateByUrl('/memos');
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: false, memos: false });
+    await answerNoSession(http, { publicAccess: true });
     await settle(visit);
     expect(sidebarItems(root).map(([label]) => label)).toEqual(['People', 'Places', 'Citations', 'Sources', 'Repositories']);
     expect(root.querySelector('nav[aria-label="Breadcrumb"]')!.textContent?.trim()).toBe('Memos');
@@ -825,16 +816,35 @@ describe('App', () => {
     expect(logout.request.method).toBe('POST');
     logout.flush(null, { status: 204, statusText: 'No Content' });
 
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/signed-out'));
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const signIn = Array.from(document.body.querySelectorAll('a')).find(
-      (a) => a.textContent?.trim() === 'Sign in',
-    );
-    expect(signIn).toBeTruthy();
-    expect(signIn?.hasAttribute('hlmBtn')).toBe(true);
-    http.expectNone('/api/auth/me');
-    expect(assign).not.toHaveBeenCalled();
+    /** Answers one session check for someone with no session, where only an account signs in. */
+    const noSession = () => answerNoSession(http, { accountSignIn: true });
+
+    await noSession();
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/sign-in'));
+    await settled(fixture);
+    // The harness's outlet draws the page, outside the app's own element.
+    const page = () => harness.routeNativeElement!;
+    harness.detectChanges();
+    expect(page().textContent).toContain('You are signed out of Kapwa.');
+    expect(Array.from(page().querySelectorAll('a')).some((a) => a.textContent?.trim() === 'Sign in with an account')).toBe(true);
+
+    const opened = harness.navigateByUrl('/places');
+    await noSession();
+    await opened;
+    await settled(fixture);
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/sign-in?returnUrl=%2Fplaces');
+    expect(page().textContent).not.toContain('You are signed out');
+  });
+
+  it('loads the sign-in page afresh when it cannot be opened after signing out', async () => {
+    const assign = vi.spyOn(TestBed.inject(BrowserLocation), 'assign').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(App);
+    const root = await openTree('/', fixture);
+    (await menuItem(root, fixture, 'Sign out'))!.click();
+    (await pendingRequest(http, '/api/auth/logout')).flush(null, { status: 204, statusText: 'No Content' });
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 500, statusText: 'Server Error' });
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith('/sign-in'));
   });
 
   it('offers search from the header on every signed-in page', async () => {
@@ -884,7 +894,7 @@ describe('App', () => {
   it('offers no skip link to someone signed out', async () => {
     const fixture = TestBed.createComponent(App);
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/signed-out');
+    await harness.navigateByUrl('/waiting');
     await fixture.whenStable();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -930,8 +940,7 @@ describe('App', () => {
     // Signed out in another tab. The page opens all the same, since anyone may read, and now offers to sign in.
     const router = TestBed.inject(Router);
     const opened = router.navigateByUrl('/persons/p1');
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true });
+    await answerNoSession(http, { publicAccess: true });
     await opened;
     await fixture.whenStable();
     fixture.detectChanges();

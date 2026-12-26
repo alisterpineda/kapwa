@@ -86,13 +86,13 @@ The web session is opened by an OpenID Connect identity provider, which three se
 
 Register `<kapwa>/signin-oidc` with the provider as the client's redirect URI, where `<kapwa>` is the address the browser reaches Kapwa at.
 
-The three are optional as a set. With none of them, as in `compose.yaml`, the API starts without web sign-in and `/api/auth/login` answers 404. With only some of them it refuses to start.
+The three are optional as a set. With none of them, as in `compose.yaml`, the API starts without web sign-in: the sign-in page has no button to sign in with an account, and `/api/auth/login` answers 404. With only some of them it refuses to start.
 
 A reverse proxy in front of Kapwa must send `X-Forwarded-Proto` and pass the browser's `Host` header through unchanged, so the redirect URI sent to the provider is built with the scheme and address the browser used. Kapwa takes `X-Forwarded-For` and `X-Forwarded-Proto` only from the proxies `ReverseProxy:TrustedProxies` names, as [docs/reverse-proxy.md](docs/reverse-proxy.md) describes, and never reads `X-Forwarded-Host`.
 
 Signing in through the identity provider creates a Kapwa user automatically on first login, linked to the provider's `sub` claim with no separate setup step. A repeat sign-in with the same `sub` opens the same user, and an MCP OAuth token from the same provider that carries the same `sub` resolves to that same user as well. What a signed-in user may do depends on their role (see Roles below). A signed-in editor or admin can edit from the browser. Every write to the tree is one audited batch from the client "web", and every write needs the antiforgery token that `GET /api/auth/me` issues, sent back in the `X-XSRF-TOKEN` header; without it the write is refused with 400 `antiforgery_failed`.
 
-While an admin keeps at least one shared password (see Access below), someone with no session who opens a page that needs one, or presses Sign in, gets Kapwa's own page at `/sign-in` first. It has a box for a shared password and a button to sign in with an account, which goes on to the identity provider. While there is no shared password, they go straight to the provider. A session opened with a shared password lasts 90 days without a visit, and any visit in that time keeps it going; an account's lasts 14.
+Someone with no session who opens a page that needs one, or presses Sign in, gets Kapwa's own page at `/sign-in`. It has a box for a shared password while an admin keeps at least one (see Access below), and a button to sign in with an account while an identity provider is configured. With neither, it says that sign-in is not set up. Nobody is sent to the provider without pressing the button. Signing out ends Kapwa's session, not the provider's, and opens the same page. A session opened with a shared password lasts 90 days without a visit, and any visit in that time keeps it going; an account's lasts 14.
 
 Roles can come from the identity provider's groups. Five more settings, all optional, say which groups give which role:
 

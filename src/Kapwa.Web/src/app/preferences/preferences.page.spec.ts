@@ -2,15 +2,15 @@ import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
-import { BrowserLocation } from '../core/browser-location';
 import { RelatedPersonView, SearchHit } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { findButton, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
+import { answerNoSession } from '../testing/session';
 
 const nora: RelatedPersonView = {
   personId: 'p1',
@@ -24,7 +24,6 @@ function hit(id: string, name: string): SearchHit {
 }
 
 describe('PreferencesPage', () => {
-  const assign = vi.fn<(url: string) => void>();
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
   let root: HTMLElement;
@@ -33,13 +32,11 @@ describe('PreferencesPage', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    assign.mockReset();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter(routes),
-        { provide: BrowserLocation, useValue: { assign, href: () => 'http://localhost:4200/preferences', path: () => '/preferences' } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -118,7 +115,7 @@ describe('PreferencesPage', () => {
 
     /** Opens the page again after the session has been doubted, expecting `query` on both requests. */
     async function reopen(query: string, person: RelatedPersonView | null): Promise<void> {
-      await harness.navigateByUrl('/signed-out');
+      await harness.navigateByUrl('/waiting');
       session.forget();
       const navigation = harness.navigateByUrl('/preferences');
       (await pendingRequest(http, `/api/auth/me${query}`)).flush({ ...reader, personId: person?.personId ?? null });
@@ -312,10 +309,13 @@ describe('PreferencesPage', () => {
   });
 
   it('sends someone with no session to sign in', async () => {
-    void harness.navigateByUrl('/preferences');
-    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
-    (await pendingRequest(http, '/api/access')).flush({ publicAccess: true, sourceFiles: true, memos: true });
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/api/auth/login?returnUrl=http%3A%2F%2Flocalhost%3A4200%2Fpreferences'));
+    const navigation = harness.navigateByUrl('/preferences');
+    // The page asks who the user is, and then the sign-in page does.
+    for (let check = 0; check < 2; check++) {
+      await answerNoSession(http, { publicAccess: true, sourceFiles: true, memos: true });
+    }
+    await navigation;
+    expect(TestBed.inject(Router).url).toBe('/sign-in?returnUrl=%2Fpreferences');
     http.expectNone('/api/preferences');
   });
 });

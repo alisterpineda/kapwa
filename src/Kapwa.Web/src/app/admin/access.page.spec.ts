@@ -336,15 +336,15 @@ describe('AccessPage', () => {
     expect(masked.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('does not block navigating to /signed-out after the session is cleared', async () => {
+  it('leaves unasked once the session is cleared', async () => {
     await open(false, publicDefault);
     click('#public-source-files');
 
     TestBed.inject(SessionService).user.set(null);
     const router = TestBed.inject(Router);
-    expect(await router.navigateByUrl('/signed-out')).toBe(true);
+    expect(await router.navigateByUrl('/waiting')).toBe(true);
     expect(document.body.querySelector(confirmDialog)).toBeNull();
-    expect(router.url).toBe('/signed-out');
+    expect(router.url).toBe('/waiting');
   });
 
   it('saves the recent-deaths number with the living people settings and unsets it when emptied', async () => {

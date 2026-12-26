@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, firstValueFrom, tap } from 'rxjs';
 import { ApiService } from './api.service';
+import { BrowserLocation } from './browser-location';
 import { readBrowserSelf } from './browser-self';
 import { ReadsView } from './models';
 import { RecordKind } from './record-kinds';
@@ -39,6 +40,7 @@ export class SessionService {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
+  private readonly location = inject(BrowserLocation);
 
   readonly user = signal<SessionUser | null>(null);
 
@@ -46,6 +48,9 @@ export class SessionService {
    * Whether there is a shared password to sign in with. It is asked along with `publicAccess`, and only then.
    */
   readonly sharedPasswords = signal(false);
+
+  /** Whether there is an identity provider to sign in with an account. It is asked along with `publicAccess`, and only then. */
+  readonly accountSignIn = signal(false);
 
   /**
    * Whether an admin has opened the tree to read without a role. It is asked only of someone who has no role to read
@@ -129,6 +134,7 @@ export class SessionService {
       const access = await firstValueFrom(this.api.access());
       this.publicAccess.set(access.publicAccess);
       this.sharedPasswords.set(access.sharedPasswords);
+      this.accountSignIn.set(access.accountSignIn);
       reads = access;
     } else {
       reads = user;
@@ -144,7 +150,12 @@ export class SessionService {
     return this.http.post<void>('/api/auth/shared-password', { password }).pipe(tap(() => this.forget()));
   }
 
-  /** Ends the session and opens the signed-out page; when that fails, the user stays where they are and a toast says so. */
+  /**
+   * Ends the session and opens the sign-in page, marking the navigation so that the page says the user is signed out; when
+   * the session could not be ended, the user stays where they are and a toast says so. When the page cannot be opened, as
+   * when a newer build no longer has its file, the browser loads it afresh, so that what the user was reading never stays
+   * on the screen.
+   */
   async signOut(): Promise<void> {
     try {
       await firstValueFrom(this.http.post('/api/auth/logout', null));
@@ -154,6 +165,10 @@ export class SessionService {
     }
     this.user.set(null);
     this.forget();
-    await this.router.navigateByUrl('/signed-out');
+    try {
+      await this.router.navigateByUrl('/sign-in', { info: { signedOut: true } });
+    } catch {
+      this.location.assign('/sign-in');
+    }
   }
 }

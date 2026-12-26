@@ -1108,11 +1108,16 @@ export interface ReadsView {
   memos: boolean;
 }
 
-/** Whether public access is on, what it gives the public and whether there are shared passwords, which anyone may ask. */
+/**
+ * Whether public access is on, what it gives the public and which ways there are to sign in, a shared password and an
+ * account, which anyone may ask.
+ */
 export interface AccessView extends ReadsView {
   publicAccess: boolean;
   /** Whether there is a shared password to sign in with. */
   sharedPasswords: boolean;
+  /** Whether there is an identity provider to sign in with an account. */
+  accountSignIn: boolean;
 }
 
 /** The roles a shared password can give. */

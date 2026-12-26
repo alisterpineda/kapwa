@@ -7,7 +7,7 @@ import { SessionService } from './session.service';
 @Component({
   imports: [HlmButton, HlmCardImports],
   template: `
-    <section hlmCard>
+    <section hlmCard class="mx-auto w-full max-w-sm md:mt-12">
       <header hlmCardHeader>
         <h2 hlmCardTitle>Waiting for access</h2>
       </header>

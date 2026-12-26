@@ -20,7 +20,7 @@ import { Site } from './site';
 @Component({
   imports: [HlmButton, HlmCardImports, HlmFieldImports, HlmInputGroupImports],
   template: `
-    <section hlmCard>
+    <section hlmCard class="mx-auto w-full max-w-sm md:mt-12">
       <header hlmCardHeader>
         <h2 hlmCardTitle>Sign in</h2>
         @if (arrival().signedOut) {

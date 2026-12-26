@@ -1,8 +1,8 @@
 namespace Kapwa.Api.Security;
 
-// Limits how fast an address can guess a shared password: it gets 10 wrong ones in any 15 minutes. The times are kept in
-// memory, so a restart clears them. A fixed window would not do, since attempts on both sides of its end would let
-// nearly twice as many through.
+// Limits how fast an address can guess a shared password: it gets 10 wrong ones in any 15 minutes. Over IPv6 the
+// address it is given is a /64 network. The times are kept in memory, so a restart clears them. A fixed window would not
+// do, since attempts on both sides of its end would let nearly twice as many through.
 public sealed class WrongPasswordLimit(TimeProvider clock)
 {
     private const int Attempts = 10;

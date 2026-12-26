@@ -166,7 +166,7 @@ public static class AuthEndpoints
         PasswordSignIn signIn, HttpContext context, SharedPasswordService sharedPasswords, WrongPasswordLimit limit,
         TimeProvider clock, CancellationToken ct)
     {
-        string address = RateLimits.ClientAddress(context);
+        string address = RateLimits.ClientNetwork(context);
         if (!limit.TryBegin(address, out DateTimeOffset attempt, out TimeSpan wait))
         {
             return TooManyAttempts(context.Response, wait);

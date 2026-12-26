@@ -139,6 +139,24 @@ describe('SignInPage', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('speaks of signing in, not of saving, when the server gives no reason', async () => {
+    attach();
+    await openSignIn('/sign-in');
+    const refusal = () => document.getElementById('sign-in-refusal')?.textContent?.trim();
+
+    await submit('five plain words right here');
+    (await pendingRequest(http, '/api/auth/shared-password')).flush(null, { status: 500, statusText: 'Server Error' });
+    await draw();
+    expect(refusal()).toBe(
+      'The server ran into a problem while signing you in. Try again, and if it keeps failing, tell whoever gave you the password.',
+    );
+
+    await submit('five plain words right here');
+    (await pendingRequest(http, '/api/auth/shared-password')).flush(null, { status: 400, statusText: 'Bad Request' });
+    await draw();
+    expect(refusal()).toBe('Could not sign in. Try again.');
+  });
+
   it('leaves for the identity provider while there is none', async () => {
     void harness.navigateByUrl('/places');
     await noSession(false);

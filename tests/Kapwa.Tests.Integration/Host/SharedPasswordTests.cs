@@ -286,6 +286,25 @@ public class SharedPasswordTests(PostgresFixture postgres)
             Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(client, CousinsPassword, ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task Wrong_passwords_from_one_ipv6_network_count_together()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        await SharedPasswords.AddAsync(instance.Admin, "Cousins", CousinsPassword, "guest", ct);
+
+        for (int i = 1; i <= 10; i++)
+        {
+            using HttpClient guesser = WebTestClient.FromPeer(instance.Factory, $"2001:db8:0:7:{i}::{i}");
+            Assert.Equal(HttpStatusCode.BadRequest, (await SharedPasswords.SignInAsync(guesser, "not the password", ct)).StatusCode);
+        }
+
+        using HttpClient sameNetwork = WebTestClient.FromPeer(instance.Factory, "2001:db8:0:7:ffff::1");
+        using HttpClient nextNetwork = WebTestClient.FromPeer(instance.Factory, "2001:db8:0:8::1");
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SharedPasswords.SignInAsync(sameNetwork, CousinsPassword, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(nextNetwork, CousinsPassword, ct)).StatusCode);
+    }
+
     private static async Task<HttpClient> SignedInWithAsync(KapwaApiFactory factory, string password, CancellationToken ct)
     {
         HttpClient client = WebTestClient.Anonymous(factory);

@@ -1,14 +1,17 @@
 import { signal } from '@angular/core';
 import { Observable } from 'rxjs';
-import { writeMessage } from '../core/edit.service';
+import { FailureWords, writeMessage } from '../core/edit.service';
 
 /**
  * One form's write: `saving` is true from the moment a write is sent, so its Save button can be disabled, and goes
- * back to false only when the write is refused, when `message` holds what to tell the user.
+ * back to false only when the write is refused, when `message` holds what to tell the user. A form that saves nothing
+ * gives the words for a failure the server does not explain.
  */
 export class SaveState {
   readonly saving = signal(false);
   readonly message = signal<string | null>(null);
+
+  constructor(private readonly failureWords?: FailureWords) {}
 
   /** Sends the write unless one is still open, and calls `done` with its answer. */
   run<T>(request: Observable<T>, done: (value: T) => void): void {
@@ -20,7 +23,7 @@ export class SaveState {
     request.subscribe({
       next: done,
       error: (error: unknown) => {
-        this.message.set(writeMessage(error));
+        this.message.set(writeMessage(error, this.failureWords));
         this.saving.set(false);
       },
     });

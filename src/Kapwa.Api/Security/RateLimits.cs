@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
@@ -107,6 +108,16 @@ public static class RateLimits
         }
 
         return TrustedProxies.InIPv4Form(address).ToString();
+    }
+
+    // The client's address, or over IPv6 the /64 network it is in: one connection usually has a whole /64, so a count per
+    // address would let a caller start again by changing to another one.
+    internal static string ClientNetwork(HttpContext context)
+    {
+        IPAddress? address = context.Connection.RemoteIpAddress;
+        return address is { AddressFamily: AddressFamily.InterNetworkV6, IsIPv4MappedToIPv6: false }
+            ? TrustedProxies.NetworkOf(address, 64).ToString()
+            : ClientAddress(context);
     }
 
     // A blank value means the setting is not set.

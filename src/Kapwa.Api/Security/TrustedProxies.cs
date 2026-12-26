@@ -99,6 +99,19 @@ public static partial class TrustedProxies
     // An IPv4-mapped IPv6 address as the IPv4 address it stands for, and any other address as it is.
     internal static IPAddress InIPv4Form(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 
+    // The network of this prefix that an address is in. IPNetwork refuses an address with bits set past the prefix, so
+    // they are cleared here.
+    internal static IPNetwork NetworkOf(IPAddress address, int prefix)
+    {
+        byte[] bytes = address.GetAddressBytes();
+        for (int bit = prefix; bit < bytes.Length * 8; bit++)
+        {
+            bytes[bit / 8] &= (byte)~(0x80 >> (bit % 8));
+        }
+
+        return new IPNetwork(new IPAddress(bytes), prefix);
+    }
+
     // Reads the lists the middleware reads: with both empty everyone is trusted.
     private static bool IsTrusted(ForwardedHeadersOptions options, IPAddress peer)
     {
@@ -164,7 +177,6 @@ public static partial class TrustedProxies
             return false;
         }
 
-        // IPNetwork refuses an address with bits set past the prefix, so such an entry is cut to its prefix here.
         string prefixText = text[(slash + 1)..];
         int bits = address.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
         if (prefixText.Length == 0 || !prefixText.All(char.IsAsciiDigit)
@@ -173,13 +185,7 @@ public static partial class TrustedProxies
             return false;
         }
 
-        byte[] bytes = address.GetAddressBytes();
-        for (int bit = prefix; bit < bits; bit++)
-        {
-            bytes[bit / 8] &= (byte)~(0x80 >> (bit % 8));
-        }
-
-        range = new IPNetwork(new IPAddress(bytes), prefix);
+        range = NetworkOf(address, prefix);
         return true;
     }
 }

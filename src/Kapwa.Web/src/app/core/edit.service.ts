@@ -32,11 +32,25 @@ import {
 import { Role } from './session.service';
 import { serverMessage } from './server-message';
 
+/** What to say about a request that failed with no message from the server. */
+export interface FailureWords {
+  /** The server was reached and failed on its side. */
+  serverFailed: string;
+  /** Anything else. */
+  otherwise: string;
+}
+
+const saveWords: FailureWords = {
+  serverFailed: 'The server ran into a problem with this save. Try again, and if it keeps failing, check its logs.',
+  otherwise: 'Could not save. Try again.',
+};
+
 /**
  * What to tell the user about a write that failed: the server's own message when it gave one, else what went wrong as
- * far as the browser can tell, whether the server could not be reached or failed on its side.
+ * far as the browser can tell, whether the server could not be reached or failed on its side. A request that saves
+ * nothing gives its own `words`.
  */
-export function writeMessage(error: unknown): string {
+export function writeMessage(error: unknown, words = saveWords): string {
   const message = serverMessage(error);
   if (message) {
     return message;
@@ -46,9 +60,9 @@ export function writeMessage(error: unknown): string {
     return "Couldn't reach Kapwa's server. Check that it's running, then try again.";
   }
   if (status !== null && status >= 500) {
-    return 'The server ran into a problem with this save. Try again, and if it keeps failing, check its logs.';
+    return words.serverFailed;
   }
-  return 'Could not save. Try again.';
+  return words.otherwise;
 }
 
 /** The header that sends a file with its own type, or none when the browser gave it none. */

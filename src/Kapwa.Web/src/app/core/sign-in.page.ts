@@ -60,7 +60,11 @@ export class SignInPage {
   protected readonly password = signal('');
   protected readonly shown = signal(false);
 
-  private readonly write = new SaveState();
+  private readonly write = new SaveState({
+    serverFailed:
+      'The server ran into a problem while signing you in. Try again, and if it keeps failing, tell whoever gave you the password.',
+    otherwise: 'Could not sign in. Try again.',
+  });
   protected readonly saving = this.write.saving;
   /** What is said under the box: that it is empty, or why the server refused what it held. */
   protected readonly refusal = this.write.message;

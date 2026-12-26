@@ -177,6 +177,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-XSRF-TOKEN");
 builder.Services.AddKapwaRateLimits(builder.Configuration);
 builder.Services.AddTrustedProxies(builder.Configuration);
+builder.Services.AddWebAppCompression();
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<IssueWorker>();
 builder.Services
@@ -221,7 +222,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseFrameProtection();
 app.UseNoIndex();
-app.UseStaticFiles();
+app.UseWebAppFiles();
 app.UseAuthentication();
 
 // The limits run before authorization, so a request that authorization refuses still counts against its
@@ -297,10 +298,7 @@ app.MapPost("/api/{**rest}", () => RestResults.NotFound("not_found", "No such en
     .AllowAnonymous()
     .ExcludeFromDescription();
 
-app.MapFallbackToFile("index.html", new StaticFileOptions
-{
-    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
-}).AllowAnonymous();
+app.MapWebAppPages();
 
 app.Run();
 

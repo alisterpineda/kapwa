@@ -22,7 +22,7 @@ public static class Crawlers
             await next();
         });
 
-    // An endpoint and not a file in the web app's public folder, which UseStaticFiles would serve ahead of it.
+    // An endpoint and not a file in the web app's public folder, which UseWebAppFiles would serve ahead of it.
     public static IEndpointRouteBuilder MapRobotsTxt(this IEndpointRouteBuilder app)
     {
         app.MapGet("/robots.txt", () => Results.Text(RobotsTxt, "text/plain"))

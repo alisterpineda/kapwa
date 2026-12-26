@@ -52,7 +52,7 @@ public class SecurityHeaderTests(PostgresFixture postgres)
 
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        await using WebApplicationFactory<Program> hosted = factory.WithWebHostBuilder(b => b.UseWebRoot(webRoot.Path));
+        await using WebApplicationFactory<Program> hosted = webRoot.ServedBy(factory);
         using HttpClient anonymous = WebTestClient.Anonymous(hosted);
 
         // Public access is off, so /api/persons is a 401.
@@ -93,7 +93,7 @@ public class SecurityHeaderTests(PostgresFixture postgres)
 
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using KapwaApiFactory factory = new(connectionString);
-        await using WebApplicationFactory<Program> hosted = factory.WithWebHostBuilder(b => b.UseWebRoot(webRoot.Path));
+        await using WebApplicationFactory<Program> hosted = webRoot.ServedBy(factory);
         using HttpClient anonymous = WebTestClient.Anonymous(hosted);
         (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
         using HttpClient adminWeb = await WebTestClient.SignedInAsync(hosted, admin.Id);

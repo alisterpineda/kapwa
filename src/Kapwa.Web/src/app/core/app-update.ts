@@ -52,7 +52,7 @@ export class AppUpdate {
     }
     let text: string;
     try {
-      // Not /index.html, which the API serves as a plain file: only the app's own addresses are sent with no-cache.
+      // The API sends the page with no-cache, so the browser never answers this from its own copy unchecked.
       text = await firstValueFrom(this.http.get('/', { responseType: 'text' }));
     } catch {
       return;

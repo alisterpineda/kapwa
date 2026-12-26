@@ -11,7 +11,8 @@ namespace Kapwa.Tests.Integration.Support;
 
 public static class WebTestClient
 {
-    public static HttpClient Anonymous(WebApplicationFactory<Program> factory) => factory.CreateClient(Options());
+    public static HttpClient Anonymous(WebApplicationFactory<Program> factory, string baseAddress = "http://localhost") =>
+        factory.CreateClient(Options(baseAddress));
 
     // A client whose requests arrive from the given address, keeping cookies as the other clients do.
     public static HttpClient FromPeer(WebApplicationFactory<Program> factory, string peer, string baseAddress = "http://localhost")
@@ -21,9 +22,10 @@ public static class WebTestClient
         return new HttpClient(new CookieContainerHandler { InnerHandler = server }) { BaseAddress = new Uri(baseAddress) };
     }
 
-    public static async Task<HttpClient> SignedInAsync(WebApplicationFactory<Program> factory, Guid userId)
+    public static async Task<HttpClient> SignedInAsync(
+        WebApplicationFactory<Program> factory, Guid userId, string baseAddress = "http://localhost")
     {
-        HttpClient client = factory.CreateClient(Options());
+        HttpClient client = factory.CreateClient(Options(baseAddress));
         HttpResponseMessage response = await client.GetAsync($"/test/sign-in?userId={userId}", TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
         return client;
@@ -111,5 +113,6 @@ public static class WebTestClient
             .Select(c => c.Split(';')[0])
             .Single(c => c.StartsWith($"{name}=", StringComparison.Ordinal))[(name.Length + 1)..];
 
-    private static WebApplicationFactoryClientOptions Options() => new() { AllowAutoRedirect = false, HandleCookies = true };
+    private static WebApplicationFactoryClientOptions Options(string baseAddress = "http://localhost") =>
+        new() { AllowAutoRedirect = false, HandleCookies = true, BaseAddress = new Uri(baseAddress) };
 }

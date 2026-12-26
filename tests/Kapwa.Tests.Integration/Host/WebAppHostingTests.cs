@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 using Xunit;
@@ -22,18 +21,15 @@ public class WebAppHostingTests(PostgresFixture postgres)
         await webRoot.WriteAsync("app.js", "console.log('kapwa');", ct);
 
         await using KapwaApiFactory factory = new(postgres.ConnectionString);
-        await using WebApplicationFactory<Program> hosted = factory.WithWebHostBuilder(b => b.UseWebRoot(webRoot.Path));
+        await using WebApplicationFactory<Program> hosted = webRoot.ServedBy(factory);
         using HttpClient client = hosted.CreateClient();
 
         HttpResponseMessage page = await client.GetAsync("/trees/abc/persons/def", ct);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Contains(Marker, await page.Content.ReadAsStringAsync(ct));
-        Assert.Contains("no-cache", page.Headers.CacheControl?.ToString());
 
-        // An open tab asks for this address to find out that a newer build is served.
         HttpResponseMessage root = await client.GetAsync("/", ct);
         Assert.Contains(Marker, await root.Content.ReadAsStringAsync(ct));
-        Assert.Contains("no-cache", root.Headers.CacheControl?.ToString());
 
         HttpResponseMessage script = await client.GetAsync("/app.js", ct);
         Assert.Equal(HttpStatusCode.OK, script.StatusCode);

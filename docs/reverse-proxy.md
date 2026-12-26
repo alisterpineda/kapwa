@@ -85,6 +85,8 @@ Give the proxy's own compose file the same network as `external: true`, named `k
 
 The proxy need not send `Strict-Transport-Security` or frame protection: Kapwa sends them itself. Outside the Development environment, every response to an https request, including one a trusted proxy forwarded as https, carries `Strict-Transport-Security: max-age=2592000` (30 days), except for the hosts `localhost`, `127.0.0.1` and `[::1]`. Every response carries `X-Frame-Options: DENY`, and every response that sets no `Content-Security-Policy` of its own carries `Content-Security-Policy: frame-ancestors 'none'`, so no other site can frame Kapwa's pages. A proxy that adds its own `Strict-Transport-Security` sends the header twice, so set it in one place.
 
+Kapwa compresses the web app's own files (its scripts, stylesheets, SVG images and pages) with Brotli or gzip, whichever the browser accepts, so the proxy need not compress them. It deliberately leaves the answers of `/api` and `/mcp` uncompressed: the size of a compressed https answer can help an attacker guess a secret in it (the BREACH attack). A proxy should not compress `/api` or `/mcp` either, so if yours compresses responses, turn that off for both.
+
 ## nginx
 
 nginx replaces `Host` with the name of the upstream unless told otherwise, and its default `client_max_body_size` is 1 MB, so an upload fails with a 413 until it is raised. It also passes WebSockets only when it forwards the `Upgrade` and `Connection` headers. This configuration, where `map` goes at `http` level beside the server block, covers all three:

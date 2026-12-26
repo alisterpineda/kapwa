@@ -57,6 +57,13 @@ if [[ "$index" != *"<app-root>"* ]]; then
   exit 1
 fi
 
+script="$(grep -oE 'main-[A-Za-z0-9_-]+\.js' <<< "$index" | head -n 1 || true)"
+script_headers="$(curl -fsS -o /dev/null -D - -H 'Accept-Encoding: br, gzip' "$url/$script")"
+if [ -z "$script" ] || ! grep -qi '^content-encoding: br' <<< "$script_headers"; then
+  echo "$url/$script, the web app's main script, did not arrive compressed." >&2
+  exit 1
+fi
+
 # Kapwa logs its version when it starts: the version, then the first 7 characters of the commit it was built from.
 logs="$(docker compose -p "$project" logs app)"
 if ! [[ "$logs" =~ "Kapwa $version+"[0-9a-f]{7}" is starting." ]]; then

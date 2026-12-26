@@ -15,7 +15,7 @@ import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { UserTableItem } from '../core/models';
-import { Role, SessionService } from '../core/session.service';
+import { Role, roleLabels, SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 
 /** How many users a page of the list holds. */
@@ -25,13 +25,7 @@ export const usersPageSize = 50;
 export const usersColumnsKey = 'kapwa.users.columns';
 
 /** The roles an admin can give, most access first, with what each is called. */
-const roles: { value: Role; label: string }[] = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'editor', label: 'Editor' },
-  { value: 'viewer', label: 'Viewer' },
-  { value: 'guest', label: 'Guest' },
-  { value: 'none', label: 'No access' },
-];
+const roles = (['admin', 'editor', 'viewer', 'guest', 'none'] as const).map((value) => ({ value, label: roleLabels[value] }));
 
 type SortKey = 'name' | 'role' | 'created';
 type ColumnKey = 'role' | 'created';
@@ -203,7 +197,7 @@ export class UsersPage {
   });
 
   protected roleLabel(role: Role): string {
-    return roles.find((r) => r.value === role)?.label ?? role;
+    return roleLabels[role];
   }
 
   protected setRole(user: UserTableItem, role: Role, picker: HlmNativeSelect): void {

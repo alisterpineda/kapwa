@@ -75,6 +75,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<UserPreference> UserPreferenceRows => Set<UserPreference>();
 
+    public DbSet<SharedPassword> SharedPasswords => Set<SharedPassword>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -341,6 +343,14 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             preference.Property(p => p.Key).HasMaxLength(64);
             preference.Property(p => p.Value).HasColumnType("jsonb");
             preference.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SharedPassword>(password =>
+        {
+            password.ToTable("SharedPasswords");
+            password.Property(p => p.Id).ValueGeneratedNever();
+            password.Property(p => p.Name).HasMaxLength(SharedPassword.NameMaxLength);
+            password.Property(p => p.Role).HasConversion<string>().HasMaxLength(16);
         });
 
         ConfigureTreeRecord<Holding>(modelBuilder, holding =>

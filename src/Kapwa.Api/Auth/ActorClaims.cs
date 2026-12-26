@@ -45,8 +45,21 @@ public static class ActorClaims
         Actor.WebClientId);
 
     // The web actor of a signed-in caller; a caller with no session reads as the public actor, since reads only pass the actor to the read projection.
-    public static Actor ToReadActor(ClaimsPrincipal user) =>
-        user.Identity?.IsAuthenticated == true ? ToWebActor(user) with { Audience = AudienceOf(user) } : Actor.Public;
+    public static Actor ToReadActor(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return Actor.Public;
+        }
+
+        // A shared password's session is no user, so it reads under no user's ID.
+        Actor actor = SharedPasswordIdOf(user) is null ? ToWebActor(user) : new Actor(Guid.Empty, "shared password", Actor.WebClientId);
+        return actor with { Audience = AudienceOf(user) };
+    }
+
+    // The entry a session was opened with, or null for any other caller.
+    public static Guid? SharedPasswordIdOf(ClaimsPrincipal? user) =>
+        Guid.TryParse(user?.FindFirst(SharedPasswordSession.IdClaim)?.Value, out Guid id) ? id : null;
 
     // Viewers, editors and admins read everything, guests read at the guest level, and no session or no role reads as the public.
     public static Audience AudienceOf(ClaimsPrincipal? user) => user is null ? Audience.Public : RoleOf(user) switch

@@ -95,7 +95,7 @@
             </li>
           }
           <li hlmSidebarMenuItem>
-            @if (session.user(); as user) {
+            @if (session.user()) {
               <button
                 hlmSidebarMenuButton
                 type="button"
@@ -106,13 +106,13 @@
                 [hlmDropdownMenuTrigger]="userMenu"
               >
                 <span hlmAvatar aria-hidden="true">
-                  <span hlmAvatarFallback>{{ user.userName.charAt(0).toUpperCase() }}</span>
+                  <span hlmAvatarFallback>{{ accountName().charAt(0).toUpperCase() }}</span>
                 </span>
-                <span class="user-name min-w-0 flex-1 truncate">{{ user.userName }}</span>
+                <span class="user-name min-w-0 flex-1 truncate">{{ accountName() }}</span>
                 <ng-icon name="lucideChevronsUpDown" class="text-muted-foreground ms-auto" />
               </button>
             } @else {
-              <a hlmSidebarMenuButton [href]="signInHref()" tooltip="Sign in">
+              <a hlmSidebarMenuButton routerLink="/sign-in" [queryParams]="{ returnUrl: signInReturnUrl() }" tooltip="Sign in" closeMobileSidebarOnClick>
                 <ng-icon name="lucideLogIn" />
                 <span>Sign in</span>
               </a>
@@ -179,7 +179,7 @@
   <hlm-dropdown-menu class="min-w-56">
     <!-- The menu opens upwards, so its top is the far end from the button: what is only read goes there. -->
     <div hlmDropdownMenuLabel class="text-muted-foreground grid gap-0.5 text-xs font-normal">
-      <span class="truncate">{{ session.user()?.userName }}</span>
+      <span class="truncate">{{ accountName() }}</span>
       @if (session.user()?.version; as version) {
         <span class="truncate" data-app-version>Kapwa {{ version }}</span>
       }

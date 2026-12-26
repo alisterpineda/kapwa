@@ -6,7 +6,7 @@ A self-hosted genealogy web app built around evidence. This document holds the d
 
 Kapwa is a research tool first, built so others could adopt it later. Its core idea is that everything you believe about a person cites the citation it rests on, with the record's own words, and that each citation keeps its own list of the people it names, whether or not they are in the tree. AI tools connect over MCP and can write directly. An instance holds one tree, and sharing it arrives in V1.1.
 
-V1.0 has roles (admin, editor, viewer and guest), an admin switch that lets the public read the tree without signing in, and an admin setting for how living people show to the public and to guests, but no invitations or membership. Those arrive in V1.1.
+V1.0 has roles (admin, editor, viewer and guest), an admin switch that lets the public read the tree without signing in, shared passwords that let relatives read it without an account, and an admin setting for how living people show to the public and to guests, but no invitations or membership. Those arrive in V1.1.
 
 ## Accepted positions
 
@@ -131,6 +131,15 @@ Decision numbers are not reused, so a gap is a decision since removed.
 47. **Sign-in:** ASP.NET Core Identity with upstream OIDC, Authentik on the first deployment. An external account links to a user on the provider's subject alone, and a deployment has one identity provider: web sign-in and MCP use separate clients of it, whose issuers can differ, so both must be set to give a user the same subject. Cookie session with antiforgery tokens. Requests are rate limited per signed-in user and per client address, as `docs/reverse-proxy.md` describes. Local accounts are not in V1.0.
 48. **OAuth for MCP:** the identity provider issues the tokens, Authentik on the first deployment, and Kapwa is only a resource server: it validates them and publishes protected-resource metadata, as Homestead, the owner's household document manager, does. The MCP client is one the operator registers with the provider in advance, separate from the web sign-in client: a public client using PKCE, since a secret entered into every MCP client would authenticate nothing. There is no dynamic client registration. A token is accepted only when its audience is that client's ID, so tokens meant for other apps are rejected. A token resolves to a user through its subject (decision 47), and the user is created on the first valid token: the provider decides who may get one. The client of a call is the token's client ID, stored as text. Audit rows are scoped to it. MCP needs an identity provider: there is no other way in.
 
+<!-- Ends the list, so the next number is shown as written. -->
+
+73. **Shared passwords:** an admin gives relatives a password that opens the tree with no account, since one message in a family chat is enough and there is nothing to manage per person. Invitations and membership stay in V1.1. An instance can have several, each with a name for the admin, so one that gets out is changed without signing everyone out, and groups can read at different levels. Each has the role guest or viewer (decision 72). It starts as guest, and viewer is confirmed, since anyone with the password then reads private records and living people in full. A session opened with one has a role and no user: Kapwa knows that someone has the password, not who they are.
+   - Signing in: the page has one password box and finds the entry itself, so two entries cannot hold the same password. A session lasts 90 days without a visit, and an account's 14, since relatives visit now and then and retyping is what this removes. An address gets 10 wrong passwords in any 15 minutes; right ones do not count, so relatives in one house do not lock each other out.
+   - Shutting someone out: changing or deleting an entry ends the sessions opened with it at their next request, which is the only way to do it.
+   - Storage: the password is encrypted and not hashed, because an admin can read it again later: resetting it because one relative lost it would sign out everyone who uses it. The key is in the same database, so a copy of the database gives the passwords away, as it does the whole tree. They have a table of their own that is not audited, as users' roles are not: an audit entry holds every column of a row and can never be changed (decision 34), so an audited password would stay there after it was deleted.
+   - Who the reader is (decision 71): kept in their browser, since one choice shared by everyone with the password would be overwritten by each relative.
+   - The web app alone: MCP needs an account, because its tokens come from the identity provider (decision 48).
+
 ### Export, media, hosting
 
 49. **Native export:** a full-fidelity streamed ZIP with the evidence as JSON, and media. An export may leave out source files, which can be very large; citation images and person photos always go in, so a photo's "taken from" may name a source file the export left out.
@@ -221,7 +230,7 @@ Not ordered.
 ## When to review again
 
 - In Phase 4a: a check of the batch, revert and merge implementation, since loaded research depends on them.
-- Before the instance is reachable from the internet: a security review of the running system.
+- Before the instance is reachable from the internet: a security review of the running system, sign-in with a shared password (decision 73) included.
 
 ## Open items
 

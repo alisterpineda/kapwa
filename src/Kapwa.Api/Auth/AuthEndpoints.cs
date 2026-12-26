@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Claims;
 
 using Kapwa.Api.Rest;
+using Kapwa.Api.Security;
 using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
@@ -14,14 +16,19 @@ using Microsoft.Extensions.Options;
 namespace Kapwa.Api.Auth;
 
 // Who is signed in, whether they are given source files and memos, the version of Kapwa they are signed in to, which only
-// a signed-in user is told, and the person in the tree they say they are, if any.
-public sealed record MeResponse(Guid UserId, string UserName, string Role, string Version, bool SourceFiles, bool Memos, Guid? PersonId);
+// someone signed in is told, and the person in the tree they say they are, if any. A session opened with a shared password
+// has no user, so its user ID and name are null, and its person is the one its browser sends.
+public sealed record MeResponse(
+    Guid? UserId, string? UserName, string Role, string Version, bool SourceFiles, bool Memos, Guid? PersonId, bool SharedPassword);
+
+public sealed record PasswordSignIn(string? Password);
 
 public sealed class WebWriteMetadata;
 
 public static class AuthEndpoints
 {
     public const string WebSessionPolicy = "WebSession";
+    public const string AccountSessionPolicy = "AccountSession";
     public const string OidcScheme = "oidc";
 
     private const string XsrfCookieName = "XSRF-TOKEN";
@@ -34,6 +41,8 @@ public static class AuthEndpoints
         group.MapGet("/callback", CallbackAsync).AllowAnonymous();
         group.MapGet("/me", MeAsync).RequireWebSession();
         group.MapPost("/logout", LogoutAsync).RequireWebSession();
+        // No antiforgery token: it takes JSON alone, which another site cannot send without a CORS policy that would let it.
+        group.MapPost("/shared-password", SharedPasswordSignInAsync).AllowAnonymous();
 
         return app;
     }
@@ -131,7 +140,7 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> MeAsync(
-        ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery, InstanceSettings settings,
+        ClaimsPrincipal user, string? personId, HttpContext context, IAntiforgery antiforgery, InstanceSettings settings,
         PreferencesService preferences, CancellationToken ct)
     {
         AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(context);
@@ -140,16 +149,52 @@ public static class AuthEndpoints
             tokens.RequestToken!,
             new CookieOptions { HttpOnly = false, SameSite = SameSiteMode.Lax, IsEssential = true });
 
-        Actor actor = ActorClaims.ToWebActor(user);
+        Actor? actor = ActorClaims.SharedPasswordIdOf(user) is null ? ActorClaims.ToWebActor(user) : null;
         AudienceReads reads = (await settings.GetAsync<AccessSettings>(ct)).ReadsOf(ActorClaims.AudienceOf(user));
         return Results.Ok(new MeResponse(
-            actor.UserId,
-            actor.UserName,
+            actor?.UserId,
+            actor?.UserName,
             UserRoles.Wire(ActorClaims.RoleOf(user)),
             BuildVersion.Current,
             SourceFiles: reads.SourceFiles,
             Memos: reads.Memos,
-            PersonId: await preferences.SelfPersonIdAsync(actor.UserId, ct)));
+            PersonId: await PreferenceEndpoints.SelfPersonIdAsync(user, personId, preferences, ct),
+            SharedPassword: actor is null));
+    }
+
+    private static async Task<IResult> SharedPasswordSignInAsync(
+        PasswordSignIn signIn, HttpContext context, SharedPasswordService sharedPasswords, WrongPasswordLimit limit,
+        TimeProvider clock, CancellationToken ct)
+    {
+        string address = RateLimits.ClientAddress(context);
+        if (!limit.TryBegin(address, out DateTimeOffset attempt, out TimeSpan wait))
+        {
+            return TooManyAttempts(context.Response, wait);
+        }
+
+        SharedPassword? entry = signIn.Password is null ? null : await sharedPasswords.FindAsync(signIn.Password, ct);
+        if (entry is null)
+        {
+            return Results.Json(
+                new { code = "wrong_password", message = "That password is not right." }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        limit.Forgive(address, attempt);
+        await context.SignInAsync(
+            IdentityConstants.ApplicationScheme,
+            SharedPasswordSession.ToPrincipal(entry),
+            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = clock.GetUtcNow() + SharedPasswordSession.Lifetime });
+        return Results.NoContent();
+    }
+
+    private static IResult TooManyAttempts(HttpResponse response, TimeSpan wait)
+    {
+        RateLimits.SetRetryAfter(response, wait);
+        int minutes = (int)Math.Ceiling(wait.TotalMinutes);
+        string howLong = minutes == 1 ? "1 minute" : string.Create(CultureInfo.InvariantCulture, $"{minutes} minutes");
+        return Results.Json(
+            new { code = "too_many_attempts", message = $"Too many wrong passwords. Try again in {howLong}." },
+            statusCode: StatusCodes.Status429TooManyRequests);
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context, IAntiforgery antiforgery, SignInManager<User> signIn)

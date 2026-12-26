@@ -7,6 +7,7 @@ using Kapwa.Core.Settings;
 using Kapwa.Core.Writes;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Api.Rest;
 
@@ -23,8 +24,9 @@ public static class AccessEndpoints
 
     public sealed record AccessDetails(bool PublicAccess);
 
-    // What anyone may ask: whether the public may read the tree, and whether they are given source files and memos.
-    public sealed record PublicReads(bool PublicAccess, bool SourceFiles, bool Memos);
+    // What anyone may ask: whether the public may read the tree, whether they are given source files and memos, and
+    // whether there is a shared password to sign in with.
+    public sealed record PublicReads(bool PublicAccess, bool SourceFiles, bool Memos, bool SharedPasswords);
 
     public sealed record LivingPeopleDefaults(AudienceSettings Public, AudienceSettings Guests, bool InfersDeaths);
 
@@ -40,11 +42,15 @@ public static class AccessEndpoints
     public sealed record LivingPeopleDetails(
         AudienceSettings? Public, AudienceSettings? Guests, int? RecentDeathYears = null, bool InfersDeaths = false);
 
-    private static async Task<IResult> GetAsync(InstanceSettings settings, CancellationToken ct)
+    private static async Task<IResult> GetAsync(InstanceSettings settings, KapwaDbContext db, CancellationToken ct)
     {
         AccessSettings access = await settings.GetAsync<AccessSettings>(ct);
         AudienceReads reads = access.ReadsOf(Audience.Public);
-        return Results.Ok(new PublicReads(access.PublicAccess, SourceFiles: reads.SourceFiles, Memos: reads.Memos));
+        return Results.Ok(new PublicReads(
+            access.PublicAccess,
+            SourceFiles: reads.SourceFiles,
+            Memos: reads.Memos,
+            SharedPasswords: await db.SharedPasswords.AnyAsync(ct)));
     }
 
     // InferredDeaths is how many people InfersDeaths shows in full who are otherwise shown as living, whether it is on or off.

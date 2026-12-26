@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { Trail } from './core/trail';
 import { SignedOutPage } from './core/signed-out.page';
-import { adminGuard, editGuard, fullReadGuard, readGuard, signedInGuard } from './core/session.guard';
+import { adminGuard, editGuard, fullReadGuard, readGuard, signInGuard, signedInGuard } from './core/session.guard';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { NotFoundPage } from './core/not-found.page';
 import { WaitingPage } from './core/waiting.page';
@@ -15,6 +15,12 @@ const citationPage = () => import('./citations/citation.page').then((m) => m.Cit
 const pages: Routes = [
   { path: 'signed-out', component: SignedOutPage },
   { path: 'waiting', component: WaitingPage },
+  {
+    path: 'sign-in',
+    loadComponent: () => import('./core/sign-in.page').then((m) => m.SignInPage),
+    canActivate: [signInGuard],
+    data: { trail: { page: 'Sign in' } satisfies Trail },
+  },
   { path: '', pathMatch: 'full', component: SearchPage, canActivate: [readGuard] },
   {
     path: 'persons',

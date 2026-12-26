@@ -61,9 +61,9 @@ public class AccessSettingsTests(PostgresFixture postgres)
         AssertAudience(afterLiving.GetProperty("defaults").GetProperty("public"), "masked", sourceFiles: false, memos: false);
         AssertAudience(afterLiving.GetProperty("defaults").GetProperty("guests"), "masked", sourceFiles: true, memos: false);
 
-        // Anyone still reads only whether public access is on and what it gives the public.
+        // Anyone still reads only whether public access is on, what it gives the public, and whether there is a shared password.
         JsonElement open = await anonymous.GetFromJsonAsync<JsonElement>("/api/access", ct);
-        Assert.Equal(["publicAccess", "sourceFiles", "memos"], open.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["publicAccess", "sourceFiles", "memos", "sharedPasswords"], open.EnumerateObject().Select(p => p.Name));
 
         // A level the settings do not have, or a missing audience, is refused and stores nothing.
         foreach (object body in new object[]

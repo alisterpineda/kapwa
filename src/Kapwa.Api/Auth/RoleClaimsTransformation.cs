@@ -18,16 +18,32 @@ public sealed class RoleClaimsTransformation(KapwaDbContext db) : IClaimsTransfo
     public async Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
     {
         if (principal.Identity?.IsAuthenticated != true
-            || principal.Identities.Any(i => i.AuthenticationType == AuthenticationType)
-            || !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out Guid userId))
+            || principal.Identities.Any(i => i.AuthenticationType == AuthenticationType))
         {
             return principal;
         }
 
-        if (!roles.TryGetValue(userId, out UserRole role))
+        // A shared password's session has the role of its entry, and any other the role of its user.
+        Guid id;
+        IQueryable<UserRole> stored;
+        if (ActorClaims.SharedPasswordIdOf(principal) is Guid sharedPasswordId)
         {
-            role = await db.Users.Where(u => u.Id == userId).Select(u => u.Role).SingleOrDefaultAsync();
-            roles[userId] = role;
+            id = sharedPasswordId;
+            stored = db.SharedPasswords.Where(s => s.Id == id).Select(s => s.Role);
+        }
+        else if (Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out id))
+        {
+            stored = db.Users.Where(u => u.Id == id).Select(u => u.Role);
+        }
+        else
+        {
+            return principal;
+        }
+
+        if (!roles.TryGetValue(id, out UserRole role))
+        {
+            role = await stored.SingleOrDefaultAsync();
+            roles[id] = role;
         }
 
         ClaimsIdentity identity = new(AuthenticationType, ClaimTypes.Name, ClaimTypes.Role);

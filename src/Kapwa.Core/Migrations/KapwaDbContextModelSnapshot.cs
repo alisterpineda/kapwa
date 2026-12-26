@@ -1301,6 +1301,36 @@ namespace Kapwa.Core.Migrations
                     b.ToTable("Repositories");
                 });
 
+            modelBuilder.Entity("Kapwa.Core.Model.SharedPassword", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProtectedPassword")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("Stamp")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SharedPasswords", (string)null);
+                });
+
             modelBuilder.Entity("Kapwa.Core.Model.Source", b =>
                 {
                     b.Property<Guid>("Id")

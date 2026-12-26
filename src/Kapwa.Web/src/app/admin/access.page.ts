@@ -23,6 +23,7 @@ import { askToConfirm } from '../edit/open-dialog';
 import { issuesListMemos, privacyIssuesWarning, publicAccessSummary, showsPublicMore } from './access-summary';
 import { AudienceFields } from './audience-fields';
 import { AudiencePreview } from './audience-preview';
+import { SharedPasswords } from './shared-passwords';
 import { Confirmations } from '../edit/confirm-dialog';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 
@@ -83,6 +84,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
     SaveFooter,
     AudienceFields,
     AudiencePreview,
+    SharedPasswords,
   ],
   providers: [provideIcons({ lucideRotateCcw, lucideTriangleAlert })],
   host: {
@@ -144,6 +146,8 @@ function levelLabel(level: AudienceSettingsView['level']): string {
               </div>
             }
           </section>
+
+          <app-shared-passwords />
 
           <!-- Living people -->
           <section hlmCard class="gap-0" aria-labelledby="living-people-heading">

@@ -1108,9 +1108,26 @@ export interface ReadsView {
   memos: boolean;
 }
 
-/** Whether public access is on and what it gives the public, which anyone may ask. */
+/** Whether public access is on, what it gives the public and whether there are shared passwords, which anyone may ask. */
 export interface AccessView extends ReadsView {
   publicAccess: boolean;
+  /** Whether there is a shared password to sign in with. */
+  sharedPasswords: boolean;
+}
+
+/** The roles a shared password can give. */
+export type SharedPasswordRole = 'guest' | 'viewer';
+
+/** What a shared password is saved with. */
+export interface SharedPasswordSave {
+  name: string;
+  password: string;
+  role: SharedPasswordRole;
+}
+
+/** One shared password in the admin's list, readable. */
+export interface SharedPasswordView extends SharedPasswordSave {
+  id: string;
 }
 
 /** The site's name, which anyone may ask. */

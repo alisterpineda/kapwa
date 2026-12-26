@@ -9,6 +9,7 @@ public static class RecordLocks
     private const long UserCreationKey = 7_261_130_001;
     private const long TreeWritesKey = 7_261_130_005;
     private const long PreferencesKey = 7_261_130_006;
+    private const long SharedPasswordsKey = 7_261_130_007;
 
     // Held by everything that creates a user or gives one a sign-in.
     public static Task LockUserCreationAsync(KapwaDbContext db, CancellationToken ct) =>
@@ -22,4 +23,8 @@ public static class RecordLocks
     // Held by every change to a user's preferences, so two changes to one area run one at a time.
     public static Task LockPreferencesAsync(KapwaDbContext db, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({PreferencesKey})", ct);
+
+    // Held by every change to the shared passwords, so two entries never get the same password.
+    public static Task LockSharedPasswordsAsync(KapwaDbContext db, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SharedPasswordsKey})", ct);
 }

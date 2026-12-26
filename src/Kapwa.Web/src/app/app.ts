@@ -1,5 +1,5 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { Component, computed, effect, inject, isDevMode, linkedSignal, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { GuardsCheckEnd, NavigationEnd, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -16,7 +16,6 @@ import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { HlmToasterImports } from '@spartan-ng/helm/sonner';
 import { AppUpdate } from './core/app-update';
-import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
 import { pathOf } from './core/leaving';
 import { LiveHub } from './core/live-hub';
@@ -25,8 +24,7 @@ import { openRoute } from './core/open-route';
 import { PageNames } from './core/page-names';
 import { readPreference, writePreference } from './core/preferences';
 import { RecordKind, issuesPage, recordKinds } from './core/record-kinds';
-import { returnTarget, signInUrl } from './core/session.guard';
-import { SessionService } from './core/session.service';
+import { roleLabels, SessionService } from './core/session.service';
 import { Site } from './core/site';
 import { AppTheme } from './core/theme';
 import { Trail } from './core/trail';
@@ -108,11 +106,17 @@ export class App {
   private readonly pageNames = inject(PageNames);
   private readonly title = inject(Title);
   private readonly dialogs = inject(HlmDialogService);
-  private readonly location = inject(BrowserLocation);
   private readonly hub = inject(LiveHub);
   /** Every open dialog, whichever service opened it. */
   private readonly openDialogs = inject(Dialog);
   private readonly openEdits = inject(OpenEdits);
+
+  /** What the account menu calls whoever is signed in: their user name, or their role when a shared password opened the session. */
+  protected readonly accountName = computed(() => {
+    const user = this.session.user();
+    return user ? (user.userName ?? roleLabels[user.role]) : '';
+  });
+
   /** The keys that open the command palette, as the header's search button shows them. */
   protected readonly paletteShortcut = inject(Keyboard).shortcut('K');
 
@@ -285,9 +289,13 @@ export class App {
     }
   }
 
-  /** The address that signs in someone with no session and brings them back to the page that is open. */
-  protected signInHref(): string {
-    return signInUrl(returnTarget(this.location, isDevMode()));
+  /**
+   * The page the Sign in link brings someone with no session back to: the one that is open or, on the sign-in page, the
+   * one that page already leads to.
+   */
+  protected signInReturnUrl(): string {
+    const url = this.router.url;
+    return pathOf(url) === '/sign-in' ? (this.router.parseUrl(url).queryParamMap.get('returnUrl') ?? '/') : url;
   }
 
   /** Goes to the page of the user's own preferences. */

@@ -25,6 +25,7 @@ public class QueryFilterTests(PostgresFixture postgres)
         [typeof(Memo)] = SoftDeletePrivateAndMemos,
         [typeof(User)] = [],
         [typeof(UserPreference)] = [],
+        [typeof(SharedPassword)] = [],
         [typeof(AuditEntry)] = [],
         [typeof(IdentityUserClaim<Guid>)] = [],
         [typeof(IdentityUserLogin<Guid>)] = [],

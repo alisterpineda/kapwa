@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Kapwa.Api;
 using Kapwa.Api.Auth;
 using Kapwa.Api.Health;
@@ -12,6 +14,7 @@ using Kapwa.Core.Model;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -59,6 +62,11 @@ authentication.AddIdentityCookies(cookies => cookies.ApplicationCookie!.Configur
     o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
     o.SlidingExpiration = true;
     o.ExpireTimeSpan = TimeSpan.FromDays(14);
+
+    // A shared password's session has no user, so it is checked and renewed by rules of its own.
+    Func<CookieValidatePrincipalContext, Task> validateAccount = o.Events.OnValidatePrincipal;
+    o.Events.OnValidatePrincipal = context => SharedPasswordSession.ValidateAsync(context, validateAccount);
+    o.Events.OnCheckSlidingExpiration = SharedPasswordSession.CheckSlidingExpiration;
 
     // The web app signs in through /api/auth/login, so a refusal is a 401 and never a redirect to a login page.
     o.Events.OnRedirectToLogin = context =>
@@ -140,6 +148,8 @@ if (oidcKeys.Any(k => !string.IsNullOrWhiteSpace(builder.Configuration[k])))
 
 builder.Services.AddScoped<ExternalLoginService>();
 builder.Services.AddScoped<UserRoleService>();
+builder.Services.AddScoped<SharedPasswordService>();
+builder.Services.AddSingleton<WrongPasswordLimit>();
 builder.Services.AddScoped<IClaimsTransformation, RoleClaimsTransformation>();
 builder.Services.AddScoped<IAuthorizationHandler, TreeReadHandler>();
 builder.Services.AddAuthorization(o =>
@@ -147,6 +157,12 @@ builder.Services.AddAuthorization(o =>
     o.AddPolicy(AuthEndpoints.WebSessionPolicy, p => p
         .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
         .RequireAuthenticatedUser());
+
+    // A session of a user, for what is kept on the server for them: a shared password's session has no user.
+    o.AddPolicy(AuthEndpoints.AccountSessionPolicy, p => p
+        .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+        .RequireAuthenticatedUser()
+        .RequireClaim(ClaimTypes.NameIdentifier));
 
     // No RequireAuthenticatedUser: the handler lets a caller with no session through while public access is on.
     o.AddPolicy(KapwaPolicies.TreeRead, p => p
@@ -256,6 +272,7 @@ app.MapAuth();
 app.MapAccess();
 app.MapSystem();
 app.MapUsers();
+app.MapSharedPasswords();
 app.MapPersons();
 app.MapPreferences();
 app.MapFacts();

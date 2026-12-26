@@ -4,6 +4,7 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
+import { readBrowserSelf, writeBrowserSelf } from '../core/browser-self';
 import { EditService, writeMessage } from '../core/edit.service';
 import { ListFailed } from '../core/list-failed';
 import { LifeDatesView, RelatedPersonView, SearchHit } from '../core/models';
@@ -26,7 +27,7 @@ function selfOf(person: RelatedPersonView | null | undefined): Self | null {
   return person ? { id: person.personId, name: relatedName(person), life: person.life ?? null } : null;
 }
 
-/** The signed-in user's own preferences, one card for each area: for now who they are in the tree alone. */
+/** The signed-in reader's own preferences, one card for each area: for now who they are in the tree alone. */
 @Component({
   imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, ListFailed, PersonPicker, SaveFooter],
   host: {
@@ -44,7 +45,8 @@ function selfOf(person: RelatedPersonView | null | undefined): Self | null {
             <div hlmCardHeader>
               <h2 hlmCardTitle id="self-heading">Who you are</h2>
               <p hlmCardDescription>
-                Each person's page then says how they are related to you. Only you and the agents signed in as you are told.
+                Each person's page then says how they are related to you.
+                {{ keptInBrowser() ? 'This is kept in this browser only.' : 'Only you and the agents signed in as you are told.' }}
               </p>
             </div>
 
@@ -86,7 +88,9 @@ export class PreferencesPage implements HasUnsavedChanges {
   private readonly edit = inject(EditService);
   private readonly session = inject(SessionService);
 
-  protected readonly preferences = loadOnOpen(() => this.api.preferences());
+  /** Whether the choice is kept in this browser, as a shared password's session has no user to keep it for. */
+  protected readonly keptInBrowser = computed(() => this.session.user()?.sharedPassword === true);
+  protected readonly preferences = loadOnOpen(() => this.api.preferences(readBrowserSelf() ?? undefined));
   protected readonly state = this.preferences.state;
   private readonly loaded = readyValue(this.state);
   /** The person the server gave. */
@@ -159,18 +163,29 @@ export class PreferencesPage implements HasUnsavedChanges {
     this.justSaved.set(false);
     this.discarded = false;
     const self = this.entered();
+    if (this.keptInBrowser()) {
+      if (writeBrowserSelf(self?.id ?? null)) {
+        this.kept(self);
+      } else {
+        this.message.set('This browser did not keep your choice. Check that it lets this site store data.');
+      }
+      return;
+    }
     this.edit.setSelf(self?.id ?? null).subscribe({
-      next: () => {
-        this.saved.set(self);
-        // What the user changed while the save was sent stays. An open search and Discard have nothing entered but the
-        // person saved.
-        if (this.picking() || this.discarded) {
-          this.entered.set(self);
-        }
-        this.session.user.update((user) => user && { ...user, personId: self?.id ?? null });
-        this.justSaved.set(true);
-      },
+      next: () => this.kept(self),
       error: (error: unknown) => this.message.set(writeMessage(error)),
     });
+  }
+
+  /** Shows `self` as saved and tells the session. */
+  private kept(self: Self | null): void {
+    this.saved.set(self);
+    // What the user changed while the save was sent stays. An open search and Discard have nothing entered but the
+    // person saved.
+    if (this.picking() || this.discarded) {
+      this.entered.set(self);
+    }
+    this.session.user.update((user) => user && { ...user, personId: self?.id ?? null });
+    this.justSaved.set(true);
   }
 }

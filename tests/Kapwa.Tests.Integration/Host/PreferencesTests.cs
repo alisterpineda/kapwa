@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Kapwa.Tests.Integration.Support;
+
 using Xunit;
 
 using static Kapwa.Tests.Integration.Support.LivingSettings;
@@ -102,15 +104,69 @@ public class PreferencesTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, chosen.GetProperty("life").ValueKind);
     }
 
+    [Fact]
+    public async Task A_shared_password_session_is_answered_for_the_person_its_browser_sends()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        TestDb testDb = new(instance.ConnectionString);
+        Guid first = await instance.PersonAsync("Ana Cruz", "female", ct);
+        Guid second = await instance.PersonAsync("Ana Santos Cruz", "female", ct);
+        await SharedPasswords.AddAsync(instance.Admin, "Archive friends", "quiet harbor stone", "viewer", ct);
+        await SharedPasswords.AddAsync(instance.Admin, "Cousins", "mango river lantern", "guest", ct);
+        using HttpClient relative = WebTestClient.Anonymous(instance.Factory);
+        using HttpClient cousin = WebTestClient.Anonymous(instance.Factory);
+        Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(relative, "quiet harbor stone", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(cousin, "mango river lantern", ct)).StatusCode);
+
+        Assert.Equal(first, await SessionPersonIdAsync(relative, ct, first.ToString()));
+        JsonElement sent = await ChosenAsync(relative, ct, first.ToString());
+        Assert.Equal(first, sent.GetProperty("personId").GetGuid());
+        Assert.Equal("Ana Cruz", sent.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+
+        foreach (string? damaged in new[] { null, "nonsense" })
+        {
+            Assert.Null(await SessionPersonIdAsync(relative, ct, damaged));
+            Assert.Equal(JsonValueKind.Null, (await ChosenAsync(relative, ct, damaged)).ValueKind);
+        }
+
+        JsonElement preview = await WebTestClient.GetOkAsync(instance.Editor, $"/api/persons/{first}/merge-preview?into={second}", ct);
+        HttpResponseMessage merged = await WebTestClient.SendJsonAsync(
+            instance.Editor,
+            HttpMethod.Post,
+            $"/api/persons/{first}/merge",
+            new { intoPersonId = second, fingerprint = preview.GetProperty("fingerprint").GetString() },
+            ct);
+        Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
+        Assert.Equal(second, await SessionPersonIdAsync(relative, ct, first.ToString()));
+        Assert.Equal(second, (await ChosenAsync(relative, ct, first.ToString())).GetProperty("personId").GetGuid());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await ChooseAsync(relative, second, ct)).StatusCode);
+        Assert.Equal(0, await testDb.CountAsync("""SELECT count(*) FROM "UserPreferences" """, ct));
+
+        // An account is answered for its stored choice, whatever it sends.
+        Assert.Null(await SessionPersonIdAsync(instance.Editor, ct, second.ToString()));
+        Assert.Equal(JsonValueKind.Null, (await ChosenAsync(instance.Editor, ct, second.ToString())).ValueKind);
+
+        // A guest's shared password session is told no more of the person than a guest's account is.
+        JsonElement masked = await ChosenAsync(cousin, ct, second.ToString());
+        Assert.StartsWith("Living", masked.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, second, ct)).StatusCode);
+        Assert.Equal((await ChosenAsync(instance.Guest, ct)).GetRawText(), masked.GetRawText());
+    }
+
     private static Task<HttpResponseMessage> ChooseAsync(HttpClient web, Guid? personId, CancellationToken ct) =>
         WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/preferences/self", new { personId }, ct);
 
-    private static async Task<JsonElement> ChosenAsync(HttpClient web, CancellationToken ct) =>
-        (await WebTestClient.GetOkAsync(web, "/api/preferences", ct)).GetProperty("self").GetProperty("person");
+    private static async Task<JsonElement> ChosenAsync(HttpClient web, CancellationToken ct, string? sent = null) =>
+        (await WebTestClient.GetOkAsync(web, "/api/preferences" + Sent(sent), ct)).GetProperty("self").GetProperty("person");
 
-    private static async Task<Guid?> SessionPersonIdAsync(HttpClient web, CancellationToken ct)
+    private static async Task<Guid?> SessionPersonIdAsync(HttpClient web, CancellationToken ct, string? sent = null)
     {
-        JsonElement personId = (await WebTestClient.GetOkAsync(web, "/api/auth/me", ct)).GetProperty("personId");
+        JsonElement personId = (await WebTestClient.GetOkAsync(web, "/api/auth/me" + Sent(sent), ct)).GetProperty("personId");
         return personId.ValueKind == JsonValueKind.Null ? null : personId.GetGuid();
     }
+
+    // What a browser sends of the choice it keeps.
+    private static string Sent(string? personId) => personId is null ? "" : $"?personId={personId}";
 }

@@ -117,6 +117,26 @@ describe('App', () => {
     expect(document.body.querySelector('[data-app-version]')).toBeNull();
   });
 
+  it('names someone signed in with a shared password by their role', async () => {
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: null, userName: null, role: 'viewer', sharedPassword: true });
+    await navigation;
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const account = root.querySelector<HTMLButtonElement>('button[aria-label="Account menu"]')!;
+    expect(account.querySelector('[hlmAvatarFallback]')?.textContent?.trim()).toBe('V');
+    expect(account.querySelector('.user-name')?.textContent?.trim()).toBe('Viewer');
+
+    expect(await menuItem(root, fixture, 'Preferences')).toBeDefined();
+    expect(await menuItem(root, fixture, 'Theme')).toBeDefined();
+    expect(await menuItem(root, fixture, 'Sign out')).toBeDefined();
+    expect(document.body.querySelector('[hlmDropdownMenuLabel]')?.textContent?.trim()).toBe('Viewer');
+  });
+
   it('offers the preferences in the user menu', async () => {
     const fixture = TestBed.createComponent(App);
     const root = await openTree('/', fixture);
@@ -708,6 +728,21 @@ describe('App', () => {
     expect(root.querySelector('button[aria-label="Account menu"]')).toBeNull();
   });
 
+  it('keeps the page to come back to in the Sign in link while the sign-in page is open', async () => {
+    const access = { publicAccess: true, sourceFiles: true, memos: true, sharedPasswords: true };
+    const fixture = TestBed.createComponent(App);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/sign-in?returnUrl=%2Fpersons%2Fp1');
+    (await pendingRequest(http, '/api/auth/me')).flush(null, { status: 401, statusText: 'Unauthorized' });
+    (await pendingRequest(http, '/api/access')).flush(access);
+    await navigation;
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('hlm-sidebar a'));
+    const signIn = links.find((a) => a.textContent?.trim() === 'Sign in');
+    expect(signIn?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fpersons%2Fp1');
+  });
+
   it('shows someone with no session the record kinds and a Sign in link while public access is on and a user with no role only the name while it is off', async () => {
     const publicFixture = TestBed.createComponent(App);
     const publicHarness = await RouterTestingHarness.create();
@@ -720,7 +755,7 @@ describe('App', () => {
     const reader = publicFixture.nativeElement as HTMLElement;
     expect(sidebarItems(reader).map(([label]) => label)).toEqual(['People', 'Places', 'Memos', 'Citations', 'Sources', 'Repositories', 'Files']);
     const signIn = Array.from(reader.querySelectorAll('hlm-sidebar a')).find((a) => a.textContent?.trim() === 'Sign in');
-    expect(signIn?.getAttribute('href')).toBe('/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/'));
+    expect(signIn?.getAttribute('href')).toBe('/sign-in?returnUrl=%2F');
     expect(reader.querySelector('button[aria-label="Account menu"]')).toBeNull();
     expect(assign).not.toHaveBeenCalled();
 

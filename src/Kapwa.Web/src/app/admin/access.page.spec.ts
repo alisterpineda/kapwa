@@ -41,6 +41,8 @@ describe('AccessPage', () => {
     });
     await navigation;
     harness.detectChanges();
+    (await pendingRequest(http, '/api/admin/shared-passwords')).flush([]);
+    harness.detectChanges();
     root = harness.routeNativeElement as HTMLElement;
   }
 
@@ -600,6 +602,8 @@ describe('AccessPage', () => {
       inferredDeaths: 0,
       defaults: { public: publicDefault, guests: guestsInFull, infersDeaths: false },
     });
+    harness.detectChanges();
+    (await pendingRequest(http, '/api/admin/shared-passwords')).flush([]);
     harness.detectChanges();
     expect(publicSwitch().getAttribute('aria-checked')).toBe('true');
     expect(recentDeathField().value).toBe('20');

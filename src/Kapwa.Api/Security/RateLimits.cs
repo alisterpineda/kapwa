@@ -50,8 +50,7 @@ public static class RateLimits
             {
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter))
                 {
-                    context.HttpContext.Response.Headers.RetryAfter =
-                        ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                    SetRetryAfter(context.HttpContext.Response, retryAfter);
                 }
 
                 await context.HttpContext.Response.WriteAsJsonAsync(
@@ -95,7 +94,11 @@ public static class RateLimits
         AutoReplenishment = true,
     };
 
-    private static string ClientAddress(HttpContext context)
+    // Says in whole seconds, rounded up, when a refused caller may try again.
+    internal static void SetRetryAfter(HttpResponse response, TimeSpan wait) =>
+        response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+
+    internal static string ClientAddress(HttpContext context)
     {
         IPAddress? address = context.Connection.RemoteIpAddress;
         if (address is null)

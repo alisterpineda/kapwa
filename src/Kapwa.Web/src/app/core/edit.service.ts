@@ -25,6 +25,7 @@ import {
   MemoDetails,
   MemoTarget,
   SavedCitation,
+  SharedPasswordSave,
   SourceSave,
   UnsupportedChoice,
 } from './models';
@@ -73,6 +74,21 @@ export class EditService {
   /** Sets how living people show to the public and to guests, and how many years after a death a person counts as living. An admin only. */
   setLivingPeople(settings: LivingPeopleSettingsView): Observable<void> {
     return this.http.put<void>('/api/admin/access/living', settings);
+  }
+
+  /** Adds a shared password. An admin only; refused when another one has the same password. */
+  createSharedPassword(save: SharedPasswordSave): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/api/admin/shared-passwords', save);
+  }
+
+  /** Changes a shared password. A new password ends the sessions opened with the old one. An admin only. */
+  updateSharedPassword(id: string, save: SharedPasswordSave): Observable<void> {
+    return this.http.put<void>(`/api/admin/shared-passwords/${id}`, save);
+  }
+
+  /** Deletes a shared password, which ends the sessions opened with it. An admin only. */
+  deleteSharedPassword(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/shared-passwords/${id}`);
   }
 
   /** Sets the site's name, or with null unsets it so the default shows. An admin only. */

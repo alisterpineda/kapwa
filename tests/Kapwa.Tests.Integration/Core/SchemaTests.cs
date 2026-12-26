@@ -722,6 +722,7 @@ public class SchemaTests(PostgresFixture postgres)
                 "Places",
                 "Relationships",
                 "Repositories",
+                "SharedPasswords",
                 "SourceFileHoldings",
                 "Sources",
                 "UserPreferences",

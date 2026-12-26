@@ -142,11 +142,13 @@ Kapwa limits the requests under `/api` and `/mcp`, in fixed windows of one minut
 | Setting | Environment variable | Default | What it counts |
 |---|---|---|---|
 | `RateLimiting:User:PermitLimit` | `RateLimiting__User__PermitLimit` | 1000 | The requests of one signed-in user, by web session or MCP token together. One user's count never refuses another user. |
-| `RateLimiting:Visitor:PermitLimit` | `RateLimiting__Visitor__PermitLimit` | 300 | The requests with no signed-in user, per client address: the web app's own requests before sign-in, visitors reading the tree while public access is on, and requests with a missing or invalid session or token, which still count when Kapwa refuses them. |
+| `RateLimiting:Visitor:PermitLimit` | `RateLimiting__Visitor__PermitLimit` | 300 | The requests with no signed-in user, per client address: the web app's own requests before sign-in, visitors reading the tree while public access is on, everyone signed in with a shared password, and requests with a missing or invalid session or token, which still count when Kapwa refuses them. |
 
 Each must be a whole number of at least 1, and Kapwa refuses to start otherwise, naming the setting; one left blank counts as not set. The client address is the one a trusted proxy forwards, which is why the proxy must be trusted: otherwise every visitor shares the proxy's count. Visitors behind one shared address, such as an office's, share a count too, so raise the visitor limit if they reach it.
 
 A refused request answers 429 with a `Retry-After` header giving the seconds until the window ends and the body `{"code": "rate_limited", "message": "Too many requests. Wait a moment and try again."}`. `/health`, `/alive`, `/robots.txt`, the web app's files and pages, `/signin-oidc` and `/.well-known/oauth-protected-resource` are never limited.
+
+Signing in with a shared password (README.md, "Access") has a limit of its own, which no setting changes: a client address gets 10 wrong passwords in any 15 minutes. After the 10th, every further attempt from it, one with the right password included, answers 429 until the earliest of the 10 is 15 minutes old, with a `Retry-After` header giving the seconds until then and a body such as `{"code": "too_many_attempts", "message": "Too many wrong passwords. Try again in 12 minutes."}`. Right passwords do not count, and an attempt refused this way does not lengthen the wait. The count is kept in memory, so a restart clears it. This limit too rests on trusting the proxy: otherwise everyone shares one count, and one person's wrong passwords lock everyone out.
 
 ## Crawlers and bots
 

@@ -29,7 +29,10 @@ describe('PreferencesPage', () => {
   let harness: RouterTestingHarness;
   let root: HTMLElement;
 
+  afterEach(() => localStorage.clear());
+
   beforeEach(async () => {
+    localStorage.clear();
     assign.mockReset();
     TestBed.configureTestingModule({
       providers: [
@@ -105,6 +108,79 @@ describe('PreferencesPage', () => {
     expect(root.textContent).not.toContain('Unsaved changes');
     expect(save().disabled).toBe(true);
     expect(TestBed.inject(SessionService).user()!.personId).toBe('p2');
+    expect(localStorage.getItem('kapwa.self')).toBeNull();
+  });
+
+  it('keeps the choice in the browser for someone signed in with a shared password', async () => {
+    const id = '0199f3a2-7c41-7d0a-9b1e-2f6c8a4d5e10';
+    const session = TestBed.inject(SessionService);
+    const reader = { userId: null, userName: null, role: 'viewer', sharedPassword: true };
+
+    /** Opens the page again after the session has been doubted, expecting `query` on both requests. */
+    async function reopen(query: string, person: RelatedPersonView | null): Promise<void> {
+      await harness.navigateByUrl('/signed-out');
+      session.forget();
+      const navigation = harness.navigateByUrl('/preferences');
+      (await pendingRequest(http, `/api/auth/me${query}`)).flush({ ...reader, personId: person?.personId ?? null });
+      (await pendingRequest(http, `/api/preferences${query}`)).flush({ self: { person } });
+      await navigation;
+      await draw();
+      root = harness.routeNativeElement as HTMLElement;
+    }
+
+    async function saveInBrowser(): Promise<void> {
+      save().click();
+      await draw();
+      http.expectNone('/api/preferences/self');
+      expect(root.textContent).toContain('Saved');
+      expect(root.textContent).not.toContain('Unsaved changes');
+      expect(save().disabled).toBe(true);
+    }
+
+    // A value that is no person's ID is not sent.
+    localStorage.setItem('kapwa.self', 'nonsense');
+    await reopen('', null);
+    expect(root.textContent).toContain('This is kept in this browser only.');
+    expect(root.textContent).not.toContain('agents');
+
+    await pick(id, 'Mabel Whitlock');
+    await saveInBrowser();
+    expect(session.user()!.personId).toBe(id);
+
+    await reopen(`?personId=${id}`, { ...nora, personId: id });
+    expect(textOf(chosenLink()!)).toBe('Nora Ellis');
+
+    await press('Clear');
+    await saveInBrowser();
+    expect(session.user()!.personId).toBeNull();
+
+    await reopen('', null);
+    expect(picker()).not.toBeNull();
+  });
+
+  it('does not show a choice as saved when the browser will not keep it', async () => {
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is turned off.', 'SecurityError');
+    });
+    try {
+      const navigation = harness.navigateByUrl('/preferences');
+      (await pendingRequest(http, '/api/auth/me')).flush({ userId: null, userName: null, role: 'guest', sharedPassword: true, personId: null });
+      (await pendingRequest(http, '/api/preferences')).flush({ self: { person: null } });
+      await navigation;
+      await draw();
+      root = harness.routeNativeElement as HTMLElement;
+
+      await pick('0199f3a2-7c41-7d0a-9b1e-2f6c8a4d5e10', 'Mabel Whitlock');
+      save().click();
+      await draw();
+      expect(root.querySelector('[hlmAlert]')?.textContent).toContain('This browser did not keep your choice.');
+      expect(root.textContent).toContain('Unsaved changes');
+      expect(root.textContent).not.toContain('Saved');
+      expect(TestBed.inject(SessionService).user()!.personId).toBeNull();
+      http.expectNone('/api/preferences/self');
+    } finally {
+      refused.mockRestore();
+    }
   });
 
   it('clears the choice', async () => {

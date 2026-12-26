@@ -1,8 +1,9 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, tap } from 'rxjs';
 import { ApiService } from './api.service';
+import { readBrowserSelf } from './browser-self';
 import { ReadsView } from './models';
 import { RecordKind } from './record-kinds';
 import { Toasts } from './toasts';
@@ -10,10 +11,22 @@ import { Toasts } from './toasts';
 /** What a user may do: an admin and an editor read and write, a viewer and a guest read, and `none` waits for an admin. */
 export type Role = 'admin' | 'editor' | 'viewer' | 'guest' | 'none';
 
+/** What each role is called on screen. */
+export const roleLabels: Record<Role, string> = {
+  admin: 'Admin',
+  editor: 'Editor',
+  viewer: 'Viewer',
+  guest: 'Guest',
+  none: 'No access',
+};
+
 export interface SessionUser {
-  userId: string;
-  userName: string;
+  /** Null, as the name is, in a session opened with a shared password, which has no user. */
+  userId: string | null;
+  userName: string | null;
   role: Role;
+  /** Whether the session was opened with a shared password. */
+  sharedPassword?: boolean;
   /** The ID of the person in the tree the user has said they are; null or absent while they have not. */
   personId?: string | null;
   /** The version of Kapwa the API is running, such as `0.1.0+abc1234`; absent when the API does not say. */
@@ -28,6 +41,11 @@ export class SessionService {
   private readonly toasts = inject(Toasts);
 
   readonly user = signal<SessionUser | null>(null);
+
+  /**
+   * Whether there is a shared password to sign in with. It is asked along with `publicAccess`, and only then.
+   */
+  readonly sharedPasswords = signal(false);
 
   /**
    * Whether an admin has opened the tree to read without a role. It is asked only of someone who has no role to read
@@ -96,8 +114,10 @@ export class SessionService {
   /** Asks the server who is signed in and remembers the answer: the user, or null when there is no session. */
   async load(): Promise<SessionUser | null> {
     let user: (SessionUser & ReadsView) | null;
+    // Who the reader is, as this browser keeps it. The server answers with it for a shared password's session alone.
+    const personId = readBrowserSelf();
     try {
-      user = await firstValueFrom(this.http.get<SessionUser & ReadsView>('/api/auth/me'));
+      user = await firstValueFrom(this.http.get<SessionUser & ReadsView>('/api/auth/me', { params: personId ? { personId } : {} }));
     } catch (error) {
       if (!(error instanceof HttpErrorResponse && error.status === 401)) {
         throw error;
@@ -108,6 +128,7 @@ export class SessionService {
     if (!user || user.role === 'none') {
       const access = await firstValueFrom(this.api.access());
       this.publicAccess.set(access.publicAccess);
+      this.sharedPasswords.set(access.sharedPasswords);
       reads = access;
     } else {
       reads = user;
@@ -116,6 +137,11 @@ export class SessionService {
     this.user.set(user);
     this.known = true;
     return user;
+  }
+
+  /** Opens a session with a shared password. A refusal, such as for a wrong one, errors and opens none. */
+  signInWithPassword(password: string): Observable<void> {
+    return this.http.post<void>('/api/auth/shared-password', { password }).pipe(tap(() => this.forget()));
   }
 
   /** Ends the session and opens the signed-out page; when that fails, the user stays where they are and a toast says so. */

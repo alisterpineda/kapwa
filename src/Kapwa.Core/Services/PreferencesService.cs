@@ -7,18 +7,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// A user's own preferences. Each method answers for the user it is given, so nobody reads or sets another's.
+// The preferences of whoever is signed in to the web app. The stored ones are read and set for the user given alone, so nobody
+// reads or sets another's.
 public sealed class PreferencesService(KapwaDbContext db, UserPreferences preferences, IReadProjection projection, ReadAudience audience)
 {
     // The person the user says they are: the one stored while live, the person kept when that one was merged, or null.
     public async Task<Guid?> SelfPersonIdAsync(Guid userId, CancellationToken ct) =>
-        (await preferences.GetAsync<SelfPreferences>(userId, ct)).PersonId is { } stored ? await ReadQueries.LivePersonAsync(db, stored, ct) : null;
+        await LivePersonIdAsync((await preferences.GetAsync<SelfPreferences>(userId, ct)).PersonId, ct);
 
-    public async Task<PreferencesView> GetAsync(Actor actor, CancellationToken ct)
+    // The person a kept ID stands for now: the one given while live, the person kept when that one was merged, or null.
+    public async Task<Guid?> LivePersonIdAsync(Guid? personId, CancellationToken ct) =>
+        personId is { } given ? await ReadQueries.LivePersonAsync(db, given, ct) : null;
+
+    // The preferences as the actor may read them, with selfPersonId as the person they say they are.
+    public async Task<PreferencesView> GetAsync(Actor actor, Guid? selfPersonId, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
         RelatedPersonView? person = null;
-        if (await SelfPersonIdAsync(actor.UserId, ct) is Guid personId)
+        if (selfPersonId is Guid personId)
         {
             Guid[] ids = [personId];
             person = ReadQueries.ViewRelated(

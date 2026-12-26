@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -16,6 +17,7 @@ namespace Kapwa.Tests.Integration.Host;
 public class SharedPasswordTests(PostgresFixture postgres)
 {
     private const string Url = SharedPasswords.AdminUrl;
+    private const string SignInUrl = "/api/auth/shared-password";
     private const string CousinsPassword = "mango river lantern";
     private const string ArchivePassword = "quiet harbor stone";
 
@@ -111,7 +113,7 @@ public class SharedPasswordTests(PostgresFixture postgres)
 
         foreach (object wrong in new object[] { new { password = "not the password" }, new { } })
         {
-            HttpResponseMessage refused = await guest.PostAsJsonAsync("/api/auth/shared-password", wrong, ct);
+            HttpResponseMessage refused = await guest.PostAsJsonAsync(SignInUrl, wrong, ct);
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             JsonElement refusal = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
             Assert.Equal("wrong_password", refusal.GetProperty("code").GetString());
@@ -303,6 +305,34 @@ public class SharedPasswordTests(PostgresFixture postgres)
         using HttpClient nextNetwork = WebTestClient.FromPeer(instance.Factory, "2001:db8:0:8::1");
         Assert.Equal(HttpStatusCode.TooManyRequests, (await SharedPasswords.SignInAsync(sameNetwork, CousinsPassword, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(nextNetwork, CousinsPassword, ct)).StatusCode);
+    }
+
+    // The endpoint has no antiforgery token, so it must refuse every type of body a page on another site can send without
+    // the browser asking first, and give no answer that lets the browser send JSON.
+    [Fact]
+    public async Task Another_site_cannot_sign_someone_in_with_a_shared_password()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        await SharedPasswords.AddAsync(instance.Admin, "Cousins", CousinsPassword, "guest", ct);
+        using HttpClient client = WebTestClient.Anonymous(instance.Factory);
+
+        foreach (string? type in new[] { "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", null })
+        {
+            using StringContent body = new($$"""{"password":"{{CousinsPassword}}"}""");
+            body.Headers.ContentType = type is null ? null : MediaTypeHeaderValue.Parse(type);
+            HttpResponseMessage refused = await client.PostAsync(SignInUrl, body, ct);
+            // Routing answers a type the endpoint does not take, and that answer needs a session, so it is 401 without one.
+            Assert.Contains(refused.StatusCode, new[] { HttpStatusCode.UnsupportedMediaType, HttpStatusCode.Unauthorized });
+            Assert.False(refused.Headers.Contains("Set-Cookie"));
+        }
+
+        using HttpRequestMessage preflight = new(HttpMethod.Options, SignInUrl);
+        preflight.Headers.Add("Origin", "https://elsewhere.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "POST");
+        preflight.Headers.Add("Access-Control-Request-Headers", "content-type");
+        HttpResponseMessage answer = await client.SendAsync(preflight, ct);
+        Assert.False(answer.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     private static async Task<HttpClient> SignedInWithAsync(KapwaApiFactory factory, string password, CancellationToken ct)

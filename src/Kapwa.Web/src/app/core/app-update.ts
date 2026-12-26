@@ -12,8 +12,9 @@ const assetSelector = 'script[src], link[rel="stylesheet"][href]';
 /**
  * Finds out that a newer build of the web app is being served. The built files carry a hash in their names, so a newer
  * build's page names a script or a stylesheet that the running page does not have. The page is requested when the live
- * hub reconnects, as it does after an upgrade restarts the API, and when the tab becomes visible again; `navigationFailed`
- * asks for it when a page cannot be opened, and the page for an unknown address when it opens. Once an update is available no further request is made. The hub is only listened to, never opened.
+ * hub reconnects, as it does after an upgrade restarts the API, and when the tab becomes visible again; `OpenFailures`
+ * asks for it when a page or a dialog cannot be opened, and the page for an unknown address when it opens. Once an update
+ * is available no further request is made. The hub is only listened to, never opened.
  */
 @Injectable({ providedIn: 'root' })
 export class AppUpdate {

@@ -4,8 +4,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { Toasts } from '../core/toasts';
+import { pendingRequest } from '../testing/http';
+import { provideFakeLiveHub } from '../testing/live-hub';
 import { answerDiscardQuestion, cancelDialog, clearOverlays, dialogDrawn, dialogGone, hostConfirmations, typeInto } from '../testing/dialog';
-import { CreatedInDialog, NewRecords } from './new-records';
+import { CreatedInDialog, LOAD_NEW_RECORD_DIALOGS, NewRecords } from './new-records';
 
 @Component({ template: '' })
 class Stub {}
@@ -69,4 +73,177 @@ describe('NewRecords', () => {
       http.expectNone(`/api/${kind}`);
     });
   }
+});
+
+describe('NewRecords while the dialogs load', () => {
+  @Component({ template: '<p id="other">Another dialog</p>' })
+  class OtherDialog {}
+
+  let http: HttpTestingController;
+  let router: Router;
+  let shown: ReturnType<typeof vi.spyOn>;
+  /** Each time the dialogs' code was asked for, with how it arrives or fails. */
+  let loads: { arrive: () => Promise<void>; fail: () => void }[];
+  /** Lets the page being opened at /slow/… arrive, once it is asked for. */
+  let openSlowPage: (() => void) | undefined;
+
+  const person = 'app-new-person-dialog';
+  const place = 'app-place-dialog';
+  const drawn = (selector: string) => document.body.querySelectorAll(selector).length;
+
+  /** Gives a dialog that must not open the time in which it would have. */
+  const settle = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    TestBed.tick();
+  };
+
+  beforeEach(async () => {
+    loads = [];
+    openSlowPage = undefined;
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideFakeLiveHub(),
+        provideRouter([
+          { path: 'slow/:id', loadComponent: () => new Promise<typeof Stub>((resolve) => (openSlowPage = () => resolve(Stub))) },
+          { path: ':kind', component: Stub },
+        ]),
+        {
+          provide: LOAD_NEW_RECORD_DIALOGS,
+          useValue: () =>
+            new Promise((resolve, reject) =>
+              loads.push({
+                arrive: async () => resolve((await import('./new-record-dialogs')).newRecordDialogs),
+                fail: () => reject(new TypeError('Failed to fetch dynamically imported module')),
+              }),
+            ),
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    await router.navigateByUrl('/persons');
+  });
+
+  afterEach(() => {
+    clearOverlays();
+    vi.restoreAllMocks();
+  });
+
+  it('opens one dialog, the last asked for, when asked again before the first has opened', async () => {
+    const records = TestBed.inject(NewRecords);
+    void records.create('persons');
+    void records.create('persons');
+    void records.create('places');
+    await Promise.all(loads.map((load) => load.arrive()));
+
+    await dialogDrawn(place);
+    await settle();
+    expect(drawn(place)).toBe(1);
+    expect(drawn(person)).toBe(0);
+  });
+
+  it('opens nothing once the user has gone to another page', async () => {
+    void TestBed.inject(NewRecords).create('persons');
+    await router.navigateByUrl('/places');
+    await loads[0].arrive();
+
+    await settle();
+    expect(drawn(person)).toBe(0);
+  });
+
+  it('opens nothing while another page is on its way', async () => {
+    void TestBed.inject(NewRecords).create('persons');
+    const opened = router.navigateByUrl('/slow/1');
+    await vi.waitFor(() => expect(openSlowPage).toBeDefined());
+    expect(router.url).toBe('/persons');
+    await loads[0].arrive();
+
+    await settle();
+    expect(drawn(person)).toBe(0);
+    openSlowPage!();
+    await opened;
+    expect(drawn(person)).toBe(0);
+  });
+
+  for (const first of ['the dialog', 'the page']) {
+    it(`opens when asked for while a page is on its way, with ${first} arriving first`, async () => {
+      const opened = router.navigateByUrl('/slow/1');
+      await vi.waitFor(() => expect(openSlowPage).toBeDefined());
+      void TestBed.inject(NewRecords).create('persons');
+      if (first === 'the page') {
+        openSlowPage!();
+        await opened;
+      }
+      await loads[0].arrive();
+
+      await dialogDrawn(person);
+      openSlowPage!();
+      await opened;
+      expect(drawn(person)).toBe(1);
+    });
+  }
+
+  it('opens although the page has changed its own query meanwhile', async () => {
+    void TestBed.inject(NewRecords).create('persons');
+    await router.navigateByUrl('/persons?q=ana');
+    await loads[0].arrive();
+
+    await dialogDrawn(person);
+  });
+
+  it('opens nothing over a dialog opened meanwhile', async () => {
+    void TestBed.inject(NewRecords).create('persons');
+    TestBed.inject(HlmDialogService).open(OtherDialog);
+    await dialogDrawn('#other');
+    await loads[0].arrive();
+
+    await settle();
+    expect(drawn(person)).toBe(0);
+  });
+
+  it('opens over a dialog that was open when it was asked for, as the command palette is while it closes', async () => {
+    TestBed.inject(HlmDialogService).open(OtherDialog);
+    await dialogDrawn('#other');
+    void TestBed.inject(NewRecords).create('persons');
+    await loads[0].arrive();
+
+    await dialogDrawn(person);
+  });
+
+  it('says to try again, or to reload, when the dialog cannot be loaded, and opens it the next time', async () => {
+    const records = TestBed.inject(NewRecords);
+    void records.create('persons');
+    loads[0].fail();
+    (await pendingRequest(http, '/')).flush('<html><head></head></html>');
+    await vi.waitFor(() =>
+      expect(shown).toHaveBeenCalledExactlyOnceWith('Could not open the dialog', 'Try again, or reload the page if it still does not open.'),
+    );
+
+    void records.create('persons');
+    await loads[1].arrive();
+    await dialogDrawn(person);
+  });
+
+  it('says to reload when the dialog cannot be loaded since a newer build is served', async () => {
+    void TestBed.inject(NewRecords).create('persons');
+    loads[0].fail();
+    (await pendingRequest(http, '/')).flush('<html><head><script src="main-BBBB.js" type="module"></script></head></html>');
+
+    await vi.waitFor(() =>
+      expect(shown).toHaveBeenCalledExactlyOnceWith('Could not open the dialog', 'Kapwa has been updated. Reload to get the latest version.'),
+    );
+  });
+
+  it('says nothing of a dialog that cannot be loaded once the user has gone to another page', async () => {
+    void TestBed.inject(NewRecords).create('persons');
+    await router.navigateByUrl('/places');
+    loads[0].fail();
+
+    await settle();
+    http.expectNone('/');
+    expect(shown).not.toHaveBeenCalled();
+  });
 });

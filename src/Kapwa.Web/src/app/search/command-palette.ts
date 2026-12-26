@@ -371,7 +371,7 @@ export class CommandPalette {
     }
     this.onStateChange('closed');
     if ('creates' in action) {
-      this.newRecords.create(action.creates);
+      void this.newRecords.create(action.creates);
     } else {
       void this.router.navigate([action.path]);
     }

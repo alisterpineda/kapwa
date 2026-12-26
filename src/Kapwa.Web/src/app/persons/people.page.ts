@@ -16,10 +16,9 @@ import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../co
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
-import { ListQuerySpec } from '../core/list-query';
 import { LifeYearView, PersonListItem } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { FilterKind, SortKey, sexValues, sortKeys, statusValues } from './people-query';
+import { FilterKind, SortKey, fullSpec, readerSpec, sexValues, statusValues } from './people-query';
 import { NewRecords } from '../edit/new-records';
 import { PersonNameCell } from './person-name-cell';
 
@@ -30,27 +29,6 @@ export const peoplePageSize = 50;
 export const peopleColumnsKey = 'kapwa.people.columns';
 
 type ColumnKey = 'born' | 'died' | 'status' | 'sex' | 'citations' | 'unsourced' | 'parents' | 'added';
-
-const fullSpec: ListQuerySpec<SortKey, FilterKind> = {
-  sorts: sortKeys,
-  defaultSort: 'added',
-  defaultDir: 'desc',
-  facets: { sex: sexValues, status: statusValues },
-  filters: {
-    surname: 'pick',
-    born: 'year',
-    died: 'year',
-    unsourced: 'presence',
-    parents: 'presence',
-    citations: 'presence',
-  },
-};
-
-const readerSpec: ListQuerySpec<SortKey, FilterKind> = {
-  ...fullSpec,
-  sorts: sortKeys.filter((s) => s !== 'status'),
-  facets: { sex: sexValues },
-};
 
 const defaultColumns: readonly ColumnKey[] = ['born', 'died', 'status'];
 const filterKinds: FilterKind[] = ['surname', 'born', 'died', 'unsourced', 'parents', 'citations'];

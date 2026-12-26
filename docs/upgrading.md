@@ -49,6 +49,8 @@ Otherwise an admin need change nothing:
 - An install that has users but never saved its Access settings gets the old viewer settings saved for guests: living people in full, with source files and memos.
 - A new install starts guests on Masked, with source files and without memos.
 
+If you go back to a version from before this change, set `Oidc__ViewerGroup` back to the group it named then, as well as following "Going back" below. The older version doesn't know `Oidc__GuestGroup`, so the people in that group would have no role from their next sign-in.
+
 ## Before upgrading to the simpler masking of living people
 
 Kapwa used to mask citations and memos (then called research notes) about living people. It no longer does: visitors and viewers read them in full unless they are private, including names as written, text, dates and images. The one exception is that visitors read no memos until you turn them on (see "Memos and visitors" below). Check your tree before you take that version.

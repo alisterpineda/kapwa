@@ -59,7 +59,12 @@ jobs:
         working-directory: src/Kapwa.Web
         run: npm ci
 
-      - name: Build and test
+      # The tests build the app without its size limits, so one that has outgrown them would first fail in the image.
+      - name: Build within the size limits
+        working-directory: src/Kapwa.Web
+        run: npm run build
+
+      - name: Test
         working-directory: src/Kapwa.Web
         run: npm run test:ci
 

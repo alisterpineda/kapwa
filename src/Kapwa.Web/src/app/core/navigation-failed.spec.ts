@@ -36,18 +36,18 @@ describe('a page that cannot be opened', () => {
     expect(TestBed.inject(AppUpdate).available()).toBe(true);
   });
 
-  it('says to try again when no newer build is served', async () => {
+  it('says to try again, or to reload, when no newer build is served', async () => {
     await openMissingPage();
     (await pendingRequest(http, '/')).flush('<html><head></head></html>');
 
-    await vi.waitFor(() => expect(shown).toHaveBeenCalledExactlyOnceWith('Could not open the page. Try again.'));
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledExactlyOnceWith('Could not open the page', 'Try again, or reload the page if it still does not open.'));
   });
 
-  it('says to try again when the server does not answer', async () => {
+  it('says to try again, or to reload, when the server does not answer', async () => {
     await openMissingPage();
     (await pendingRequest(http, '/')).error(new ProgressEvent('error'));
 
-    await vi.waitFor(() => expect(shown).toHaveBeenCalledExactlyOnceWith('Could not open the page. Try again.'));
+    await vi.waitFor(() => expect(shown).toHaveBeenCalledExactlyOnceWith('Could not open the page', 'Try again, or reload the page if it still does not open.'));
     expect(TestBed.inject(AppUpdate).available()).toBe(false);
   });
 });

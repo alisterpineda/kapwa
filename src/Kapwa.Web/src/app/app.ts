@@ -18,6 +18,7 @@ import { HlmToasterImports } from '@spartan-ng/helm/sonner';
 import { AppUpdate } from './core/app-update';
 import { BrowserLocation } from './core/browser-location';
 import { Keyboard } from './core/keyboard';
+import { pathOf } from './core/leaving';
 import { LiveHub } from './core/live-hub';
 import { OpenIssueCounts } from './core/open-issue-counts';
 import { openRoute } from './core/open-route';
@@ -302,9 +303,4 @@ export class App {
   protected signOut(): Promise<void> {
     return this.session.signOut();
   }
-}
-
-/** A URL without its query and fragment. */
-function pathOf(url: string): string {
-  return url.split(/[?#]/)[0];
 }

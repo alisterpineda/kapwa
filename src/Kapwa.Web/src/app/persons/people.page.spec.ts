@@ -157,6 +157,45 @@ describe('PeoplePage', () => {
     expect(root.querySelector<HTMLInputElement>('#people-search')!.value).toBe('');
   });
 
+  it('sends a range of years, more than one of a facet, an order and a page as the address names them', async () => {
+    const { answer } = await openPeoplePage('/persons?sex=male,female&status=living&born=between:1850-1900&died=unknown&unsourced=has&sort=born&dir=desc&page=3');
+    expect(await answer(page([person('p1', 'Juan Alagon')], { total: 120, page: 3 }))).toEqual({
+      sex: 'male,female',
+      status: 'living',
+      born: 'between:1850-1900',
+      died: 'unknown',
+      unsourced: 'has',
+      sort: 'born',
+      dir: 'desc',
+      page: '3',
+      pageSize: '50',
+    });
+  });
+
+  it('leaves out what it cannot read in the address, and the defaults', async () => {
+    const { root, answer } = await openPeoplePage('/persons?sex=male,alien&born=between:1900-1850&died=before:x&parents=maybe&sort=shoe&dir=desc&page=-1');
+    expect(await answer(page([person('p1', 'Juan Alagon')]))).toEqual({ sex: 'male', pageSize: '50' });
+    expect(root.querySelector('ul[aria-label="Filters"]')).toBeNull();
+  });
+
+  it('keeps the oldest people first when the address asks for that order', async () => {
+    const { answer } = await openPeoplePage('/persons?sort=added&dir=asc');
+    expect(await answer(page([person('p1', 'Juan Alagon')]))).toEqual({ sort: 'added', dir: 'asc', pageSize: '50' });
+  });
+
+  it('keeps a filter that is not filled in out of the address', async () => {
+    const { http, root, answer, harness } = await openPeoplePage('/persons');
+    await answer(page([person('p1', 'Juan Alagon')]));
+    openMenuFrom(findButton(root, 'Filter')!)
+      .find((b) => b.textContent!.trim() === 'Born')!
+      .click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(root.querySelector('ul[aria-label="Filters"]')?.textContent).toContain('Born');
+    expect(address()).toEqual({});
+    http.expectNone((r) => r.url === '/api/persons/list');
+  });
+
   it('takes a filter away with its ×', async () => {
     const { root, answer } = await openPeoplePage('/persons?died=unknown&citations=has');
     await answer(page([person('p1', 'Juan Alagon')]));

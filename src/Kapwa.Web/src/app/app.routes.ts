@@ -6,13 +6,10 @@ import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { NotFoundPage } from './core/not-found.page';
 import { WaitingPage } from './core/waiting.page';
 import { SearchPage } from './search/search.page';
-import { PersonPage } from './persons/person.page';
-import { RepositoryPage } from './repositories/repository.page';
-import { MemoPage } from './memos/memo.page';
-import { SourcePage } from './sources/source.page';
 
-// The citation screen, a place's page and the list pages, which carry the table, load when first opened. The citation screen is a
-// workspace, the scan beside the form, so it takes the whole width.
+// Only the home page and the pages that say why there is nothing to see load with the app. Every other page loads when it is first
+// opened, which keeps the app within the size limits in angular.json. The citation screen is a workspace, the scan beside the
+// form, so it takes the whole width.
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
 const pages: Routes = [
@@ -26,7 +23,7 @@ const pages: Routes = [
   },
   {
     path: 'persons/:personId',
-    component: PersonPage,
+    loadComponent: () => import('./persons/person.page').then((m) => m.PersonPage),
     canActivate: [readGuard],
     data: { trail: { record: 'personId' } satisfies Trail },
   },
@@ -83,7 +80,7 @@ const pages: Routes = [
   },
   {
     path: 'sources/:sourceId',
-    component: SourcePage,
+    loadComponent: () => import('./sources/source.page').then((m) => m.SourcePage),
     canActivate: [readGuard],
     data: { trail: { record: 'sourceId' } satisfies Trail },
   },
@@ -94,7 +91,7 @@ const pages: Routes = [
   },
   {
     path: 'repositories/:repositoryId',
-    component: RepositoryPage,
+    loadComponent: () => import('./repositories/repository.page').then((m) => m.RepositoryPage),
     canActivate: [readGuard],
     data: { trail: { record: 'repositoryId' } satisfies Trail },
   },
@@ -105,7 +102,7 @@ const pages: Routes = [
   },
   {
     path: 'memos/:memoId',
-    component: MemoPage,
+    loadComponent: () => import('./memos/memo.page').then((m) => m.MemoPage),
     canActivate: [readGuard],
     data: { trail: { record: 'memoId' } satisfies Trail },
   },

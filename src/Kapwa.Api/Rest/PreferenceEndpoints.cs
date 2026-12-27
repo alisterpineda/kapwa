@@ -5,7 +5,7 @@ using Kapwa.Core.Services;
 
 namespace Kapwa.Api.Rest;
 
-// The preferences of whoever is signed in. Both need a session, and read access to the tree, since a preference can name a
+// The preferences of whoever is signed in. All need a session, and read access to the tree, since a preference can name a
 // person. Only an account's are stored, so only an account can set one.
 public static class PreferenceEndpoints
 {
@@ -15,6 +15,10 @@ public static class PreferenceEndpoints
             .RequireTreeRead()
             .RequireAuthorization(AuthEndpoints.WebSessionPolicy);
         app.MapPut("/api/preferences/self", SetSelfAsync)
+            .RequireTreeRead()
+            .RequireAuthorization(AuthEndpoints.AccountSessionPolicy)
+            .WithMetadata(new WebWriteMetadata());
+        app.MapPost("/api/preferences/self/close-home-card", CloseHomeCardAsync)
             .RequireTreeRead()
             .RequireAuthorization(AuthEndpoints.AccountSessionPolicy)
             .WithMetadata(new WebWriteMetadata());
@@ -43,6 +47,12 @@ public static class PreferenceEndpoints
     private static async Task<IResult> SetSelfAsync(ClaimsPrincipal user, PreferencesService preferences, SelfDetails details, CancellationToken ct)
     {
         await preferences.SetSelfAsync(ActorClaims.ToWebActor(user), details.PersonId, ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> CloseHomeCardAsync(ClaimsPrincipal user, PreferencesService preferences, CancellationToken ct)
+    {
+        await preferences.CloseHomeCardAsync(ActorClaims.ToWebActor(user), ct);
         return Results.NoContent();
     }
 }

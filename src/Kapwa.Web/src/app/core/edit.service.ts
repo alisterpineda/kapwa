@@ -132,6 +132,11 @@ export class EditService {
     return this.http.put<void>('/api/preferences/self', { personId });
   }
 
+  /** Has the start page stop asking the signed-in user who they are. */
+  closeHomeCard(): Observable<void> {
+    return this.http.post<void>('/api/preferences/self/close-home-card', null);
+  }
+
   createPerson(person: NewPerson): Observable<{ id: string }> {
     return this.http.post<{ id: string }>('/api/persons', person);
   }

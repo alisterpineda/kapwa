@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 using Kapwa.Core.Writes;
 using Kapwa.Tests.Integration.Support;
@@ -263,13 +264,103 @@ public class PreferencesTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, (await SuggestionAsync(relative, ct)).ValueKind);
     }
 
+    [Fact]
+    public async Task The_home_page_asks_who_the_user_is_until_they_choose_or_close_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        TestDb testDb = new(instance.ConnectionString);
+        Guid clara = await instance.PersonAsync("Clara Whitfield", "female", ct);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(instance.Admin, Audience("visible"), Audience("visible"), ct)).StatusCode);
+        foreach (HttpClient web in new[] { instance.Editor, instance.Admin, instance.Guest })
+        {
+            await NameAccountAsync(instance, web, "Clara Whitfield", ct);
+            Assert.True(await AsksOnHomeAsync(web, ct));
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await CloseHomeCardAsync(instance.Editor, ct)).StatusCode);
+
+        using HttpClient elsewhere = await WebTestClient.SignedInAsync(instance.Factory, await UserIdAsync(instance.Editor, ct));
+        foreach (HttpClient web in new[] { instance.Editor, elsewhere })
+        {
+            Assert.False(await AsksOnHomeAsync(web, ct));
+            Assert.Equal([clara], SuggestedIds(await SuggestionAsync(web, ct)));
+            Assert.Equal(JsonValueKind.Null, (await ChosenAsync(web, ct)).ValueKind);
+        }
+
+        Assert.True(await AsksOnHomeAsync(instance.Admin, ct));
+
+        foreach (Guid? choice in new Guid?[] { clara, null })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Admin, choice, ct)).StatusCode);
+            Assert.False(await AsksOnHomeAsync(instance.Admin, ct));
+            Assert.Equal([clara], SuggestedIds(await SuggestionAsync(instance.Admin, ct)));
+        }
+
+        // A choice stored without saying whether the card is over, of a person since deleted.
+        Guid deleted = await instance.PersonAsync("Ana Cruz", "female", ct);
+        (_, User user) = await TestTokens.MintAsync(instance.Factory, role: UserRole.Editor);
+        using HttpClient earlier = await WebTestClient.SignedInAsync(instance.Factory, user.Id);
+        await NameAccountAsync(instance, earlier, "Clara Whitfield", ct);
+        await testDb.ExecuteAsync(
+            """INSERT INTO "UserPreferences" ("UserId", "Key", "Value") VALUES (@id, 'self', @value::jsonb)""",
+            ct,
+            ("id", user.Id),
+            ("value", JsonSerializer.Serialize(new { personId = deleted })));
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(instance.Editor, HttpMethod.Delete, $"/api/persons/{deleted}", null, ct)).StatusCode);
+
+        Assert.Equal(JsonValueKind.Null, (await ChosenAsync(earlier, ct)).ValueKind);
+        Assert.False(await AsksOnHomeAsync(earlier, ct));
+        Assert.Equal([clara], SuggestedIds(await SuggestionAsync(earlier, ct)));
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(earlier, null, ct)).StatusCode);
+        Assert.False(await AsksOnHomeAsync(earlier, ct));
+
+        // A choice cleared before the card was there has been made all the same.
+        (_, User cleared) = await TestTokens.MintAsync(instance.Factory, role: UserRole.Editor);
+        using HttpClient clearedEarlier = await WebTestClient.SignedInAsync(instance.Factory, cleared.Id);
+        await NameAccountAsync(instance, clearedEarlier, "Clara Whitfield", ct);
+        Assert.True(await AsksOnHomeAsync(clearedEarlier, ct));
+        await testDb.ExecuteAsync(
+            """INSERT INTO "UserPreferences" ("UserId", "Key", "Value") VALUES (@id, 'self', '{"personId":null}'::jsonb)""", ct, ("id", cleared.Id));
+        Assert.False(await AsksOnHomeAsync(clearedEarlier, ct));
+
+        HttpResponseMessage forged = await WebTestClient.SendAsync(
+            instance.Guest, HttpMethod.Post, "/api/preferences/self/close-home-card", null, withToken: false, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        Assert.True(await AsksOnHomeAsync(instance.Guest, ct));
+
+        await NameAccountAsync(instance, instance.Guest, "Rosa Molina", ct);
+        Assert.False(await AsksOnHomeAsync(instance.Guest, ct));
+
+        await SharedPasswords.AddAsync(instance.Admin, "Archive friends", "quiet harbor stone", "viewer", ct);
+        using HttpClient relative = WebTestClient.Anonymous(instance.Factory);
+        Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(relative, "quiet harbor stone", ct)).StatusCode);
+        long rows = await testDb.CountAsync("""SELECT count(*) FROM "UserPreferences" """, ct);
+        Assert.False(await AsksOnHomeAsync(relative, ct));
+        Assert.Equal(HttpStatusCode.Forbidden, (await CloseHomeCardAsync(relative, ct)).StatusCode);
+        Assert.Equal(rows, await testDb.CountAsync("""SELECT count(*) FROM "UserPreferences" """, ct));
+    }
+
     // Gives the signed-in user the full name their identity provider would have sent.
     private static async Task NameAccountAsync(TestInstance instance, HttpClient web, string fullName, CancellationToken ct)
     {
-        Guid userId = (await WebTestClient.GetOkAsync(web, "/api/auth/me", ct)).GetProperty("userId").GetGuid();
+        Guid userId = await UserIdAsync(web, ct);
         await new TestDb(instance.ConnectionString).ExecuteAsync(
             """UPDATE "Users" SET "FullName" = @name WHERE "Id" = @id""", ct, ("name", fullName), ("id", userId));
     }
+
+    private static async Task<Guid> UserIdAsync(HttpClient web, CancellationToken ct) =>
+        (await WebTestClient.GetOkAsync(web, "/api/auth/me", ct)).GetProperty("userId").GetGuid();
+
+    private static async Task<bool> AsksOnHomeAsync(HttpClient web, CancellationToken ct) =>
+        (await WebTestClient.GetOkAsync(web, "/api/preferences", ct)).GetProperty("self").GetProperty("asksOnHome").GetBoolean();
+
+    private static Task<HttpResponseMessage> CloseHomeCardAsync(HttpClient web, CancellationToken ct) =>
+        WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/preferences/self/close-home-card", null, ct);
 
     private static async Task<JsonElement> SuggestionAsync(HttpClient web, CancellationToken ct) =>
         (await WebTestClient.GetOkAsync(web, "/api/preferences", ct)).GetProperty("self").GetProperty("suggestion");

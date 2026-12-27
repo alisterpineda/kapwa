@@ -205,7 +205,7 @@ export class PreferencesPage implements HasUnsavedChanges {
     if (this.picking() || this.discarded) {
       this.entered.set(self);
     }
-    this.session.user.update((user) => user && { ...user, personId: self?.id ?? null });
+    this.session.setPerson(self?.id ?? null);
     this.justSaved.set(true);
   }
 }

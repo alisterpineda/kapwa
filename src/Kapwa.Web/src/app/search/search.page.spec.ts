@@ -1,12 +1,16 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
-import { CitationListItem, CitationListResult, SearchResult } from '../core/models';
+import { CitationListItem, CitationListResult, SearchResult, SelfSuggestionView } from '../core/models';
+import { SessionService } from '../core/session.service';
+import { Toasts } from '../core/toasts';
 import { vi } from 'vitest';
-import { clearOverlays, dialogDrawn, findButton } from '../testing/dialog';
+import { clearOverlays, dialogDrawn, findButton, noContent, textOf } from '../testing/dialog';
+import { personHit } from '../testing/person-picker';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 
@@ -45,6 +49,14 @@ function citations(results: CitationListItem[] = [], truncated = false): Citatio
   return { results, truncated };
 }
 
+@Component({ template: '' })
+class ElsewherePage {}
+
+const clara: SelfSuggestionView = {
+  total: 1,
+  people: [personHit('p7', 'Clara Whitfield', { life: { birth: { sortDate: '1961-01-01', year: 1961 } as never, death: null } })],
+};
+
 describe('SearchPage', () => {
   let http: HttpTestingController;
 
@@ -53,7 +65,12 @@ describe('SearchPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: '', pathMatch: 'full', component: SearchPage }]),
+        provideRouter([
+          { path: '', pathMatch: 'full', component: SearchPage },
+          { path: 'preferences', component: ElsewherePage },
+          { path: 'persons/:id', component: ElsewherePage },
+          { path: 'elsewhere', component: ElsewherePage },
+        ]),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -69,6 +86,27 @@ describe('SearchPage', () => {
     });
   }
 
+  /** Answers what the start page asks of a user who has chosen nobody: by default, that there is nothing to ask them. */
+  async function answerPreferences(suggestion: SelfSuggestionView | null = null, asksOnHome = suggestion !== null): Promise<void> {
+    (await pendingRequest(http, '/api/preferences')).flush({ self: { person: null, suggestion, asksOnHome } });
+  }
+
+  /** Opens the start page as a user who is asked who they are, with the lists answered. */
+  async function openAsked(suggestion: SelfSuggestionView = clara) {
+    const harness = await RouterTestingHarness.create('/');
+    await answerPreferences(suggestion);
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')] }));
+    await answerCitations();
+    return { harness, page: await settle(harness) };
+  }
+
+  const card = (page: HTMLElement) => page.querySelector('app-self-card section');
+  const cardTitle = (page: HTMLElement) => textOf(card(page)!.querySelector('h2')!);
+  const me = (page: HTMLElement) => findButton(page, 'This is me');
+  const close = (page: HTMLElement) => page.querySelector<HTMLButtonElement>('app-self-card button[aria-label="Close"]')!;
+  const link = (page: HTMLElement, text: string) =>
+    Array.from(card(page)!.querySelectorAll('a')).find((a) => textOf(a) === text)!.getAttribute('href');
+
   async function settle(harness: RouterTestingHarness): Promise<HTMLElement> {
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -77,6 +115,7 @@ describe('SearchPage', () => {
 
   it('shows a failure as an alert', async () => {
     const harness = await RouterTestingHarness.create('/');
+    await answerPreferences();
     (await pendingRequest(http, '/api/persons?limit=10')).flush(null, {
       status: 500,
       statusText: 'Server Error',
@@ -91,6 +130,7 @@ describe('SearchPage', () => {
 
   it('loads what was added last when Try again is pressed after a failure', async () => {
     const harness = await RouterTestingHarness.create('/');
+    await answerPreferences();
     (await pendingRequest(http, '/api/persons?limit=10')).flush(null, { status: 500, statusText: 'Server Error' });
     const page = await settle(harness);
     // The citations request of the failed load is dropped with it.
@@ -108,6 +148,7 @@ describe('SearchPage', () => {
 
   it('lists what was added last even when the address names a search', async () => {
     const harness = await RouterTestingHarness.create('/?q=jose');
+    await answerPreferences();
     (await pendingRequest(http, '/api/persons?limit=10')).flush(
       result({ results: [hit('p1', 'Juan Alagon')] }),
     );
@@ -126,6 +167,7 @@ describe('SearchPage', () => {
 
   it('lists the citations and persons added last when there is no search', async () => {
     const harness = await RouterTestingHarness.create('/');
+    await answerPreferences();
     (await pendingRequest(http, '/api/persons?limit=10')).flush(
       result({ results: [hit('p1', 'Juan Alagon')], truncated: true }),
     );
@@ -150,6 +192,7 @@ describe('SearchPage', () => {
 
   it('says how to start when the tree is empty', async () => {
     const harness = await RouterTestingHarness.create('/');
+    await answerPreferences();
     (await pendingRequest(http, '/api/persons?limit=10')).flush(result());
     await answerCitations();
     const page = await settle(harness);
@@ -167,5 +210,132 @@ describe('SearchPage', () => {
     await dialogDrawn('app-new-person-dialog');
     clearOverlays();
     expect(page.querySelector('.persons')).toBeNull();
+  });
+
+  it('asks who the user is and saves it at once', async () => {
+    const { harness, page } = await openAsked();
+    expect(cardTitle(page)).toBe('Is this you?');
+    expect(textOf(card(page)!)).toContain('See how you\'re related to everyone in the tree.');
+    expect(textOf(card(page)!)).toContain('born 1961');
+    expect(Array.from(page.querySelectorAll('h1, h2')).map(textOf)).toEqual(['Kapwa', 'Is this you?', 'Recent people', 'Recent citations']);
+
+    me(page)!.click();
+    me(page)!.click();
+    const request = await pendingRequest(http, '/api/preferences/self');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ personId: 'p7' });
+    request.flush(null, noContent);
+    await settle(harness);
+
+    expect(cardTitle(page)).toBe("You're Clara Whitfield");
+    expect(textOf(card(page)!)).toContain("Each person's page now says how they're related to you.");
+    expect(me(page)).toBeUndefined();
+    expect(link(page, 'Open your page')).toBe('/persons/p7');
+    expect(link(page, 'Change')).toBe('/preferences');
+    expect(TestBed.inject(SessionService).user()!.personId).toBe('p7');
+
+    close(page).click();
+    await settle(harness);
+    expect(card(page)).toBeNull();
+    http.expectNone('/api/preferences/self/close-home-card');
+  });
+
+  it('closes for good', async () => {
+    const { harness, page } = await openAsked();
+
+    close(page).click();
+    await settle(harness).then(() => expect(card(page)).toBeNull());
+    const request = await pendingRequest(http, '/api/preferences/self/close-home-card');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toBeNull();
+    request.flush(null, noContent);
+    await settle(harness);
+    expect(card(page)).toBeNull();
+    expect(page.querySelector('.persons')?.textContent).toContain('Juan Alagon');
+  });
+
+  it('says when it could not be closed for good', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const { harness, page } = await openAsked();
+
+    close(page).click();
+    (await pendingRequest(http, '/api/preferences/self/close-home-card')).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    expect(shown).toHaveBeenCalledWith('Could not close this for good');
+    expect(card(page)).toBeNull();
+  });
+
+  it('leads to Preferences when many people match', async () => {
+    const { harness, page } = await openAsked({ total: 6, people: clara.people });
+    expect(cardTitle(page)).toBe('6 people in the tree could be you');
+    expect(me(page)).toBeUndefined();
+
+    findButton(page, 'Show them')!.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/preferences?show=matches');
+  });
+
+  it('says why a choice was refused', async () => {
+    const { harness, page } = await openAsked();
+
+    me(page)!.click();
+    (await pendingRequest(http, '/api/preferences/self')).flush(
+      { code: 'person_not_found', message: 'That person is no longer in the tree.' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await settle(harness);
+
+    expect(card(page)!.querySelector('[role="alert"]')?.textContent?.trim()).toBe('That person is no longer in the tree.');
+    expect(cardTitle(page)).toBe('Is this you?');
+    expect(me(page)).toBeDefined();
+    expect(TestBed.inject(SessionService).user()!.personId).toBeUndefined();
+  });
+
+  it('keeps the card when the lists fail and are tried again', async () => {
+    const harness = await RouterTestingHarness.create('/');
+    const preferences = await pendingRequest(http, '/api/preferences');
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(null, { status: 500, statusText: 'Server Error' });
+    http.match('/api/citations?limit=10');
+    preferences.flush({ self: { person: null, suggestion: clara, asksOnHome: true } });
+    const page = await settle(harness);
+    expect(cardTitle(page)).toBe('Is this you?');
+    const drawn = card(page);
+
+    findButton(page, 'Try again')!.click();
+    (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')] }));
+    await answerCitations();
+    await settle(harness);
+
+    expect(page.querySelector('.persons')).not.toBeNull();
+    expect(card(page)).toBe(drawn);
+    http.expectNone('/api/preferences');
+  });
+
+  it('asks nothing of someone it need not ask', async () => {
+    const session = TestBed.inject(SessionService);
+    const harness = await RouterTestingHarness.create('/elsewhere');
+
+    async function visit(answer?: () => Promise<void>): Promise<void> {
+      await harness.navigateByUrl('/preferences');
+      await harness.navigateByUrl('/');
+      await answer?.();
+      (await pendingRequest(http, '/api/persons?limit=10')).flush(result({ results: [hit('p1', 'Juan Alagon')] }));
+      await answerCitations();
+      const page = await settle(harness);
+      expect(page.querySelector('.persons')).not.toBeNull();
+      expect(card(page)).toBeNull();
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+    }
+
+    await visit(() => answerPreferences(clara, false));
+    await visit(async () =>
+      (await pendingRequest(http, '/api/preferences')).flush(null, { status: 500, statusText: 'Server Error' }),
+    );
+    signInAs('editor', 'p7');
+    await visit();
+    http.expectNone('/api/preferences');
+    session.user.set({ userId: null, userName: null, role: 'viewer' });
+    await visit();
+    http.expectNone('/api/preferences');
   });
 });

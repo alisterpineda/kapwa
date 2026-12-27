@@ -36,7 +36,12 @@ public sealed class PreferencesService(
         }
 
         SelfSuggestionView? suggestion = await suggestions.ForAsync(rules, actor.UserId, ct);
-        return projection.Project(rules, new PreferencesView(new SelfPreferenceView(person, suggestion)))!;
+
+        // Only an account is suggested anyone, so no preferences are read for a shared password's session. A stored person
+        // counts as an answer even once deleted.
+        bool asksOnHome = suggestion is not null
+            && await preferences.GetAsync<SelfPreferences>(actor.UserId, ct) is { HomeCardClosed: false, PersonId: null };
+        return projection.Project(rules, new PreferencesView(new SelfPreferenceView(person, suggestion, asksOnHome)))!;
     }
 
     // Stores who the user is, or with null that they have chosen nobody. A merged person's ID chooses the person kept.
@@ -49,6 +54,17 @@ public sealed class PreferencesService(
                 ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
         }
 
-        await preferences.UpdateAsync<SelfPreferences>(actor.UserId, self => self.PersonId = person, ct);
+        await preferences.UpdateAsync<SelfPreferences>(
+            actor.UserId,
+            self =>
+            {
+                self.PersonId = person;
+                self.HomeCardClosed = true;
+            },
+            ct);
     }
+
+    // Stores that the home page need not ask who the user is, whoever they have or have not chosen.
+    public Task CloseHomeCardAsync(Actor actor, CancellationToken ct) =>
+        preferences.UpdateAsync<SelfPreferences>(actor.UserId, self => self.HomeCardClosed = true, ct);
 }

@@ -11,22 +11,23 @@ import { loadOnOpen } from '../core/route-load';
 import { ListFailed } from '../core/list-failed';
 import { CitationListItem } from '../citations/citation-list-item';
 import { PersonListItem } from '../persons/person-list-item';
+import { SelfCard } from './self-card';
 
 /** How many citations and persons the start page lists. */
 const recentCount = 10;
 
 /** The start page: the citations and persons added last, so there is always a way back to them. */
 @Component({
-  imports: [RouterLink, ListFailed, HlmButton, HlmCardImports, CitationListItem, PersonListItem],
+  imports: [RouterLink, ListFailed, HlmButton, HlmCardImports, CitationListItem, PersonListItem, SelfCard],
   template: `
+    <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
+    <app-self-card />
     @let current = added.state();
     @switch (current.status) {
       @case ('failed') {
-        <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
         <app-list-failed what="what was added last" (again)="added.reload()" />
       }
       @case ('ready') {
-        <h1 class="mb-4 text-2xl font-semibold">{{ site.name() }}</h1>
         @if (current.value.persons.results.length === 0 && current.value.citations.results.length === 0) {
           <section hlmCard class="start-here">
             <header hlmCardHeader>

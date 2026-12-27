@@ -1440,6 +1440,8 @@ export interface SelfPreferenceView {
   person: RelatedPersonView | null;
   /** Who the account's name suggests the user may be, or null when nobody is suggested. */
   suggestion?: SelfSuggestionView | null;
+  /** Whether the start page is to ask who the user is: they are suggested someone and have never chosen or closed it. */
+  asksOnHome?: boolean;
 }
 
 /** How many people in the tree the user may be, and the first of them. */

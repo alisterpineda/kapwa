@@ -99,6 +99,11 @@ export class SessionService {
 
   readonly isAdmin = computed(() => this.user()?.role === 'admin');
 
+  /** Remembers which person in the tree the user has said they are, or with null that they are none, once that is saved. */
+  setPerson(personId: string | null): void {
+    this.user.update((user) => user && { ...user, personId });
+  }
+
   /** Whether `user` is what the server last answered, with no reason since to doubt it. */
   private known = false;
 

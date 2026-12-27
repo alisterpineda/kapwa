@@ -58,6 +58,11 @@ export function clickOutside(): void {
 /** What a write that answers with no body is flushed with. */
 export const noContent = { status: 204, statusText: 'No Content' };
 
+/** The element's text as it reads on the page, with each run of white space as one space. */
+export function textOf(element: Element): string {
+  return element.textContent!.replace(/\s+/g, ' ').trim();
+}
+
 /** The button with exactly this text under the root, or undefined when there is none. */
 export function findButton(root: ParentNode, text: string): HTMLButtonElement | undefined {
   return Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === text);

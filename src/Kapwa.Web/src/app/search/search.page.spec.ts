@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SearchPage } from './search.page';
@@ -106,6 +106,11 @@ describe('SearchPage', () => {
   const close = (page: HTMLElement) => page.querySelector<HTMLButtonElement>('app-self-card button[aria-label="Close"]')!;
   const link = (page: HTMLElement, text: string) =>
     Array.from(card(page)!.querySelectorAll('a')).find((a) => textOf(a) === text)!.getAttribute('href');
+
+  /** Answers a choice with the server's refusal of a person who has been deleted. */
+  function refuse(choice: TestRequest): void {
+    choice.flush({ code: 'person_not_found', message: 'That person is no longer in the tree.' }, { status: 404, statusText: 'Not Found' });
+  }
 
   async function settle(harness: RouterTestingHarness): Promise<HTMLElement> {
     await harness.fixture.whenStable();
@@ -280,10 +285,7 @@ describe('SearchPage', () => {
     const { harness, page } = await openAsked();
 
     me(page)!.click();
-    (await pendingRequest(http, '/api/preferences/self')).flush(
-      { code: 'person_not_found', message: 'That person is no longer in the tree.' },
-      { status: 404, statusText: 'Not Found' },
-    );
+    refuse(await pendingRequest(http, '/api/preferences/self'));
     await settle(harness);
 
     expect(card(page)!.querySelector('[role="alert"]')?.textContent?.trim()).toBe('That person is no longer in the tree.');
@@ -301,11 +303,23 @@ describe('SearchPage', () => {
     const choice = await pendingRequest(http, '/api/preferences/self');
     close(page).click();
     (await pendingRequest(http, '/api/preferences/self/close-home-card')).flush(null, noContent);
-    choice.flush({ code: 'person_not_found', message: 'That person is no longer in the tree.' }, { status: 404, statusText: 'Not Found' });
+    refuse(choice);
     await settle(harness);
 
     expect(shown).toHaveBeenCalledExactlyOnceWith('Could not save who you are', 'That person is no longer in the tree.');
     expect(card(page)).toBeNull();
+  });
+
+  it('says in a toast why a choice was refused after the page was left', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const { harness, page } = await openAsked();
+
+    me(page)!.click();
+    const choice = await pendingRequest(http, '/api/preferences/self');
+    await harness.navigateByUrl('/elsewhere');
+    refuse(choice);
+
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Could not save who you are', 'That person is no longer in the tree.');
   });
 
   it('keeps the card when the lists fail and are tried again', async () => {

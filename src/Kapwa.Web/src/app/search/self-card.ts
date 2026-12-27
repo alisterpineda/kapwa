@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -63,6 +63,7 @@ export class SelfCard {
   private readonly session = inject(SessionService);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Who the user may be, once the server has said to ask them. */
   private readonly asked = signal<SelfSuggestionView | null>(null);
@@ -71,7 +72,7 @@ export class SelfCard {
   protected readonly shown = computed(() => (this.closed() ? null : this.asked()));
   /** The person the user has said here that they are, once saved. */
   protected readonly chosen = signal<SearchHit | null>(null);
-  /** Why the last choice was refused, or null. A refusal that comes after the card was closed shows as a toast instead. */
+  /** Why the last choice was refused, or null. One that comes once the card is gone shows as a toast instead. */
   protected readonly message = signal<string | null>(null);
   /** Whether a choice is being sent. */
   private saving = false;
@@ -108,7 +109,8 @@ export class SelfCard {
       },
       error: (error: unknown) => {
         this.saving = false;
-        if (this.closed()) {
+        // The card is gone once it is closed or the page is left, and its message with it.
+        if (this.closed() || this.destroyRef.destroyed) {
           this.toasts.error('Could not save who you are', writeMessage(error));
         } else {
           this.message.set(writeMessage(error));

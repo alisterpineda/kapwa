@@ -59,7 +59,8 @@ const adminOpenKey = 'kapwa.sidebar.admin';
  * Issues, for an admin an item that opens to the admin's pages, and, in its footer, the user's menu, which leads to
  * the user's preferences, chooses the theme and signs out, or for someone with no session a link to sign in; and
  * beside it the page under a header that says where the page is and opens the command palette, which ⌘K or Ctrl+K opens
- * too. The palette's actions add a person or a citation; otherwise each list page has the button for its own kind.
+ * too. For someone with no session the header has a Sign in button as well, since on a phone the sidebar, and the link in
+ * it, starts closed. The palette's actions add a person or a citation; otherwise each list page has the button for its own kind.
  * For someone who may not read the tree, signed out or waiting for an admin to give them a role, there is no sidebar,
  * the header holds the site's name alone, and the keys open nothing. While a newer build of the app is being served,
  * a "Reload to update" button heads the sidebar's footer.
@@ -122,9 +123,10 @@ export class App {
 
   /**
    * The route of the page that is open: its parameters, the first segment of its path, which names the sidebar item it is
-   * under, and what it adds to the header's trail.
+   * under, and what it adds to the header's trail. `opened` is false until the first page has opened.
    */
-  private readonly page = signal<{ params: Params; section: string | undefined; trail: Trail | null; wide: boolean }>({
+  private readonly page = signal<{ opened: boolean; params: Params; section: string | undefined; trail: Trail | null; wide: boolean }>({
+    opened: false,
     params: {},
     section: undefined,
     trail: null,
@@ -136,6 +138,15 @@ export class App {
    * says with `data.wide`; other pages keep to a column of reading width.
    */
   protected readonly wide = computed(() => this.page().wide);
+
+  /**
+   * Whether the header has the Sign in button: for someone with no session, except on the sign-in page itself. Until the
+   * first page has opened, the button would not know which page that is, nor which one to come back to.
+   */
+  protected readonly offersSignIn = computed(() => {
+    const { opened, section } = this.page();
+    return opened && section !== 'sign-in' && this.session.user() === null;
+  });
 
   /**
    * The sidebar's items, in groups: each kind of record, with the page that lists it. The people and places of the tree
@@ -259,6 +270,7 @@ export class App {
   private readPage(): void {
     const route = openRoute(this.router.routerState.snapshot);
     this.page.set({
+      opened: this.router.navigated,
       params: route.params,
       section: route.pathFromRoot.flatMap((r) => r.url)[0]?.path,
       trail: (route.data['trail'] as Trail | undefined) ?? null,
@@ -290,7 +302,7 @@ export class App {
   }
 
   /**
-   * The page the Sign in link brings someone with no session back to: the one that is open or, on the sign-in page, the
+   * The page a Sign in link brings someone with no session back to: the one that is open or, on the sign-in page, the
    * one that page already leads to.
    */
   protected signInReturnUrl(): string {

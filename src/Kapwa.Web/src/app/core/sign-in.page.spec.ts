@@ -36,8 +36,13 @@ describe('SignInPage', () => {
   const page = () => harness.routeNativeElement!;
   const box = () => page().querySelector<HTMLInputElement>('#sign-in-password')!;
   const separator = () => page().querySelector('hlm-field-separator');
-  const accountLink = () =>
-    [...page().querySelectorAll('a')].find((link) => link.textContent?.trim() === 'Sign in with an account');
+  const accountLink = () => page().querySelector<HTMLAnchorElement>('a[href^="/api/auth/login"]');
+  /** What a screen reader says of the box after its label. */
+  const boxDescription = () =>
+    box()
+      .getAttribute('aria-describedby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)!.textContent!.trim());
 
   async function draw(): Promise<void> {
     await harness.fixture.whenStable();
@@ -93,7 +98,9 @@ describe('SignInPage', () => {
     // While the password is shown, a phone's keyboard must not change what is typed.
     expect(box().getAttribute('autocapitalize')).toBe('off');
     expect(box().getAttribute('autocorrect')).toBe('off');
+    expect(boxDescription()).toEqual(['Use the password your family gave you.']);
     expect(separator()).not.toBeNull();
+    expect(accountLink()!.textContent!.trim()).toBe('I have my own account');
     expect(accountLink()!.getAttribute('href')).toBe(
       '/api/auth/login?returnUrl=' + encodeURIComponent('http://localhost:4200/places?q=cebu'),
     );
@@ -120,9 +127,7 @@ describe('SignInPage', () => {
     expect(page().textContent).toContain('That password is not right.');
     expect(page().textContent).not.toContain('Enter the password.');
     expect(box().getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toContain(
-      'That password is not right.',
-    );
+    expect(boxDescription()).toEqual(['Use the password your family gave you.', 'That password is not right.']);
     expect(TestBed.inject(Router).url).toBe('/sign-in?returnUrl=%2Fplaces%3Fq%3Dcebu');
 
     await signIn();
@@ -132,7 +137,7 @@ describe('SignInPage', () => {
   it('offers an account only while there is a provider to sign in with', async () => {
     await openSignIn('/sign-in', true, false);
     expect(box()).not.toBeNull();
-    expect(accountLink()).toBeUndefined();
+    expect(accountLink()).toBeNull();
     expect(separator()).toBeNull();
   });
 

@@ -14,6 +14,7 @@ import { BrowserLocation } from './core/browser-location';
 import { IssueUpdates } from './core/issue-updates';
 import { Keyboard } from './core/keyboard';
 import { dialogDefaults, routerOptions } from './core/leaving';
+import { AccessView } from './core/models';
 import { PageNames } from './core/page-names';
 import { SessionService } from './core/session.service';
 import { Site } from './core/site';
@@ -55,6 +56,13 @@ describe('App', () => {
     if (!TestBed.inject(SessionService).remembered) {
       (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role });
     }
+    await navigation;
+    await settled(fixture);
+  }
+
+  /** Answers the session check of a navigation for someone with no session, then lets the page settle. */
+  async function withoutSession(navigation: Promise<unknown>, fixture: ComponentFixture<App>, access: Partial<AccessView>): Promise<void> {
+    await answerNoSession(http, access);
     await navigation;
     await settled(fixture);
   }
@@ -734,6 +742,67 @@ describe('App', () => {
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('hlm-sidebar a'));
     const signIn = links.find((a) => a.textContent?.trim() === 'Sign in');
     expect(signIn?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fpersons%2Fp1');
+  });
+
+  it('has a Sign in button in the header for someone with no session, except on the sign-in page', async () => {
+    const access = { publicAccess: true, sharedPasswords: true };
+    const fixture = TestBed.createComponent(App);
+    const root = fixture.nativeElement as HTMLElement;
+    const button = () => root.querySelector('header a[href^="/sign-in"]');
+    const harness = await RouterTestingHarness.create();
+    await withoutSession(harness.navigateByUrl('/persons/p1/tree'), fixture, access);
+    expect(button()?.textContent?.trim()).toBe('Sign in');
+    expect(button()?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fpersons%2Fp1%2Ftree');
+
+    await withoutSession(harness.navigateByUrl('/sign-in'), fixture, access);
+    expect(button()).toBeNull();
+  });
+
+  it('keeps the search button an icon in a wider window beside the Sign in button', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = fixture.nativeElement as HTMLElement;
+    /** The widths the search box is hidden at, then those the icon is hidden at. */
+    const hiddenAt = () =>
+      Array.from(root.querySelectorAll('header button[aria-label="Search"]')).map((button) =>
+        Array.from(button.classList).filter((name) => name.endsWith(':hidden')).sort(),
+      );
+    const harness = await RouterTestingHarness.create();
+    await withoutSession(harness.navigateByUrl('/persons/p1/tree'), fixture, { publicAccess: true });
+    expect(hiddenAt()).toEqual([['max-lg:hidden', 'max-md:hidden'], ['lg:hidden']]);
+
+    TestBed.inject(SessionService).user.set({ userId: 'u1', userName: 'owner', role: 'editor' });
+    await settled(fixture);
+    expect(hiddenAt()).toEqual([['max-md:hidden'], ['md:hidden']]);
+  });
+
+  it('has no Sign in button in the header until the first page has opened', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = fixture.nativeElement as HTMLElement;
+    TestBed.inject(SessionService).publicAccess.set(true);
+    await settled(fixture);
+    expect(root.querySelector('header button[aria-label="Search"]')).not.toBeNull();
+    expect(root.querySelector('header a[href^="/sign-in"]')).toBeNull();
+  });
+
+  it('leaves the sidebar item out of a trail of three on a phone only beside the Sign in button', async () => {
+    const fixture = TestBed.createComponent(App);
+    const root = fixture.nativeElement as HTMLElement;
+    /** Whether a phone leaves out each part of the trail, separators included. */
+    const leftOut = () =>
+      Array.from(root.querySelectorAll('nav[aria-label="Breadcrumb"] li')).map((li) => li.classList.contains('max-sm:hidden'));
+    const harness = await RouterTestingHarness.create();
+    await withoutSession(harness.navigateByUrl('/persons/p1/tree'), fixture, { publicAccess: true });
+    expect(leftOut()).toEqual([true, true, false, false, false]);
+
+    await harness.navigateByUrl('/persons/p1');
+    await settled(fixture);
+    expect(leftOut()).toEqual([false, false, false]);
+
+    TestBed.inject(SessionService).user.set({ userId: 'u1', userName: 'owner', role: 'editor' });
+    await harness.navigateByUrl('/persons/p1/tree');
+    await settled(fixture);
+    expect(leftOut()).toEqual([false, false, false, false, false]);
+    expect(root.querySelector('header a[href^="/sign-in"]')).toBeNull();
   });
 
   it('shows someone with no session the record kinds and a Sign in link while public access is on and a user with no role only the name while it is off', async () => {

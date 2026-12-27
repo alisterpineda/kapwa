@@ -132,8 +132,9 @@
         <nav hlmBreadcrumb class="min-w-0 flex-1" aria-label="Breadcrumb">
           <ol hlmBreadcrumbList class="flex-nowrap">
             @for (crumb of crumbs(); track $index) {
-              <!-- Only the second crumb, the record or the page's name, gives way and truncates; the sidebar item and the view keep their width. -->
-              <li hlmBreadcrumbItem [class]="$index === 1 ? 'min-w-0' : 'shrink-0'">
+              <!-- Only the second crumb, the record or the page's name, gives way and truncates; the sidebar item and the view keep their width. Beside the Sign in button a phone has no room for all three, so the sidebar item is left out there. -->
+              @let leftOutOnPhones = $first && $count > 2 && offersSignIn();
+              <li hlmBreadcrumbItem [class]="$index === 1 ? 'min-w-0' : leftOutOnPhones ? 'shrink-0 max-sm:hidden' : 'shrink-0'">
                 @if (crumb.label === null) {
                   <span hlmSkeleton class="h-4 w-32"></span>
                 } @else if (crumb.link) {
@@ -143,19 +144,23 @@
                 }
               </li>
               @if (!$last) {
-                <li hlmBreadcrumbSeparator></li>
+                <li hlmBreadcrumbSeparator [class.max-sm:hidden]="leftOutOnPhones"></li>
               }
             }
           </ol>
         </nav>
-        <button hlmBtn type="button" variant="outline" aria-label="Search" class="bg-input/30 border-input/30 text-muted-foreground hover:bg-input/50 hover:text-muted-foreground w-64 justify-start gap-2 pl-2.5 font-normal shadow-none max-md:hidden" (click)="palette.open()">
+        <!-- Beside the Sign in button the search box waits for a wider window, since just above a phone's width, with the sidebar open, the two would leave the trail no room. -->
+        <button hlmBtn type="button" variant="outline" aria-label="Search" [class.max-lg:hidden]="offersSignIn()" class="bg-input/30 border-input/30 text-muted-foreground hover:bg-input/50 hover:text-muted-foreground w-64 justify-start gap-2 pl-2.5 font-normal shadow-none max-md:hidden" (click)="palette.open()">
           <ng-icon name="lucideSearch" class="opacity-50" />
           <span class="flex-1 text-start">Search…</span>
           <kbd hlmKbd aria-hidden="true">{{ paletteShortcut }}</kbd>
         </button>
-        <button hlmBtn variant="ghost" size="icon" type="button" aria-label="Search" class="md:hidden" (click)="palette.open()">
+        <button hlmBtn variant="ghost" size="icon" type="button" aria-label="Search" [class.md:hidden]="!offersSignIn()" [class.lg:hidden]="offersSignIn()" (click)="palette.open()">
           <ng-icon name="lucideSearch" />
         </button>
+        @if (offersSignIn()) {
+          <a hlmBtn routerLink="/sign-in" [queryParams]="{ returnUrl: signInReturnUrl() }">Sign in</a>
+        }
         <app-command-palette #palette />
       } @else {
         <h1 class="text-lg font-semibold"><a routerLink="/">{{ site.name() }}</a></h1>

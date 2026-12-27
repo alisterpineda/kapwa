@@ -14,8 +14,8 @@ import { Site } from './site';
 
 /**
  * Offers the ways to sign in that work: a shared password while there is one, and leaving for the identity provider to
- * sign in with an account while there is a provider. It says so when there is neither. Someone who has just signed out
- * is told that they are.
+ * sign in with an account while there is a provider. While there are both, it says who each is for. It says so when
+ * there is neither. Someone who has just signed out is told that they are.
  */
 @Component({
   imports: [HlmButton, HlmCardImports, HlmFieldImports, HlmInputGroupImports],
@@ -45,13 +45,14 @@ import { Site } from './site';
                   [value]="password()"
                   [attr.data-matches-spartan-invalid]="refusal() ? 'true' : null"
                   [attr.aria-invalid]="refusal() ? 'true' : null"
-                  [attr.aria-describedby]="refusal() ? 'sign-in-refusal' : null"
+                  [attr.aria-describedby]="refusal() ? 'sign-in-hint sign-in-refusal' : 'sign-in-hint'"
                   (input)="password.set($any($event.target).value)"
                 />
                 <div hlmInputGroupAddon align="inline-end">
                   <button hlmInputGroupButton type="button" (click)="shown.set(!shown())">{{ shown() ? 'Hide' : 'Show' }}</button>
                 </div>
               </div>
+              <p hlmFieldDescription id="sign-in-hint">Use the password your family gave you.</p>
               @if (refusal(); as text) {
                 <hlm-field-error forceShow id="sign-in-refusal">{{ text }}</hlm-field-error>
               }
@@ -65,7 +66,7 @@ import { Site } from './site';
         }
         @if (session.accountSignIn()) {
           <a hlmBtn class="w-full" [variant]="session.sharedPasswords() ? 'outline' : 'default'" [href]="accountUrl()">
-            Sign in with an account
+            {{ session.sharedPasswords() ? 'I have my own account' : 'Sign in with an account' }}
           </a>
         }
         @if (!session.sharedPasswords() && !session.accountSignIn()) {

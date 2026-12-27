@@ -14,7 +14,8 @@ public sealed record SearchResult(
 public sealed record SearchManyResult(IReadOnlyList<SearchResult> Searches);
 
 // A file hit sets the optional fields ContentType, ByteSize, SourceId and RepositoryIds, and a citation hit sets SourceId; no other kind does, and they stay out of the JSON when null.
-// Life, the preferred birth and death dates, and Parents, those whose relationship is not disproven, are set for a person by a call of several searches, and stay out of the JSON when null.
+// Life, the preferred birth and death dates, and Parents, those whose relationship is not disproven, are set for a person, and stay out of the JSON when null.
+// Baptism is the preferred baptism's date, set when Life has no birth, and Burial the preferred burial's, set when it has no death.
 public sealed record SearchHit(
     Guid Id,
     string? Sex,
@@ -26,7 +27,9 @@ public sealed record SearchHit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? RepositoryIds = null,
     LifeStatusView? LifeStatus = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LifeDatesView? Life = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RelatedPersonView>? Parents = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RelatedPersonView>? Parents = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateView? Baptism = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateView? Burial = null);
 
 // ParentNames is set for a place only: the names of the places it sits in, its parent first and the root last.
 // OriginalFileName, SourceTitle and RepositoryNames are set for a file, and SourceTitle, Locator and Names, the names it writes, for a citation; they stay out of the JSON when null.

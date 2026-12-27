@@ -1,4 +1,4 @@
-import { Component, Injector, OnDestroy, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { Component, OnDestroy, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideFileText, lucidePlus, lucideTriangleAlert, lucideX } from '@ng-icons/lucide';
 import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
@@ -18,6 +18,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmItemImports } from '@spartan-ng/helm/item';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
+import { highlightFirstAnswer } from './search-list';
 
 let nextId = 0;
 
@@ -255,23 +256,8 @@ export class CitationChooser implements OnDestroy {
   );
 
   constructor() {
-    // Spartan highlights the first row as the text changes, but the search answers a moment later, so until then the
-    // first row is New citation. Once the hits arrive and are drawn, the first of them is highlighted, for Enter to take.
-    const injector = inject(Injector);
-    effect(() => {
-      if (!this.searching() || this.pending()) {
-        return;
-      }
-      afterNextRender(
-        () => {
-          const autocomplete = this.autocomplete();
-          if (autocomplete.isExpanded()) {
-            autocomplete.keyManager.setFirstItemActive();
-          }
-        },
-        { injector },
-      );
-    });
+    // Until the hits arrive the first row is New citation.
+    highlightFirstAnswer(this.autocomplete, () => this.searching() && !this.pending());
   }
 
   /** The citations chosen, in the order they were chosen. */

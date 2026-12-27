@@ -1,4 +1,4 @@
-import { Component, Injector, OnDestroy, afterNextRender, computed, effect, inject, input, model, signal, viewChild } from '@angular/core';
+import { Component, Injector, OnDestroy, afterNextRender, computed, inject, input, model, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideMapPin, lucidePlus, lucideX } from '@ng-icons/lucide';
 import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
@@ -12,7 +12,7 @@ import { EditService } from '../core/edit.service';
 import { PlacePathMatch } from '../core/models';
 import { PlaceChoice, existingPlace, placeName, placePath, resolvePlace } from './place-choice';
 import { PickerSearch, TypedSearch } from './picker-search';
-import { SearchList } from './search-list';
+import { SearchList, highlightFirstAnswer } from './search-list';
 
 let nextId = 0;
 
@@ -159,22 +159,7 @@ export class PlacePicker implements OnDestroy {
   protected readonly pathOf = placePath;
 
   constructor() {
-    // Spartan highlights the first row as the text changes, but the search answers a moment later, and until then the
-    // rows cannot be taken. Once the answer is drawn, its first row is highlighted, for Enter to take.
-    effect(() => {
-      if (!this.listShown() || this.pending()) {
-        return;
-      }
-      afterNextRender(
-        () => {
-          const autocomplete = this.autocomplete();
-          if (autocomplete?.isExpanded()) {
-            autocomplete.keyManager.setFirstItemActive();
-          }
-        },
-        { injector: this.injector },
-      );
-    });
+    highlightFirstAnswer(this.autocomplete, () => this.listShown() && !this.pending());
   }
 
   ngOnDestroy(): void {

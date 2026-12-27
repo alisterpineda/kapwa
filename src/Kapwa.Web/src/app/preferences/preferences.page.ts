@@ -16,7 +16,7 @@ import { unnamedPersonName } from '../core/labels';
 import { PersonPicker } from '../edit/person-picker';
 import { lifeYears, relatedName } from '../persons/person-lines';
 
-/** The person entered as the user, whether the server gave them or a search did; a search hit carries no dates. */
+/** The person entered as the user, whether the server gave them or a search did. */
 interface Self {
   id: string;
   name: string;
@@ -103,11 +103,8 @@ export class PreferencesPage implements HasUnsavedChanges {
   protected readonly picking = signal(false);
   /** The person the card names, or null while it shows the search instead. */
   protected readonly shown = computed(() => (this.picking() ? null : this.entered()));
-  /** The life years of the person named, when they are the one the server gave. */
-  protected readonly years = computed(() => {
-    const given = this.given();
-    return given && given.id === this.shown()?.id ? lifeYears(given.life) : null;
-  });
+  /** The life years of the person named. */
+  protected readonly years = computed(() => lifeYears(this.shown()?.life));
   protected readonly dirty = computed(() => this.entered()?.id !== this.saved()?.id);
   /** Why the last save was refused, or null. */
   protected readonly message = signal<string | null>(null);
@@ -130,7 +127,7 @@ export class PreferencesPage implements HasUnsavedChanges {
   protected pick(hit: SearchHit): void {
     this.message.set(null);
     this.discarded = false;
-    this.entered.set({ id: hit.id, name: hit.untrusted.nameAsWritten ?? unnamedPersonName, life: null });
+    this.entered.set({ id: hit.id, name: hit.untrusted.nameAsWritten ?? unnamedPersonName, life: hit.life ?? null });
     this.picking.set(false);
   }
 

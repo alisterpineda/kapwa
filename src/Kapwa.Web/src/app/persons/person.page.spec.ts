@@ -16,6 +16,7 @@ import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
 import { answerLinkedMemos, memoItem as memo } from '../testing/memo';
 import { missingRecordNotice } from '../testing/missing-record';
+import { choosePersonOption, personHit, personOptions, pickPerson, searchPeople } from '../testing/person-picker';
 import { Toasts } from '../core/toasts';
 
 const url = '/api/persons/p1';
@@ -2093,22 +2094,12 @@ describe('PersonPage', () => {
       const el = await open(person());
       addRelative(el, 'Add parent');
       await settle(el);
-      type('#person-picker-search', 'luis');
-      document.body.querySelector('app-relative-dialog')!.querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
-      const search = http.expectOne('/api/search?q=luis&kind=person');
-      search.flush({
-        kind: 'person',
-        truncated: false,
-        results: [
-          { id: 'p9', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Other', writtenAs: null, writtenInSourceTitle: null } },
-          { id: 'p2', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } },
-        ],
-      });
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(document.body.querySelectorAll('app-relative-dialog button.hit').length).toBe(2);
-      });
-      document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button.hit')[1].click();
+      const relative = document.body.querySelector('app-relative-dialog')!;
+      await searchPeople(http, relative, 'luis', [
+        personHit('p9', 'Other'),
+        personHit('p2', 'Luis Cruz'),
+      ]);
+      await choosePersonOption(relative, 'Luis Cruz');
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.method).toBe('POST');
@@ -2131,18 +2122,7 @@ describe('PersonPage', () => {
       expect(Array.from(status().options).map((o) => o.textContent!.trim())).toEqual(['Not in doubt', 'Challenged', 'Disproven']);
       expect(dialog().querySelector('app-citation-chooser label')!.textContent!.trim()).toBe('Citations');
 
-      type('#person-picker-search', 'luis');
-      dialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
-      http.expectOne('/api/search?q=luis&kind=person').flush({
-        kind: 'person',
-        truncated: false,
-        results: [{ id: 'p2', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
-      });
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(dialog().querySelectorAll('button.hit').length).toBe(1);
-      });
-      dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
+      await pickPerson(http, dialog(), 'luis', personHit('p2', 'Luis Cruz'));
       type('#relative-notes', ' Named as father in the margin only. ');
       type('app-citation-chooser input[role="combobox"]', 'Maribojoc');
       const found = await vi.waitFor(() => http.expectOne('/api/citations?q=Maribojoc&limit=8'));
@@ -2211,11 +2191,10 @@ describe('PersonPage', () => {
       const el = await open(person());
       addRelative(el, 'Add spouse or partner');
       await settle(el);
-      Array.from(document.body.querySelectorAll<HTMLButtonElement>('app-relative-dialog button'))
-        .find((b) => b.textContent?.trim() === 'New person')!
-        .click();
-      TestBed.tick();
-      type('#person-name', 'Maria Santos');
+      const relative = document.body.querySelector('app-relative-dialog')!;
+      await searchPeople(http, relative, 'Maria Santos', []);
+      await choosePersonOption(relative, 'Add “Maria Santos” as a new person');
+      await vi.waitFor(() => expect(document.body.querySelector<HTMLInputElement>('#person-name')?.value).toBe('Maria Santos'));
       type('#relative-notes', 'Called husband and wife in the census.');
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
@@ -2235,11 +2214,9 @@ describe('PersonPage', () => {
       expect(marriage.checked).toBe(true);
       partnership.click();
       TestBed.tick();
-      Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
-        .find((b) => b.textContent?.trim() === 'New person')!
-        .click();
-      TestBed.tick();
-      type('#person-name', 'Pedro Santos');
+      await searchPeople(http, dialog, 'Pedro Santos', []);
+      await choosePersonOption(dialog, 'Add “Pedro Santos” as a new person');
+      await vi.waitFor(() => expect(document.body.querySelector<HTMLInputElement>('#person-name')?.value).toBe('Pedro Santos'));
       saveIn('app-relative-dialog').click();
       const post = http.expectOne('/api/persons/p1/relatives');
       expect(post.request.body).toEqual({
@@ -2271,21 +2248,7 @@ describe('PersonPage', () => {
 
       const associationDialog = () => document.body.querySelector('app-association-dialog')!;
 
-      async function findPerson(text: string, hit: { id: string; name: string }): Promise<void> {
-        type('#person-picker-search', text);
-        associationDialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
-        http.expectOne(`/api/search?q=${text}&kind=person`).flush({
-          kind: 'person',
-          truncated: false,
-          results: [{ id: hit.id, sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: hit.name, writtenAs: null, writtenInSourceTitle: null } }],
-        });
-        await vi.waitFor(() => {
-          TestBed.tick();
-          expect(associationDialog().querySelectorAll('button.hit').length).toBe(1);
-        });
-        associationDialog().querySelector<HTMLButtonElement>('button.hit')!.click();
-        TestBed.tick();
-      }
+      const findPerson = (text: string, hit: { id: string; name: string }) => pickPerson(http, associationDialog(), text, personHit(hit.id, hit.name));
 
       function chooseSide(text: string): void {
         const option = Array.from(associationDialog().querySelectorAll('hlm-field')).find((f) => textOf(f) === text)!;
@@ -2345,7 +2308,9 @@ describe('PersonPage', () => {
         choose('#association-role', 'friend');
         TestBed.tick();
         expect(associationDialog().querySelectorAll('input[type="radio"]').length).toBe(0);
-        expect(findButton(associationDialog(), 'New person')).toBeUndefined();
+        // Only a person in the tree is offered, never a new one.
+        await searchPeople(http, associationDialog(), 'juan', [personHit('p9', 'Juan Cruz')]);
+        expect(personOptions(associationDialog())).toEqual(['Juan Cruz']);
         choose('#association-role', 'employer');
         TestBed.tick();
         expect(associationDialog().querySelectorAll('input[type="radio"]').length).toBe(2);
@@ -2360,7 +2325,7 @@ describe('PersonPage', () => {
         await settle(el);
         expect(associationDialog().querySelector('h2')!.textContent!.trim()).toBe('Edit association');
         expect(textOf(associationDialog().querySelector('.association-people')!)).toBe('Employed by Pedro Santos');
-        expect(associationDialog().querySelector('#person-picker-search')).toBeNull();
+        expect(associationDialog().querySelector('app-person-picker')).toBeNull();
         choose('#association-role', 'other');
         saveIn('app-association-dialog').click();
         const put = http.expectOne('/api/associations/a1');
@@ -3390,28 +3355,25 @@ describe('PersonPage', () => {
         await dialogDrawn('app-relative-dialog');
       };
       const relative = () => document.body.querySelector('app-relative-dialog')!;
-      const searchLuis = () => {
-        typeInto('#person-picker-search', 'luis');
-        relative().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
-        http.expectOne('/api/search?q=luis&kind=person').flush({ kind: 'person', truncated: false, results: [sourceHit('p9', 'Luis Cruz')] });
-        TestBed.tick();
-      };
+      const searchLuis = () => searchPeople(http, relative(), 'luis', [sourceHit('p9', 'Luis Cruz')]);
 
       await openRelative();
-      searchLuis();
+      await searchLuis();
       cancelDialog('app-relative-dialog');
       await dialogGone('app-relative-dialog');
 
+      // A new person starts with the name typed, so it is already something to lose.
       await openRelative();
-      findButton(relative(), 'New person')!.click();
-      TestBed.tick();
+      await searchLuis();
+      await choosePersonOption(relative(), 'Add “luis” as a new person');
+      await vi.waitFor(() => expect(document.body.querySelector<HTMLInputElement>('#person-name')?.value).toBe('luis'));
       cancelDialog('app-relative-dialog');
+      await answerDiscardQuestion('Discard');
       await dialogGone('app-relative-dialog');
 
       await openRelative();
-      searchLuis();
-      relative().querySelector<HTMLButtonElement>('button.hit')!.click();
-      TestBed.tick();
+      await searchLuis();
+      await choosePersonOption(relative(), 'Luis Cruz');
       cancelDialog('app-relative-dialog');
       await answerDiscardQuestion('Discard');
       await dialogGone('app-relative-dialog');

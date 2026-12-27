@@ -1,4 +1,4 @@
-import { Component, ElementRef, booleanAttribute, computed, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, afterNextRender, booleanAttribute, computed, input, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
@@ -295,8 +295,21 @@ export class PersonNotesField {
   `,
 })
 export class PersonForm {
+  /** The name the fields start with, or blank for none. A later change to it does nothing. */
+  readonly name = input('');
+
   private readonly nameFields = viewChild.required(NameFields);
   private readonly details = viewChild.required(PersonDetailsFields);
+
+  constructor() {
+    // The fields exist once the view is built.
+    afterNextRender(() => {
+      const name = this.name();
+      if (name.trim() !== '') {
+        this.nameFields().set({ nameAsWritten: name, parts: [], type: null });
+      }
+    });
+  }
 
   /** What has been entered, as plain data, or null while the form is as blank as it starts. */
   entered() {

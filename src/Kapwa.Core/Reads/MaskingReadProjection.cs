@@ -49,7 +49,7 @@ public class MaskingReadProjection : IReadProjection
         };
 
     // A masked person found in a search or list shows by their masked name, with no written-as name from a citation, and
-    // without dates. The parents of anyone found always show, a masked one by their masked name and without dates.
+    // without dates, a baptism's and a burial's among them. The parents of anyone found always show, a masked one by their masked name and without dates.
     private static SearchResult MaskSearch(AudienceRules rules, SearchResult search) =>
         search with
         {
@@ -58,6 +58,8 @@ public class MaskingReadProjection : IReadProjection
                 LifeStatus = null,
                 Untrusted = search.Kind == "person" && rules.MaskedName(h.Id) is { } name ? new UntrustedSearchHit(name.Display) : h.Untrusted,
                 Life = rules.IsMasked(h.Id) ? null : h.Life,
+                Baptism = rules.IsMasked(h.Id) ? null : h.Baptism,
+                Burial = rules.IsMasked(h.Id) ? null : h.Burial,
                 Parents = h.Parents?.Select(p => MaskRelated(rules, p)).ToList(),
             })],
         };

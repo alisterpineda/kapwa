@@ -455,4 +455,21 @@ public class SearchTests(PostgresFixture postgres)
         Assert.False(hits[younger].TryGetProperty("life", out _));
         Assert.Empty(hits[younger].GetProperty("parents").EnumerateArray());
     }
+
+    [Fact]
+    public async Task A_person_query_matches_word_by_word_and_the_tool_says_so()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid anne = await McpTestClient.CreatePersonAsync(client, "Clara Anne Whitfield", ct);
+
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "person", "query": "whitfield clara"}""", ct);
+
+        Assert.Equal(anne, Assert.Single(found.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
+        McpClientTool tool = Assert.Single(await client.ListToolsAsync(cancellationToken: ct), t => t.Name == "search");
+        Assert.Contains("Every word of a person query", tool.Description, StringComparison.Ordinal);
+    }
 }

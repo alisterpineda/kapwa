@@ -312,8 +312,8 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
     private Expression<Func<Row, bool>> Found(AudienceRules rules, string normalized)
     {
         Guid[] maskedFound = [.. rules.LivingIds.Where(id =>
-            TextNormalizer.Normalize(rules.MaskedName(id)?.Display ?? "").Contains(normalized, StringComparison.Ordinal))];
-        IQueryable<Guid> byName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
+            NameSearch.Matches(TextNormalizer.Normalize(rules.MaskedName(id)?.Display ?? ""), normalized))];
+        IQueryable<Guid> byName = NameSearch.Names(db, normalized).Select(n => n.PersonId);
         IQueryable<Guid> byCitationName = SearchService.MatchingCitationNames(db, normalized).Select(m => m.PersonId);
         return r => r.Masked ? maskedFound.Contains(r.Id) : byName.Contains(r.Id) || byCitationName.Contains(r.Id);
     }
@@ -397,8 +397,8 @@ public class PersonListService(KapwaDbContext db, ReadAudience audience, TimePro
         }
 
         Guid[] unmasked = [.. page.Where(r => !r.Masked).Select(r => r.Id)];
-        HashSet<Guid> byName = [.. await db.PersonNames.AsNoTracking()
-            .Where(n => unmasked.Contains(n.PersonId) && n.SearchText.Contains(normalized))
+        HashSet<Guid> byName = [.. await NameSearch.Names(db, normalized).AsNoTracking()
+            .Where(n => unmasked.Contains(n.PersonId))
             .Select(n => n.PersonId)
             .Distinct()
             .ToListAsync(ct)];

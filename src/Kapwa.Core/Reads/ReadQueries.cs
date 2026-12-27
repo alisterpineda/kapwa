@@ -296,11 +296,20 @@ internal static class ReadQueries
     }
 
     // Each person's preferred birth and death: the first fact of the type by order, then ID, that is the person's own.
-    public static async Task<Dictionary<Guid, (Fact? Birth, Fact? Death)>> PreferredLifeFactsAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct)
+    public static Task<Dictionary<Guid, (Fact? Birth, Fact? Death)>> PreferredLifeFactsAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct) =>
+        PreferredFactPairsAsync(db, personIds, Vocabulary.Birth, Vocabulary.Death, ct);
+
+    // Each person's preferred baptism and burial, chosen as their birth and death are.
+    public static Task<Dictionary<Guid, (Fact? Baptism, Fact? Burial)>> PreferredStandInFactsAsync(KapwaDbContext db, Guid[] personIds, CancellationToken ct) =>
+        PreferredFactPairsAsync(db, personIds, Vocabulary.Baptism, Vocabulary.Burial, ct);
+
+    // Each person's preferred fact of each of two types, read in one query.
+    private static async Task<Dictionary<Guid, (Fact?, Fact?)>> PreferredFactPairsAsync(
+        KapwaDbContext db, Guid[] personIds, string firstType, string secondType, CancellationToken ct)
     {
         var rows = await OwnFactParticipants(db, personIds)
             .Join(
-                db.Facts.AsNoTracking().Where(f => f.Type == Vocabulary.Birth || f.Type == Vocabulary.Death),
+                db.Facts.AsNoTracking().Where(f => f.Type == firstType || f.Type == secondType),
                 p => p.FactId,
                 f => f.Id,
                 (p, f) => new { p.PersonId, Fact = f })
@@ -310,8 +319,8 @@ internal static class ReadQueries
             .ToDictionary(
                 g => g.Key,
                 g => (
-                    First(g.Select(r => r.Fact), Vocabulary.Birth),
-                    First(g.Select(r => r.Fact), Vocabulary.Death)));
+                    First(g.Select(r => r.Fact), firstType),
+                    First(g.Select(r => r.Fact), secondType)));
 
         static Fact? First(IEnumerable<Fact> facts, string type) =>
             facts.Where(f => f.Type == type).OrderBy(f => f.Order).ThenBy(f => f.Id).FirstOrDefault();

@@ -23,10 +23,11 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         }
 
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        return projection.Project(rules, await FindAsync(rules, new SearchRequest(kind, query, null, externalId, limit), ct))!;
+        SearchResult found = await FindAsync(rules, new SearchRequest(kind, query, null, externalId, limit), ct);
+        return projection.Project(rules, (await WithLivesAndParentsAsync(rules, [found], ct))[0])!;
     }
 
-    // Runs several searches and answers them in order, with each person found carrying their dates and parents. A person search that gives
+    // Runs several searches and answers them in order. A person search that gives
     // both an external ID and a query looks for the text only when nobody is found by the ID. A refused search refuses the call and is named by its index.
     public async Task<SearchManyResult> SearchManyAsync(Actor actor, IReadOnlyList<SearchRequest> searches, CancellationToken ct)
     {
@@ -84,12 +85,20 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, parentIds, ct);
         Dictionary<Guid, string> sexes = await ReadQueries.SexesAsync(db, parentIds, ct);
         Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(db, [.. foundIds.Concat(parentIds).Distinct()], ct);
+        Dictionary<Guid, (Fact? Baptism, Fact? Burial)> standIns = await ReadQueries.PreferredStandInFactsAsync(db, foundIds, ct);
 
-        SearchHit WithFamily(SearchHit hit) => hit with
+        SearchHit WithFamily(SearchHit hit)
         {
-            Life = lives.TryGetValue(hit.Id, out (Fact? Birth, Fact? Death) life) ? ReadQueries.ViewLife(life.Birth, life.Death) : null,
-            Parents = [.. parents[hit.Id].Distinct().Select(id => ReadQueries.ViewRelated(id, firstNames, sexes, lives))],
-        };
+            LifeDatesView? life = lives.TryGetValue(hit.Id, out (Fact? Birth, Fact? Death) own) ? ReadQueries.ViewLife(own.Birth, own.Death) : null;
+            standIns.TryGetValue(hit.Id, out (Fact? Baptism, Fact? Burial) standIn);
+            return hit with
+            {
+                Life = life,
+                Parents = [.. parents[hit.Id].Distinct().Select(id => ReadQueries.ViewRelated(id, firstNames, sexes, lives))],
+                Baptism = life?.Birth is null && standIn.Baptism is { } baptism ? ReadQueries.ViewDate(baptism) : null,
+                Burial = life?.Death is null && standIn.Burial is { } burial ? ReadQueries.ViewDate(burial) : null,
+            };
+        }
 
         return [.. results.Select(r => r.Kind == "person" ? r with { Results = [.. r.Results.Select(WithFamily)] } : r)];
     }
@@ -205,34 +214,48 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         return await WithLifeStatusAsync([.. rows.Select(r => new SearchHit(r.Id, r.Sex, null, new UntrustedSearchHit(r.NameAsWritten)))], ct);
     }
 
-    // A person found by any of their names or by a citation name linked to them. A masked person is matched
-    // only on the name as shown and sorts by it.
+    // A person found by any of their names or by a citation name linked to them, those with a name that holds the query as typed
+    // first. A masked person is matched only on the name as shown and sorts by it.
     private async Task<List<SearchHit>> FindPersonsAsync(AudienceRules rules, string normalized, int take, CancellationToken ct)
     {
         Guid[] living = [.. rules.LivingIds];
-        IQueryable<Guid> matchedByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
+        IQueryable<Guid> matchedByName = NameSearch.Names(db, normalized).Select(n => n.PersonId);
         IQueryable<Guid> matchedByCitationName = MatchingCitationNames(db, normalized).Select(m => m.PersonId);
+        IQueryable<Guid> wholeByName = db.PersonNames.Where(n => n.SearchText.Contains(normalized)).Select(n => n.PersonId);
+        // Through the same citations and sources as the match, so a spelling the reader may not see never changes the order.
+        IQueryable<Guid> wholeByCitationName = MatchingCitationNames(db, normalized).Where(m => m.Whole).Select(m => m.PersonId);
         var rows = await ShownPersons(
                 db.Persons.Where(p => matchedByName.Contains(p.Id) || matchedByCitationName.Contains(p.Id)), living)
-            .Select(p => new { p.Id, p.Sex, p.NameAsWritten, p.SortKey, ByName = matchedByName.Contains(p.Id) })
+            .Select(p => new
+            {
+                p.Id,
+                p.Sex,
+                p.NameAsWritten,
+                p.SortKey,
+                ByName = matchedByName.Contains(p.Id),
+                Whole = wholeByName.Contains(p.Id) || wholeByCitationName.Contains(p.Id),
+            })
+            .OrderByDescending(p => p.Whole)
+            .ThenBy(p => p.SortKey)
+            .ThenBy(p => p.Id)
             .Take(take)
             .ToListAsync(ct);
 
         Dictionary<Guid, (string? WrittenAs, string SourceTitle)> written =
             await WrittenAsAsync(db, normalized, rows.Where(r => !r.ByName).Select(r => r.Id).ToArray(), ct);
 
-        List<(string? SortKey, Guid Id, SearchHit Hit)> found = [];
+        List<(bool Whole, string? SortKey, Guid Id, SearchHit Hit)> found = [];
         foreach (var r in rows)
         {
             UntrustedSearchHit untrusted = !r.ByName && written.TryGetValue(r.Id, out var w)
                 ? new UntrustedSearchHit(r.NameAsWritten, w.WrittenAs, w.SourceTitle)
                 : new UntrustedSearchHit(r.NameAsWritten);
-            found.Add((r.SortKey, r.Id, new SearchHit(r.Id, r.Sex, null, untrusted)));
+            found.Add((r.Whole, r.SortKey, r.Id, new SearchHit(r.Id, r.Sex, null, untrusted)));
         }
 
         if (rules.Masks)
         {
-            Guid[] shown = [.. rules.LivingIds.Where(id => rules.MaskedName(id) is { } name && TextNormalizer.Normalize(name.Display).Contains(normalized, StringComparison.Ordinal))];
+            Guid[] shown = [.. rules.LivingIds.Where(id => rules.MaskedName(id) is { } name && NameSearch.Matches(TextNormalizer.Normalize(name.Display), normalized))];
             if (shown.Length > 0)
             {
                 Dictionary<Guid, string> sexes = await db.Persons.AsNoTracking()
@@ -241,7 +264,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                 foreach (Guid id in shown.Where(sexes.ContainsKey))
                 {
                     MaskedPersonName name = rules.MaskedName(id)!;
-                    found.Add((name.SortKey, id, new SearchHit(id, sexes[id], null, new UntrustedSearchHit(name.Display))));
+                    bool whole = TextNormalizer.Normalize(name.Display).Contains(normalized, StringComparison.Ordinal);
+                    found.Add((whole, name.SortKey, id, new SearchHit(id, sexes[id], null, new UntrustedSearchHit(name.Display))));
                 }
 
                 // The database orders the keys under its own collation, as it ordered the rows above, so the masked rows
@@ -256,7 +280,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                     .ToListAsync(ct);
                 Dictionary<string, int> ranks = ordered.Select((k, i) => (k, i)).ToDictionary(x => x.k, x => x.i);
                 found = [.. found
-                    .OrderBy(f => f.SortKey is null ? int.MaxValue : ranks[f.SortKey])
+                    .OrderByDescending(f => f.Whole)
+                    .ThenBy(f => f.SortKey is null ? int.MaxValue : ranks[f.SortKey])
                     .ThenBy(f => f.Id)
                     .Take(take)];
             }
@@ -266,15 +291,31 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     }
 
     // The citation names linked to a person that a normalised query finds, each with the title of its citation's source.
-    internal static IQueryable<CitationNameMatch> MatchingCitationNames(KapwaDbContext db, string normalized) =>
-        from en in db.CitationNames
-        join c in db.Citations on en.CitationId equals c.Id
-        join s in db.Sources on c.SourceId equals s.Id
-        where en.PersonId != null && en.SearchText.Contains(normalized)
-        select new CitationNameMatch { PersonId = en.PersonId!.Value, NameAsWritten = en.NameAsWritten, SourceTitle = s.Title, CitationId = c.Id, Position = en.Position };
+    internal static IQueryable<CitationNameMatch> MatchingCitationNames(KapwaDbContext db, string normalized)
+    {
+        IQueryable<CitationName> names = db.CitationNames;
+        foreach (string word in NameSearch.Words(normalized))
+        {
+            names = names.Where(n => n.SearchText.Contains(word));
+        }
+
+        return from en in names
+               join c in db.Citations on en.CitationId equals c.Id
+               join s in db.Sources on c.SourceId equals s.Id
+               where en.PersonId != null
+               select new CitationNameMatch
+               {
+                   PersonId = en.PersonId!.Value,
+                   NameAsWritten = en.NameAsWritten,
+                   SourceTitle = s.Title,
+                   CitationId = c.Id,
+                   Position = en.Position,
+                   Whole = en.SearchText.Contains(normalized),
+               };
+    }
 
     // For people a query found only through a citation name: the name as that citation wrote it and its source's title,
-    // from the first match by source title, then citation, then position.
+    // from the first match by whether the name holds the query as typed, then source title, then citation, then position.
     internal static async Task<Dictionary<Guid, (string? WrittenAs, string SourceTitle)>> WrittenAsAsync(
         KapwaDbContext db, string normalized, Guid[] personIds, CancellationToken ct)
     {
@@ -291,7 +332,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                 g =>
                 {
                     CitationNameMatch best = g
-                        .OrderBy(c => c.SourceTitle, StringComparer.Ordinal)
+                        .OrderByDescending(c => c.Whole)
+                        .ThenBy(c => c.SourceTitle, StringComparer.Ordinal)
                         .ThenBy(c => c.CitationId)
                         .ThenBy(c => c.Position)
                         .First();
@@ -311,6 +353,9 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         public Guid CitationId { get; init; }
 
         public int Position { get; init; }
+
+        // Whether the name holds the query as typed, not only its words.
+        public bool Whole { get; init; }
     }
 
     // A place found by its main name or any alternative name, once, ordered by main name, with the names of the places above it so that two of one name can be told apart.

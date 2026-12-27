@@ -118,6 +118,23 @@ public class PersonListTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_list_is_searched_by_every_word_of_one_name_in_any_order()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        Guid anne = await instance.PersonAsync("Clara Anne Whitfield", "female", ct);
+        Guid moss = await instance.PersonAsync("Clara Moss", "female", ct);
+        await using (AsyncServiceScope scope = instance.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PersonEditService>().AddNameAsync(instance.Actor, moss, new NewPersonName("Rosa Whitfield"), ct);
+        }
+
+        JsonElement found = await WebTestClient.GetOkAsync(instance.Editor, "/api/persons/list?q=whitfield%20clara", ct);
+        Assert.Equal([anne], Ids(found));
+        Assert.Equal(JsonValueKind.Null, Row(found, anne).GetProperty("untrusted").GetProperty("writtenAs").ValueKind);
+    }
+
+    [Fact]
     public async Task A_masked_audience_filters_and_sorts_only_on_what_it_sees_and_never_on_life_status()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -194,6 +211,7 @@ public class PersonListTests(PostgresFixture postgres)
         Assert.Empty(await IdsAsync(anonymous, "q=anita", ct));
         Assert.Empty(await IdsAsync(anonymous, "q=ana", ct));
         Assert.Contains(ana, await IdsAsync(anonymous, "q=living%20reyes", ct));
+        Assert.Contains(ana, await IdsAsync(anonymous, "q=reyes%20living", ct));
         Assert.Contains(ana, await IdsAsync(anonymous, "surname=Reyes", ct));
         Assert.Equal(["Reyes:3", "Cruz:2"], await SurnamesAsync(anonymous, "", ct));
         // Her other name is never shown, so its surname neither finds her nor is offered.

@@ -1,3 +1,4 @@
+import '../testing/layout';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -9,11 +10,12 @@ import { vi } from 'vitest';
 import { TreePage } from './tree.page';
 import { PanZoom } from './pan-zoom';
 import { DescendantsView, PedigreeSlotView, PedigreeView, PersonView } from '../core/models';
-import { dialogDrawn, findButton, typeInto } from '../testing/dialog';
+import { dialogDrawn, findButton } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
 import { descendant, spouseCouple } from '../testing/tree';
 import { missingRecordNotice } from '../testing/missing-record';
+import { personHit, pickPerson } from '../testing/person-picker';
 
 function slot(number: number, personId: string, name: string | null, extra: Partial<PedigreeSlotView> = {}): PedigreeSlotView {
   return { number, personId, sex: number % 2 === 0 ? 'male' : 'female', moreParents: 0, untrusted: { nameAsWritten: name }, ...extra };
@@ -715,18 +717,7 @@ describe('TreePage', () => {
     await dialogDrawn('app-relative-dialog');
     const dialog = () => document.body.querySelector('app-relative-dialog')!;
     expect(dialog().querySelector('h2')!.textContent!.trim()).toBe('Add parent of Mother Name');
-    typeInto('#person-picker-search', 'luis');
-    dialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
-    http.expectOne('/api/search?q=luis&kind=person').flush({
-      kind: 'person',
-      truncated: false,
-      results: [{ id: 'p9', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
-    });
-    await vi.waitFor(() => {
-      TestBed.tick();
-      expect(dialog().querySelectorAll('button.hit').length).toBe(1);
-    });
-    dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
+    await pickPerson(http, document.body.querySelector('app-relative-dialog')!, 'luis', personHit('p9', 'Luis Cruz'));
     document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
     http.expectOne('/api/persons/p3/relatives').flush({ relationshipId: 'r9', personId: 'p9' });
     await answerRoot();
@@ -737,19 +728,7 @@ describe('TreePage', () => {
     const { harness, el } = await open();
     atSlot(el, '10')!.querySelector('button')!.click();
     await dialogDrawn('app-relative-dialog');
-    const dialog = () => document.body.querySelector('app-relative-dialog')!;
-    typeInto('#person-picker-search', 'luis');
-    dialog().querySelector<HTMLButtonElement>('#person-picker-search + button')!.click();
-    http.expectOne('/api/search?q=luis&kind=person').flush({
-      kind: 'person',
-      truncated: false,
-      results: [{ id: 'p10', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
-    });
-    await vi.waitFor(() => {
-      TestBed.tick();
-      expect(dialog().querySelectorAll('button.hit').length).toBe(1);
-    });
-    dialog().querySelector<HTMLButtonElement>('button.hit')!.click();
+    await pickPerson(http, document.body.querySelector('app-relative-dialog')!, 'luis', personHit('p10', 'Luis Cruz'));
     document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
     http.expectOne('/api/persons/p5/relatives').flush({ relationshipId: 'r10', personId: 'p10' });
 
@@ -830,18 +809,7 @@ describe('TreePage', () => {
     const centred = vi.spyOn(PanZoom.prototype, 'centreOn');
     atSlot(el, '6')!.querySelector('button')!.click();
     await dialogDrawn('app-relative-dialog');
-    typeInto('#person-picker-search', 'luis');
-    document.body.querySelector<HTMLButtonElement>('app-relative-dialog #person-picker-search + button')!.click();
-    http.expectOne('/api/search?q=luis&kind=person').flush({
-      kind: 'person',
-      truncated: false,
-      results: [{ id: 'p9', sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Luis Cruz', writtenAs: null, writtenInSourceTitle: null } }],
-    });
-    await vi.waitFor(() => {
-      TestBed.tick();
-      expect(document.body.querySelectorAll('app-relative-dialog button.hit').length).toBe(1);
-    });
-    document.body.querySelector<HTMLButtonElement>('app-relative-dialog button.hit')!.click();
+    await pickPerson(http, document.body.querySelector('app-relative-dialog')!, 'luis', personHit('p9', 'Luis Cruz'));
     document.body.querySelector<HTMLButtonElement>('app-relative-dialog button[type="submit"]')!.click();
     http.expectOne('/api/persons/p3/relatives').flush({ relationshipId: 'r9', personId: 'p9' });
     // The tree stays drawn while it is read again.

@@ -5,12 +5,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { FactView, PersonMergePreview, PersonView, RelationshipView, SearchHit } from '../core/models';
+import { FactView, PersonMergePreview, PersonView, RelationshipView } from '../core/models';
 import { findButton, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 import { associationView, personView, relationshipView } from '../testing/person';
 import { missingRecordNotice } from '../testing/missing-record';
 import { Role, SessionService } from '../core/session.service';
+import { choosePersonOption, personHit, personOptions, searchPeople } from '../testing/person-picker';
 
 const previewUrl = '/api/persons/p1/merge-preview';
 
@@ -93,10 +94,6 @@ function differing(fingerprint = 'abc'): PersonMergePreview {
   };
 }
 
-function hit(id: string, name: string): SearchHit {
-  return { id, sex: 'female', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null } };
-}
-
 describe('MergePersonPage', () => {
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
@@ -157,20 +154,10 @@ describe('MergePersonPage', () => {
     expect(textOf(root().querySelector('h1')!)).toBe('Merge Anna Keller into another person');
     http.expectNone((r) => r.url === previewUrl);
 
-    const box = root().querySelector<HTMLInputElement>('#person-picker-search')!;
-    box.value = 'Anna';
-    findButton(root(), 'Search')!.click();
-    (await openRequest(http, (r) => r.url === '/api/search')).flush({
-      kind: 'person',
-      truncated: false,
-      results: [hit('p1', 'Anna Keller'), hit('p2', 'Anna Weber')],
-    });
-    await draw();
-    const hits = Array.from(root().querySelectorAll<HTMLButtonElement>('button.hit'));
-    expect(hits.map(textOf)).toEqual(['Anna Weber']);
-    expect(findButton(root(), 'New person')).toBeUndefined();
+    await searchPeople(http, root(), 'Anna', [personHit('p1', 'Anna Keller'), personHit('p2', 'Anna Weber')]);
+    expect(personOptions(root())).toEqual(['Anna Weber']);
 
-    hits[0].click();
+    await choosePersonOption(root(), 'Anna Weber');
     const request = await previewRequest();
     expect(url()).toBe('/persons/p1/merge?into=p2');
     expect(request.request.params.get('into')).toBe('p2');

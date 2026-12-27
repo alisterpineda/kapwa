@@ -1,5 +1,6 @@
-import { CitationLocatorView, DateView } from '../core/models';
-import { chipName, chipParts, longLocator } from './person-lines';
+import { CitationLocatorView, DateView, RelatedPersonView, SearchHit } from '../core/models';
+import { personHit } from '../testing/person-picker';
+import { chipName, chipParts, hitDetails, longLocator } from './person-lines';
 
 function date(normalized: string): DateView {
   return { normalized, sortDate: normalized, qualifier: 'exact', calendar: 'gregorian' };
@@ -12,7 +13,32 @@ function locator(where: string | null): CitationLocatorView {
   };
 }
 
+const hit = (known: Partial<SearchHit>): SearchHit => personHit('p1', 'Clara Whitfield', known);
+
+function parent(name: string): RelatedPersonView {
+  return { personId: name, sex: null, untrusted: { nameAsWritten: name } };
+}
+
 describe('person lines', () => {
+  it('says what a search hit is known by', () => {
+    const born = date('1874-05-02');
+    const died = date('1930-01-09');
+    const baptism = date('1893-06-01');
+    const burial = date('1931-02-03');
+    expect(hitDetails(hit({ life: { birth: born, death: died } }))).toBe('1874 – 1930');
+    expect(hitDetails(hit({ life: { birth: null, death: died } }))).toBe('died 1930');
+    expect(hitDetails(hit({ baptism }))).toBe('baptised 1893');
+    expect(hitDetails(hit({ burial }))).toBe('buried 1931');
+    expect(hitDetails(hit({ life: { birth: null, death: died }, baptism }))).toBe('baptised 1893 – died 1930');
+    expect(hitDetails(hit({ life: { birth: born, death: null }, burial }))).toBe('born 1874 – buried 1931');
+    expect(hitDetails(hit({ parents: [parent('Amina Diallo')] }))).toBe('child of Amina Diallo');
+    expect(hitDetails(hit({ parents: [parent('Daniel Whitfield'), parent('Amina Diallo'), parent('Rosa Molina')] }))).toBe(
+      'child of Daniel Whitfield, Amina Diallo and Rosa Molina',
+    );
+    expect(hitDetails(hit({ lifeStatus: { status: 'unknown', reason: 'no_dates', year: null }, parents: [] }))).toBe('No dates or parents recorded');
+    expect(hitDetails(hit({ parents: [] }))).toBeNull();
+  });
+
   it('splits a chip into its year, its source title and the place in the source, each left out when missing', () => {
     const recorded = date('1917-03-02');
     const place = locator('f. 84, no. 461');

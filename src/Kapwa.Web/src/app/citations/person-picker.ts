@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, Injector, OnDestroy, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -7,6 +8,7 @@ import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
 import { SearchHit } from '../core/models';
 import { PickerSearch } from '../edit/picker-search';
+import { hitDetails } from '../persons/person-lines';
 import { PersonCellButton, PersonCellLabel } from './person-cell-button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 
@@ -22,7 +24,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-person-picker',
-  imports: [HlmFieldImports, HlmButton, HlmCommandImports, HlmPopoverImports, PersonCellButton, PersonCellLabel],
+  imports: [NgTemplateOutlet, HlmFieldImports, HlmButton, HlmCommandImports, HlmPopoverImports, PersonCellButton, PersonCellLabel],
   host: { class: 'block min-w-0' },
   template: `
     <hlm-popover align="start" sideOffset="4" [state]="state()" (stateChanged)="changed($event)">
@@ -61,12 +63,7 @@ let nextId = 0;
                 <hlm-command-group-label class="text-muted-foreground px-2 py-1.5 text-xs">Same name</hlm-command-group-label>
                 @for (hit of sameName(); track hit.id) {
                   <button hlmCommandItem data-person-option [value]="hit.id" (selected)="pick(hit)">
-                    <span class="grid text-start">
-                      <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
-                      @if (hit.untrusted.writtenAs) {
-                        <span class="text-muted-foreground text-xs">{{ hit.untrusted.writtenAs }}</span>
-                      }
-                    </span>
+                    <ng-container [ngTemplateOutlet]="found" [ngTemplateOutletContext]="{ $implicit: hit }" />
                   </button>
                 }
               </hlm-command-group>
@@ -78,12 +75,7 @@ let nextId = 0;
                 </hlm-command-group-label>
                 @for (hit of others(); track hit.id) {
                   <button hlmCommandItem data-person-option [value]="hit.id" (selected)="pick(hit)">
-                    <span class="grid text-start">
-                      <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
-                      @if (hit.untrusted.writtenAs) {
-                        <span class="text-muted-foreground text-xs">{{ hit.untrusted.writtenAs }}</span>
-                      }
-                    </span>
+                    <ng-container [ngTemplateOutlet]="found" [ngTemplateOutletContext]="{ $implicit: hit }" />
                   </button>
                 }
               </hlm-command-group>
@@ -105,6 +97,18 @@ let nextId = 0;
         </hlm-command>
       </hlm-popover-content>
     </hlm-popover>
+
+    <ng-template #found let-hit>
+      <span class="grid text-start">
+        <span>{{ hit.untrusted.nameAsWritten ?? '(no name)' }}</span>
+        @if (hit.untrusted.writtenAs) {
+          <span class="text-muted-foreground text-xs">{{ hit.untrusted.writtenAs }}</span>
+        }
+        @if (details(hit); as line) {
+          <span class="text-muted-foreground text-xs">{{ line }}</span>
+        }
+      </span>
+    </ng-template>
   `,
 })
 export class PersonPicker implements OnDestroy {
@@ -117,6 +121,7 @@ export class PersonPicker implements OnDestroy {
   readonly added = output<void>();
 
   protected readonly keepEvery = keepEvery;
+  protected readonly details = hitDetails;
   protected readonly inputId = `person-picker-${nextId++}`;
   private readonly injector = inject(Injector);
   protected readonly search = new PickerSearch(inject(ApiService), 'person');

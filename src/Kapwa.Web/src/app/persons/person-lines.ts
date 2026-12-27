@@ -1,6 +1,6 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
-import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView } from '../core/models';
-import { kinWord, label, unnamedPersonName, valueText } from '../core/labels';
+import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView, SearchHit } from '../core/models';
+import { joinedList, kinWord, label, unnamedPersonName, valueText } from '../core/labels';
 import { factKind, factOnce, factPeople } from '../core/vocabulary';
 
 /** What a person is called on their page and in the header's trail: their first name as written. */
@@ -556,6 +556,39 @@ export function lifeYears(life: LifeDatesView | null | undefined, words: LifeWor
     return `${words.birth} ${yearInLine(life.birth)}`;
   }
   return life?.death ? `${words.death} ${yearInLine(life.death)}` : null;
+}
+
+/**
+ * What a person the search found is known by, on one line under the name: their life years, then their parents, as in
+ * "born 1961 · child of Daniel Whitfield and Amina Diallo". With neither it says so, but only for a hit that has a
+ * life status: a reader who gets none may have what is recorded hidden from them, so the line is null.
+ */
+export function hitDetails(hit: SearchHit): string | null {
+  const names = (hit.parents ?? []).map(relatedName);
+  const parents = names.length > 0 ? `child of ${joinedList(names)}` : null;
+  const known = joinKnown([hitYears(hit), parents]);
+  return known || (hit.lifeStatus ? 'No dates or parents recorded' : null);
+}
+
+/**
+ * The life years of a search hit, where a baptism stands in for a birth with no date and a burial for a death with no
+ * date. Once one stands in, each year carries its own word, as in "baptised 1893 – died 1930".
+ */
+function hitYears({ life, baptism, burial }: SearchHit): string | null {
+  const birth = life?.birth;
+  const death = life?.death;
+  const baptised = birth ? null : baptism;
+  const buried = death ? null : burial;
+  if (!baptised && !buried) {
+    return lifeYears(life, { birth: 'born', death: 'died' });
+  }
+  return joinKnown(
+    [
+      birth ? `born ${yearInLine(birth)}` : baptised ? `baptised ${yearInLine(baptised)}` : null,
+      death ? `died ${yearInLine(death)}` : buried ? `buried ${yearInLine(buried)}` : null,
+    ],
+    ' – ',
+  );
 }
 
 /** The number of distinct citations a list of citation links cites. */

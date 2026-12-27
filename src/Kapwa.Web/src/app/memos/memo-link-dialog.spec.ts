@@ -20,6 +20,7 @@ import {
 } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { openMemo, memo } from '../testing/memo';
+import { personHit, pickPerson } from '../testing/person-picker';
 
 const url = '/api/memos/n1';
 const linksUrl = `${url}/links`;
@@ -154,11 +155,11 @@ describe('MemoLinkDialog', () => {
 
   /** Searches with the person picker and chooses the one hit. */
   async function choosePerson(id: string, name: string): Promise<void> {
-    typeInto('app-memo-link-dialog #person-picker-search', name);
-    box<HTMLButtonElement>('#person-picker-search + button').click();
-    http.expectOne(`/api/search?q=${encodeURIComponent(name)}&kind=person`).flush({ kind: 'person', truncated: false, results: [hit(id, name)] });
-    (await drawn(() => box<HTMLButtonElement>('button.hit'))).click();
+    const dialog = document.body.querySelector<HTMLElement>('app-memo-link-dialog')!;
+    // A person already chosen is cleared first, which brings the box back.
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Clear the person"]')?.click();
     TestBed.tick();
+    await pickPerson(http, dialog, name, personHit(id, name));
   }
 
   /** Types into the autocomplete of the dialog, skips its pause for more typing, and gives the request the search sends. */

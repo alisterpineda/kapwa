@@ -7,7 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { splitKey } from './citation.page';
 import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation } from './citation-form';
-import { CitationView, IssueView } from '../core/models';
+import { CitationView, IssueView, LifeStatusView, SearchHit } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, confirmDialog, dialogDrawn, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
@@ -16,6 +16,7 @@ import { answerRepositorySearch, pendingRequest } from '../testing/http';
 import { answerLinkedMemos } from '../testing/memo';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { missingRecordNotice } from '../testing/missing-record';
+import { personHit } from '../testing/person-picker';
 
 let http: HttpTestingController;
 let root: HTMLElement;
@@ -443,15 +444,11 @@ describe('CitationPage', () => {
     await opened('c9');
   });
 
-  function personHit(id: string, name: string, writtenAs: string | null = null) {
-    return { id, sex: 'male', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs, writtenInSourceTitle: null } };
-  }
-
   function nameRow(index: number): HTMLElement {
     return root.querySelectorAll<HTMLElement>('[data-name-row]')[index];
   }
 
-  async function typeName(index: number, text: string, hits: ReturnType<typeof personHit>[], notes?: string): Promise<void> {
+  async function typeName(index: number, text: string, hits: SearchHit[], notes?: string): Promise<void> {
     const row = nameRow(index);
     const box = row.querySelector<HTMLInputElement>('[data-name-box]')!;
     box.value = text;
@@ -582,7 +579,7 @@ describe('CitationPage', () => {
     const request = await vi.waitFor(() =>
       http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Silvestre' && r.params.get('kind') === 'person'),
     );
-    request.flush({ kind: 'person', truncated: false, results: [personHit('p7', 'Silvestre Martinez', 'Pbro. D. Silvestre')] });
+    request.flush({ kind: 'person', truncated: false, results: [personHit('p7', 'Silvestre Martinez', { untrusted: { nameAsWritten: 'Silvestre Martinez', writtenAs: 'Pbro. D. Silvestre', writtenInSourceTitle: null } })] });
     TestBed.tick();
     const [option] = commandItems().filter((item) => item.hasAttribute('data-person-option'));
     expect(option.textContent).toContain('Pbro. D. Silvestre');
@@ -616,6 +613,28 @@ describe('CitationPage', () => {
     harness.detectChanges();
     expect(findButton(nameRow(0), 'Eleuterio Alagon')).toBeDefined();
     http.expectNone((r) => r.url === '/api/search');
+  });
+
+  it('tells namesakes apart by their dates and parents when linking a name', async () => {
+    await typeName(0, 'Eleuterio Alagon', []);
+    openPopoverFrom(findButton(nameRow(0), 'Link person')!);
+    const lifeStatus: LifeStatusView = { status: 'unknown', reason: 'no_dates', year: null };
+    const birth = { normalized: '1961', sortDate: '1961-01-01', qualifier: 'exact', calendar: 'gregorian' };
+    const parents = ['Daniel Whitfield', 'Amina Diallo'].map((name) => ({ personId: name, sex: null, untrusted: { nameAsWritten: name } }));
+    http
+      .expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Eleuterio Alagon')
+      .flush({
+        kind: 'person',
+        truncated: false,
+        results: [
+          personHit('p1', 'Eleuterio Alagon', { lifeStatus, life: { birth, death: null }, parents }),
+          personHit('p2', 'Eleuterio Alagon', { lifeStatus, parents: [] }),
+        ],
+      });
+    TestBed.tick();
+    const people = commandItems().filter((item) => item.hasAttribute('data-person-option'));
+    expect(people[0].textContent).toContain('born 1961 · child of Daniel Whitfield and Amina Diallo');
+    expect(people[1].textContent).toContain('No dates or parents recorded');
   });
 
   it('Unlink returns a linked row to a name only', async () => {

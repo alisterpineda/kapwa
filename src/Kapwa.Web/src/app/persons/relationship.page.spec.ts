@@ -5,10 +5,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { KinshipConnectionView, KinshipStepView, KinshipView, PersonView, RelatedPersonView, SearchHit } from '../core/models';
+import { KinshipConnectionView, KinshipStepView, KinshipView, PersonView, RelatedPersonView } from '../core/models';
 import { findButton } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 import { personView } from '../testing/person';
+import { choosePersonOption, personHit, personOptions, searchPeople } from '../testing/person-picker';
 
 const nora = personView('p1', 'Nora Ellis');
 const mabel = personView('p2', 'Mabel Whitlock');
@@ -28,10 +29,6 @@ function kinship(personId: string, otherPersonId: string, kin: string | null): K
     connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null }] : [],
     more: 0,
   };
-}
-
-function hit(id: string, name: string): SearchHit {
-  return { id, sex: 'female', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null } };
 }
 
 const family: Record<string, string> = {
@@ -112,20 +109,10 @@ describe('RelationshipPage', () => {
     expect(heading()).toBe('How is someone related to Nora Ellis?');
     http.expectNone((r) => r.url.endsWith('/kinship'));
 
-    const box = root().querySelector<HTMLInputElement>('#person-picker-search')!;
-    box.value = 'Mabel';
-    findButton(root(), 'Search')!.click();
-    (await openRequest(http, (r) => r.url === '/api/search')).flush({
-      kind: 'person',
-      truncated: false,
-      results: [hit('p1', 'Nora Ellis'), hit('p2', 'Mabel Whitlock')],
-    });
-    await draw();
-    const hits = Array.from(root().querySelectorAll<HTMLButtonElement>('button.hit'));
-    expect(hits.map(textOf)).toEqual(['Mabel Whitlock']);
-    expect(findButton(root(), 'New person')).toBeUndefined();
+    await searchPeople(http, root(), 'Mabel', [personHit('p1', 'Nora Ellis'), personHit('p2', 'Mabel Whitlock')]);
+    expect(personOptions(root())).toEqual(['Mabel Whitlock']);
 
-    hits[0].click();
+    await choosePersonOption(root(), 'Mabel Whitlock');
     const request = await kinshipRequest();
     expect(url()).toBe('/persons/p1/relationship?to=p2');
     expect(request.request.urlWithParams).toBe('/api/persons/p1/kinship?to=p2');

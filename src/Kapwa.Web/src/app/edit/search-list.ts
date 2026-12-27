@@ -1,4 +1,4 @@
-import { Signal, effect, signal, untracked } from '@angular/core';
+import { Injector, Signal, afterNextRender, effect, inject, signal, untracked } from '@angular/core';
 import { BrnAutocomplete } from '@spartan-ng/brain/autocomplete';
 
 /**
@@ -36,4 +36,28 @@ export class SearchList {
   stateChanged(state: 'open' | 'closed'): void {
     this.dismissed.set(state === 'closed' && untracked(this.shown));
   }
+}
+
+/**
+ * Highlights the first row of a Spartan autocomplete once `answered` says that its rows are the answer to the text in the
+ * box, for Enter to take. Spartan highlights the first row as the text changes, but a search run as the user types answers
+ * a moment later. Call it where a component is made.
+ */
+export function highlightFirstAnswer<T>(autocomplete: Signal<BrnAutocomplete<T> | undefined>, answered: () => boolean): void {
+  const injector = inject(Injector);
+  effect(() => {
+    if (!answered()) {
+      return;
+    }
+    // The rows are highlighted once they are drawn.
+    afterNextRender(
+      () => {
+        const list = autocomplete();
+        if (list?.isExpanded()) {
+          list.keyManager.setFirstItemActive();
+        }
+      },
+      { injector },
+    );
+  });
 }

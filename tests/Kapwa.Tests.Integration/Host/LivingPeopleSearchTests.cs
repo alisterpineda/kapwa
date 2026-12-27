@@ -68,6 +68,8 @@ public class LivingPeopleSearchTests(PostgresFixture postgres)
         Assert.Equal("Living Reyes", reyes[0].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal("Al Reyes", reyes[1].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(ana, Assert.Single(await ResultsAsync(anonymous, "/api/search?q=living%20reyes", ct)).GetProperty("id").GetGuid());
+        Assert.Equal(ana, Assert.Single(await ResultsAsync(anonymous, "/api/search?q=reyes%20living", ct)).GetProperty("id").GetGuid());
+        Assert.Empty(await ResultsAsync(anonymous, "/api/search?q=reyes%20ana", ct));
 
         // An editor finds her by her full name.
         Assert.Equal(ana, Assert.Single(await ResultsAsync(editorWeb, "/api/search?q=ana", ct)).GetProperty("id").GetGuid());

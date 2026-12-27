@@ -529,6 +529,14 @@ export interface SearchHit {
   sex: string | null;
   lifeStatus: LifeStatusView | null;
   parentPlaceId: string | null;
+  /**
+   * A person hit comes with these: their preferred birth's and death's dates, their parents, and the baptism's date
+   * when the birth has none and the burial's when the death has none.
+   */
+  life?: LifeDatesView | null;
+  baptism?: DateView | null;
+  burial?: DateView | null;
+  parents?: RelatedPersonView[];
   /** A file hit comes with these four: its type and size in bytes, the source that holds it, and the repositories of the holdings it came from, empty when it lists none. */
   contentType?: string;
   byteSize?: number;

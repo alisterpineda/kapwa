@@ -9,7 +9,8 @@ import { routes } from '../app.routes';
 import { RelatedPersonView, SearchHit } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { findButton, noContent } from '../testing/dialog';
-import { openRequest, pendingRequest } from '../testing/http';
+import { pendingRequest } from '../testing/http';
+import { choosePersonOption, personBox, personHit, personOptions, pickPerson, searchPeople } from '../testing/person-picker';
 import { answerNoSession } from '../testing/session';
 
 const nora: RelatedPersonView = {
@@ -18,10 +19,6 @@ const nora: RelatedPersonView = {
   untrusted: { nameAsWritten: 'Nora Ellis' },
   life: { birth: { sortDate: '1950-01-01', year: 1950 } as never, death: null },
 };
-
-function hit(id: string, name: string): SearchHit {
-  return { id, sex: 'female', lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: name, writtenAs: null, writtenInSourceTitle: null } };
-}
 
 describe('PreferencesPage', () => {
   let http: HttpTestingController;
@@ -68,13 +65,8 @@ describe('PreferencesPage', () => {
     await draw();
   }
 
-  async function pick(id: string, name: string): Promise<void> {
-    const box = root.querySelector<HTMLInputElement>('#person-picker-search')!;
-    box.value = name;
-    findButton(root, 'Search')!.click();
-    (await openRequest(http, (r) => r.url === '/api/search')).flush({ kind: 'person', truncated: false, results: [hit(id, name)] });
-    await draw();
-    root.querySelector<HTMLButtonElement>('button.hit')!.click();
+  async function pick(id: string, name: string, more: Partial<SearchHit> = {}): Promise<void> {
+    await pickPerson(http, root, name, personHit(id, name, more));
     await draw();
   }
 
@@ -92,9 +84,12 @@ describe('PreferencesPage', () => {
     expect(root.querySelector('h1')?.textContent).toBe('Preferences');
     expect(root.querySelector('h2')?.textContent?.trim()).toBe('Who you are');
     expect(save().disabled).toBe(true);
-    expect(findButton(root, 'New person')).toBeUndefined();
+    expect(personBox(root)!.placeholder).toBe('Search people by name');
 
-    await pick('p2', 'Mabel Whitlock');
+    await searchPeople(http, root, 'Mabel Whitlock', [personHit('p2', 'Mabel Whitlock')]);
+    expect(personOptions(root)).toEqual(['Mabel Whitlock']);
+    await choosePersonOption(root, 'Mabel Whitlock');
+    await draw();
     expect(picker()).toBeNull();
     expect(chosenLink()!.getAttribute('href')).toBe('/persons/p2');
     expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
@@ -106,6 +101,16 @@ describe('PreferencesPage', () => {
     expect(save().disabled).toBe(true);
     expect(TestBed.inject(SessionService).user()!.personId).toBe('p2');
     expect(localStorage.getItem('kapwa.self')).toBeNull();
+  });
+
+  it('names the person picked with their years, before and after saving', async () => {
+    await open(null);
+    await pick('p2', 'Mabel Whitlock', { life: { birth: { sortDate: '1961-01-01', year: 1961 } as never, death: null } });
+    expect(textOf(root)).toContain('b. 1961');
+
+    await put();
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+    expect(textOf(root)).toContain('b. 1961');
   });
 
   it('keeps the choice in the browser for someone signed in with a shared password', async () => {

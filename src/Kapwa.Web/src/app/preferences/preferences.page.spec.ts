@@ -6,7 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
-import { RelatedPersonView, SearchHit } from '../core/models';
+import { RelatedPersonView, SearchHit, SelfSuggestionView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { findButton, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
@@ -45,11 +45,11 @@ describe('PreferencesPage', () => {
     harness.detectChanges();
   }
 
-  /** Opens the page as a viewer who has chosen `person`. */
-  async function open(person: RelatedPersonView | null): Promise<void> {
-    const navigation = harness.navigateByUrl('/preferences');
+  /** Opens the page at `url` as a viewer who has chosen `person` and is suggested the people in `suggestion`. */
+  async function open(person: RelatedPersonView | null, suggestion: SelfSuggestionView | null = null, url = '/preferences'): Promise<void> {
+    const navigation = harness.navigateByUrl(url);
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'viewer', role: 'viewer', personId: person?.personId ?? null });
-    (await pendingRequest(http, '/api/preferences')).flush({ self: { person } });
+    (await pendingRequest(http, '/api/preferences')).flush({ self: { person, suggestion } });
     await navigation;
     await draw();
     root = harness.routeNativeElement as HTMLElement;
@@ -64,6 +64,19 @@ describe('PreferencesPage', () => {
     findButton(root, text)!.click();
     await draw();
   }
+
+  const born = (year: number): Partial<SearchHit> => ({
+    life: { birth: { sortDate: `${year}-01-01`, year } as never, death: null },
+  });
+  const title = () => root.querySelector('h3')?.textContent?.trim() ?? null;
+  const boxLabel = () => textOf(root.querySelector('app-person-picker label')!);
+  const meButtons = () => Array.from(root.querySelectorAll('button')).filter((b) => textOf(b) === 'This is me');
+  /** Each suggested row: where its name leads, then the name, then the line beneath. */
+  const rows = () =>
+    Array.from(root.querySelectorAll('app-self-suggestion li')).map((row) => [
+      row.querySelector('a')!.getAttribute('href'),
+      ...Array.from(row.querySelectorAll('a, a ~ div')).map(textOf),
+    ]);
 
   async function pick(id: string, name: string, more: Partial<SearchHit> = {}): Promise<void> {
     await pickPerson(http, root, name, personHit(id, name, more));
@@ -111,6 +124,77 @@ describe('PreferencesPage', () => {
     await put();
     expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
     expect(textOf(root)).toContain('b. 1961');
+  });
+
+  it('suggests the one person the user may be and waits for Save', async () => {
+    await open(null, { total: 1, people: [personHit('p2', 'Mabel Whitlock', born(1961))] });
+    expect(title()).toBe('Is this you?');
+    expect(rows()).toEqual([['/persons/p2', 'Mabel Whitlock', 'born 1961']]);
+    expect(boxLabel()).toBe('Or find yourself');
+    expect(meButtons()[0].getAttribute('aria-label')).toBe('This is me: Mabel Whitlock, born 1961');
+
+    meButtons()[0].click();
+    await draw();
+    http.expectNone('/api/preferences/self');
+    expect(picker()).toBeNull();
+    expect(title()).toBeNull();
+    expect(textOf(chosenLink()!)).toBe('Mabel Whitlock');
+    expect(textOf(root)).toContain('b. 1961');
+    expect(root.textContent).toContain('Unsaved changes');
+
+    expect(await put()).toEqual({ personId: 'p2' });
+  });
+
+  it('lists two or three people the user may be', async () => {
+    await open(null, {
+      total: 2,
+      people: [personHit('p2', 'Mabel Whitlock', born(1961)), personHit('p3', 'Mabel Whitlock', born(1990))],
+    });
+    expect(title()).toBe('Are you one of these people?');
+    expect(rows()).toEqual([
+      ['/persons/p2', 'Mabel Whitlock', 'born 1961'],
+      ['/persons/p3', 'Mabel Whitlock', 'born 1990'],
+    ]);
+    expect(meButtons().length).toBe(2);
+    expect(findButton(root, 'Show them')).toBeUndefined();
+    expect(root.textContent).not.toContain('Showing');
+  });
+
+  it.each(['/preferences', '/preferences?show=matches'])('lists more people only when asked, at %s', async (url) => {
+    const people = Array.from({ length: 20 }, (_, i) => personHit(`p${i}`, 'Mabel Whitlock'));
+    await open(null, { total: 25, people }, url);
+    expect(title()).toBe('25 people in the tree could be you');
+    expect(boxLabel()).toBe('Or find yourself');
+    if (url === '/preferences') {
+      expect(meButtons().length).toBe(0);
+      expect(root.textContent).not.toContain('Showing');
+      await press('Show them');
+    }
+    expect(meButtons().length).toBe(20);
+    expect(findButton(root, 'Show them')).toBeUndefined();
+    expect(textOf(root)).toContain('Showing 20 of 25. Use the search box to find the others.');
+  });
+
+  it('suggests the others when choosing someone else', async () => {
+    await open(nora, { total: 2, people: [personHit('p1', 'Nora Ellis'), personHit('p3', 'Mabel Whitlock')] });
+    expect(title()).toBeNull();
+
+    await press('Choose someone else');
+    expect(title()).toBe('Is this you?');
+    expect(rows()).toEqual([['/persons/p3', 'Mabel Whitlock']]);
+
+    await press('Discard');
+    await press('Clear');
+    expect(title()).toBe('Are you one of these people?');
+    expect(rows().map(([href]) => href)).toEqual(['/persons/p1', '/persons/p3']);
+  });
+
+  it('suggests nobody else when the saved person is the only match', async () => {
+    await open(nora, { total: 1, people: [personHit('p1', 'Nora Ellis')] });
+    await press('Choose someone else');
+    expect(title()).toBeNull();
+    expect(rows()).toEqual([]);
+    expect(boxLabel()).toBe('Find yourself');
   });
 
   it('keeps the choice in the browser for someone signed in with a shared password', async () => {

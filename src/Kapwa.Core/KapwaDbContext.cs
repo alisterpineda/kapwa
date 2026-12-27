@@ -89,6 +89,7 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             user.Property(u => u.Id).ValueGeneratedNever();
             user.Property(u => u.UserName).HasMaxLength(User.UserNameMaxLength);
             user.HasIndex(u => u.UserName).IsUnique();
+            user.Property(u => u.FullName).HasMaxLength(User.UserNameMaxLength);
             user.Property(u => u.Role).HasConversion<string>().HasMaxLength(16).HasDefaultValue(UserRole.None);
         });
 

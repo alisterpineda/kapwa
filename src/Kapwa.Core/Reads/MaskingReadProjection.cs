@@ -35,9 +35,18 @@ public class MaskingReadProjection : IReadProjection
     private static MediaView? MaskMedia(AudienceRules rules, MediaView media) =>
         media.SourceId is not null && !rules.ShowsSourceFiles ? null : media;
 
-    // The person a user says they are by their masked name, as any other relative.
+    // The person a user says they are by their masked name, as any other relative, and the people they may be as a search's.
     private static PreferencesView MaskPreferences(AudienceRules rules, PreferencesView preferences) =>
-        preferences.Self.Person is not { } person ? preferences : preferences with { Self = new SelfPreferenceView(MaskRelated(rules, person)) };
+        preferences with
+        {
+            Self = preferences.Self with
+            {
+                Person = preferences.Self.Person is { } person ? MaskRelated(rules, person) : null,
+                Suggestion = preferences.Self.Suggestion is { } suggestion
+                    ? suggestion with { People = [.. suggestion.People.Select(h => MaskHit(rules, h, ofPerson: true))] }
+                    : null,
+            },
+        };
 
     // A memo's people by their masked names. The read has already dropped and stripped its facts, which takes their roles.
     private static MemoView MaskMemo(AudienceRules rules, MemoView memo) =>
@@ -51,17 +60,17 @@ public class MaskingReadProjection : IReadProjection
     // A masked person found in a search or list shows by their masked name, with no written-as name from a citation, and
     // without dates, a baptism's and a burial's among them. The parents of anyone found always show, a masked one by their masked name and without dates.
     private static SearchResult MaskSearch(AudienceRules rules, SearchResult search) =>
-        search with
+        search with { Results = [.. search.Results.Select(h => MaskHit(rules, h, ofPerson: search.Kind == "person"))] };
+
+    private static SearchHit MaskHit(AudienceRules rules, SearchHit hit, bool ofPerson) =>
+        hit with
         {
-            Results = [.. search.Results.Select(h => h with
-            {
-                LifeStatus = null,
-                Untrusted = search.Kind == "person" && rules.MaskedName(h.Id) is { } name ? new UntrustedSearchHit(name.Display) : h.Untrusted,
-                Life = rules.IsMasked(h.Id) ? null : h.Life,
-                Baptism = rules.IsMasked(h.Id) ? null : h.Baptism,
-                Burial = rules.IsMasked(h.Id) ? null : h.Burial,
-                Parents = h.Parents?.Select(p => MaskRelated(rules, p)).ToList(),
-            })],
+            LifeStatus = null,
+            Untrusted = ofPerson && rules.MaskedName(hit.Id) is { } name ? new UntrustedSearchHit(name.Display) : hit.Untrusted,
+            Life = rules.IsMasked(hit.Id) ? null : hit.Life,
+            Baptism = rules.IsMasked(hit.Id) ? null : hit.Baptism,
+            Burial = rules.IsMasked(hit.Id) ? null : hit.Burial,
+            Parents = hit.Parents?.Select(p => MaskRelated(rules, p)).ToList(),
         };
 
     // Only viewers, editors and admins read the derived life status.

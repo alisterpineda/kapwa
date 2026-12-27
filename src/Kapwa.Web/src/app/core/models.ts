@@ -1438,4 +1438,12 @@ export interface PreferencesView {
 /** Who the user is: the person in the tree they have said they are, or null while they have not. */
 export interface SelfPreferenceView {
   person: RelatedPersonView | null;
+  /** Who the account's name suggests the user may be, or null when nobody is suggested. */
+  suggestion?: SelfSuggestionView | null;
+}
+
+/** How many people in the tree the user may be, and the first of them. */
+export interface SelfSuggestionView {
+  total: number;
+  people: SearchHit[];
 }

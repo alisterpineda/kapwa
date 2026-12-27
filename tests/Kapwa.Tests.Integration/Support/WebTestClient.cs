@@ -42,12 +42,14 @@ public static class WebTestClient
 
     // A client holding the short-lived cookie the identity provider's sign-in leaves, as if the provider had just returned.
     public static async Task<HttpClient> ExternallySignedInAsync(
-        WebApplicationFactory<Program> factory, string subject, string? name, IReadOnlyCollection<string>? groups = null)
+        WebApplicationFactory<Program> factory, string subject, string? name, IReadOnlyCollection<string>? groups = null,
+        string? fullName = null)
     {
         HttpClient client = factory.CreateClient(Options());
         HttpResponseMessage response = await client.GetAsync(
             $"/test/external-sign-in?sub={Uri.EscapeDataString(subject)}&name={Uri.EscapeDataString(name ?? "")}"
-                + $"&groups={Uri.EscapeDataString(string.Join(',', groups ?? []))}",
+                + $"&groups={Uri.EscapeDataString(string.Join(',', groups ?? []))}"
+                + $"&fullName={Uri.EscapeDataString(fullName ?? "")}",
             TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
         return client;

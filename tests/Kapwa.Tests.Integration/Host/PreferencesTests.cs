@@ -2,7 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 using Kapwa.Tests.Integration.Support;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
@@ -154,6 +158,124 @@ public class PreferencesTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, second, ct)).StatusCode);
         Assert.Equal((await ChosenAsync(instance.Guest, ct)).GetRawText(), masked.GetRawText());
     }
+
+    [Fact]
+    public async Task A_user_is_suggested_the_living_people_who_have_every_word_of_their_name()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        Guid moss = await instance.PersonAsync("Clara Moss", "female", ct);
+        Guid clara = await instance.PersonAsync("Clara Whitfield", "female", ct);
+        Guid anne = await instance.PersonAsync("Clara Anne Whitfield", "female", ct);
+        Guid mother = await instance.PersonAsync("Amina Diallo", "female", ct);
+        Guid dead = await instance.PersonAsync("Clara Whitfield", "female", ct);
+        await instance.PersonAsync("Clarabel Whitfield", "female", ct);
+        Guid reed = await instance.PersonAsync("Clara Reed", "female", ct);
+        Guid cora = await instance.PersonAsync("Cora Field", "female", ct);
+        await instance.PersonAsync("Anne-Marie Whitfield", "female", ct);
+        await using (AsyncServiceScope scope = instance.Factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            PersonEditService people = services.GetRequiredService<PersonEditService>();
+            await people.AddNameAsync(instance.Actor, moss, new NewPersonName("Whitfield, Clara"), ct);
+            await people.AddNameAsync(instance.Actor, reed, new NewPersonName("Rosa Whitfield"), ct);
+            TestCreates creates = new(services);
+            await creates.FactAsync(instance.Actor, new NewFact("birth", [new NewFactParticipant(clara, "child")], Date: "1990"), ct);
+            await creates.FactAsync(instance.Actor, new NewFact("death", [new NewFactParticipant(dead, "subject")], Date: "1931"), ct);
+            await creates.RelationshipAsync(instance.Actor, new NewRelationship(mother, clara), ct);
+            await TestWrites.RunAsync(
+                services,
+                instance.Actor,
+                async (writes, token) =>
+                {
+                    Guid source = await writes.CreateSourceAsync(new("Baptism register"), token);
+                    Guid citation = await writes.CreateCitationAsync(source, new CitationValues("p. 4", null, null, null, false), token);
+                    await writes.CreateCitationNameAsync(citation, 0, "Clara Whitfield", null, null, cora, token);
+                },
+                ct);
+        }
+
+        await NameAccountAsync(instance, instance.Editor, "Clara Whitfield", ct);
+
+        JsonElement suggestion = await SuggestionAsync(instance.Editor, ct);
+        Assert.Equal(3, suggestion.GetProperty("total").GetInt32());
+        Assert.Equal([moss, clara, anne], SuggestedIds(suggestion));
+        JsonElement second = suggestion.GetProperty("people")[1];
+        Assert.Equal("Clara Whitfield", second.GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
+        Assert.Equal("female", second.GetProperty("sex").GetString());
+        Assert.Equal("living", second.GetProperty("lifeStatus").GetProperty("status").GetString());
+        Assert.Equal("1990", second.GetProperty("life").GetProperty("birth").GetProperty("normalized").GetString());
+        Assert.Equal(mother, Assert.Single(second.GetProperty("parents").EnumerateArray()).GetProperty("personId").GetGuid());
+
+        // Whom anyone has chosen changes nothing.
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Admin, clara, ct)).StatusCode);
+        Assert.Equal(suggestion.GetRawText(), (await SuggestionAsync(instance.Editor, ct)).GetRawText());
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Editor, anne, ct)).StatusCode);
+        Assert.Equal(suggestion.GetRawText(), (await SuggestionAsync(instance.Editor, ct)).GetRawText());
+
+        foreach (string name in new[] { "Clara", "Clara .", "- -", "Clara Clara", "Anne-Marie", "Anne-Marie ." })
+        {
+            await NameAccountAsync(instance, instance.Editor, name, ct);
+            Assert.Equal(JsonValueKind.Null, (await SuggestionAsync(instance.Editor, ct)).ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task At_most_twenty_people_are_suggested_and_all_are_counted()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        for (int i = 0; i < 21; i++)
+        {
+            await instance.PersonAsync("Clara Whitfield", "female", ct);
+        }
+
+        await NameAccountAsync(instance, instance.Editor, "Clara Whitfield", ct);
+
+        JsonElement suggestion = await SuggestionAsync(instance.Editor, ct);
+        Assert.Equal(21, suggestion.GetProperty("total").GetInt32());
+        Assert.Equal(20, suggestion.GetProperty("people").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_reader_from_whom_living_people_are_hidden_is_suggested_nobody()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        Guid person = await instance.PersonAsync("Clara Whitfield", "female", ct);
+        await NameAccountAsync(instance, instance.Guest, "Clara Whitfield", ct);
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(instance.Admin, Audience("visible"), Audience("masked"), ct)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await SuggestionAsync(instance.Guest, ct)).ValueKind);
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PutLivingAsync(instance.Admin, Audience("visible"), Audience("visible"), ct)).StatusCode);
+        JsonElement suggestion = await SuggestionAsync(instance.Guest, ct);
+        Assert.Equal([person], SuggestedIds(suggestion));
+        Assert.Equal(JsonValueKind.Null, suggestion.GetProperty("people")[0].GetProperty("lifeStatus").ValueKind);
+
+        await SharedPasswords.AddAsync(instance.Admin, "Archive friends", "quiet harbor stone", "viewer", ct);
+        using HttpClient relative = WebTestClient.Anonymous(instance.Factory);
+        Assert.Equal(HttpStatusCode.NoContent, (await SharedPasswords.SignInAsync(relative, "quiet harbor stone", ct)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await SuggestionAsync(relative, ct)).ValueKind);
+    }
+
+    // Gives the signed-in user the full name their identity provider would have sent.
+    private static async Task NameAccountAsync(TestInstance instance, HttpClient web, string fullName, CancellationToken ct)
+    {
+        Guid userId = (await WebTestClient.GetOkAsync(web, "/api/auth/me", ct)).GetProperty("userId").GetGuid();
+        await new TestDb(instance.ConnectionString).ExecuteAsync(
+            """UPDATE "Users" SET "FullName" = @name WHERE "Id" = @id""", ct, ("name", fullName), ("id", userId));
+    }
+
+    private static async Task<JsonElement> SuggestionAsync(HttpClient web, CancellationToken ct) =>
+        (await WebTestClient.GetOkAsync(web, "/api/preferences", ct)).GetProperty("self").GetProperty("suggestion");
+
+    private static Guid[] SuggestedIds(JsonElement suggestion) =>
+        [.. suggestion.GetProperty("people").EnumerateArray().Select(h => h.GetProperty("id").GetGuid())];
 
     private static Task<HttpResponseMessage> ChooseAsync(HttpClient web, Guid? personId, CancellationToken ct) =>
         WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/preferences/self", new { personId }, ct);

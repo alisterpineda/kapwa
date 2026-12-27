@@ -106,9 +106,10 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         }
 
-        User user = await externalLogins.ResolveAsync(
+        User user = await externalLogins.SignInAsync(
             subject,
             external.Principal!.FindFirstValue("preferred_username"),
+            external.Principal.FindFirstValue("name"),
             groupOptions.Value.GroupsOf(external.Principal),
             context.RequestAborted);
         await context.SignOutAsync(IdentityConstants.ExternalScheme);

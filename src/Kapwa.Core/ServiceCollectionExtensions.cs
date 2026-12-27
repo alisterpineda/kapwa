@@ -68,6 +68,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<MediaService>();
         services.AddScoped<InstanceSettings>();
         services.AddScoped<UserPreferences>();
+        services.AddScoped<SelfSuggestions>();
         services.AddScoped<PreferencesService>();
         return services;
     }

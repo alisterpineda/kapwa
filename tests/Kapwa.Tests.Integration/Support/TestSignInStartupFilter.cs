@@ -36,10 +36,13 @@ public sealed class TestSignInStartupFilter : IStartupFilter
             IEnumerable<Claim> groups = context.Request.Query["groups"].ToString()
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(g => new Claim("groups", g));
+            string fullName = context.Request.Query["fullName"].ToString();
+            IEnumerable<Claim> names = string.IsNullOrWhiteSpace(fullName) ? [] : [new Claim("name", fullName)];
             ClaimsIdentity identity = new(
                 [
                     new Claim("sub", context.Request.Query["sub"].ToString()),
                     new Claim("preferred_username", context.Request.Query["name"].ToString()),
+                    .. names,
                     .. groups,
                 ],
                 "test");

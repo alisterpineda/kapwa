@@ -21,14 +21,41 @@ public sealed class ExternalLoginService(
 
     private const string ProviderDisplayName = "OpenID Connect";
 
-    public async Task<User> ResolveAsync(
-        string subject, string? preferredUserName, IReadOnlyCollection<string> groups, CancellationToken ct)
+    public Task<User> ResolveAsync(
+        string subject, string? preferredUserName, IReadOnlyCollection<string> groups, CancellationToken ct) =>
+        InTransactionAsync(() => ResolveLockedAsync(subject, preferredUserName, groups), ct);
+
+    // A web sign-in, which also keeps the provider's full name for the user. An MCP token never changes it.
+    public Task<User> SignInAsync(
+        string subject, string? preferredUserName, string? fullName, IReadOnlyCollection<string> groups, CancellationToken ct) =>
+        InTransactionAsync(
+            async () =>
+            {
+                User user = await ResolveLockedAsync(subject, preferredUserName, groups);
+                await SaveFullNameAsync(user, fullName);
+                return user;
+            },
+            ct);
+
+    private async Task<User> InTransactionAsync(Func<Task<User>> resolve, CancellationToken ct)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         await RecordLocks.LockUserCreationAsync(db, ct);
-        User user = await ResolveLockedAsync(subject, preferredUserName, groups);
+        User user = await resolve();
         await transaction.CommitAsync(ct);
         return user;
+    }
+
+    // A name the provider no longer sends, or one that cannot be kept, clears the saved one.
+    private async Task SaveFullNameAsync(User user, string? fullName)
+    {
+        string? trimmed = fullName?.Trim();
+        string? kept = User.IsValidUserName(trimmed) ? trimmed : null;
+        if (kept != user.FullName)
+        {
+            user.FullName = kept;
+            Check(await users.UpdateAsync(user));
+        }
     }
 
     private async Task<User> ResolveLockedAsync(string subject, string? preferredUserName, IReadOnlyCollection<string> groups)

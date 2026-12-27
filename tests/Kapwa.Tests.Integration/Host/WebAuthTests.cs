@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
+using ModelContextProtocol.Client;
+
 using Xunit;
 
 namespace Kapwa.Tests.Integration.Host;
@@ -228,6 +230,39 @@ public class WebAuthTests(PostgresFixture postgres)
         Assert.Equal(
             ["None"],
             await testDb.QueryStringsAsync($"""SELECT "Role" FROM "Users" WHERE "Id" = '{existing.Id}'""", ct));
+    }
+
+    [Fact]
+    public async Task A_web_sign_in_keeps_the_account_s_full_name_and_an_MCP_token_does_not_change_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        TestDb testDb = new(connectionString);
+        await using KapwaApiFactory factory = new(connectionString);
+
+        await SignInAsync(" Clara Whitfield ");
+        Assert.Equal(["Clara Whitfield"], await FullNamesAsync());
+
+        await using (McpClient mcp = await McpTestClient.ConnectAsync(factory, factory.JwtIssuer.IssueToken("sub-clara", clientId: "kapwa-mcp")))
+        {
+            await McpTestClient.CallOkAsync(mcp, "who_am_i", "{}", ct);
+        }
+
+        Assert.Equal(["Clara Whitfield"], await FullNamesAsync());
+
+        await SignInAsync("Clara Moss");
+        Assert.Equal(["Clara Moss"], await FullNamesAsync());
+
+        await SignInAsync(fullName: null);
+        Assert.Equal([""], await FullNamesAsync());
+
+        async Task SignInAsync(string? fullName)
+        {
+            using HttpClient client = await WebTestClient.ExternallySignedInAsync(factory, "sub-clara", "clara", fullName: fullName);
+            Assert.Equal(HttpStatusCode.Found, (await client.GetAsync("/api/auth/callback", ct)).StatusCode);
+        }
+
+        Task<List<string>> FullNamesAsync() => testDb.QueryStringsAsync("""SELECT COALESCE("FullName", '') FROM "Users" """, ct);
     }
 
     [Fact]

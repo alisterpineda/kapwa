@@ -21,6 +21,9 @@ public static partial class TextNormalizer
         return Whitespace().Replace(builder.ToString().ToLowerInvariant(), " ").Trim();
     }
 
+    // The words of a normalised text: its runs of letters and digits, with the marks that belong to a letter.
+    public static string[] Words(string normalized) => [.. Word().Matches(normalized).Select(m => m.Value)];
+
     // The search text of a file or image: its name, a newline, then its original file name, each normalised, so a search
     // finds it by either and never matches across the two.
     public static string FileSearchText(string? name, string? originalFileName) =>
@@ -32,4 +35,7 @@ public static partial class TextNormalizer
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
+
+    [GeneratedRegex(@"[\p{L}\p{M}\p{Nd}]+")]
+    private static partial Regex Word();
 }

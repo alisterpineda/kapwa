@@ -1,5 +1,5 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -7,7 +7,7 @@ import { ApiService } from '../core/api.service';
 import { readBrowserSelf, writeBrowserSelf } from '../core/browser-self';
 import { EditService, writeMessage } from '../core/edit.service';
 import { ListFailed } from '../core/list-failed';
-import { LifeDatesView, RelatedPersonView, SearchHit } from '../core/models';
+import { LifeDatesView, RelatedPersonView, SearchHit, SelfSuggestionView } from '../core/models';
 import { loadOnOpen, readyValue } from '../core/route-load';
 import { SaveFooter } from '../core/save-footer';
 import { SessionService } from '../core/session.service';
@@ -15,6 +15,8 @@ import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { unnamedPersonName } from '../core/labels';
 import { PersonPicker } from '../edit/person-picker';
 import { lifeYears, relatedName } from '../persons/person-lines';
+import { LinkedPerson } from './linked-person';
+import { SelfSuggestion, suggestionTitle } from './self-suggestion';
 
 /** The person entered as the user, whether the server gave them or a search did. */
 interface Self {
@@ -29,7 +31,7 @@ function selfOf(person: RelatedPersonView | null | undefined): Self | null {
 
 /** The signed-in reader's own preferences, one card for each area: for now who they are in the tree alone. */
 @Component({
-  imports: [RouterLink, HlmAlert, HlmButton, HlmCardImports, ListFailed, PersonPicker, SaveFooter],
+  imports: [HlmAlert, HlmButton, HlmCardImports, LinkedPerson, ListFailed, PersonPicker, SaveFooter, SelfSuggestion],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -53,19 +55,22 @@ function selfOf(person: RelatedPersonView | null | undefined): Self | null {
             <div hlmCardContent>
               @if (shown(); as self) {
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div class="min-w-0 text-sm wrap-anywhere">
-                    <a class="font-medium underline-offset-4 hover:underline" [routerLink]="['/persons', self.id]">{{ self.name }}</a>
-                    @if (years(); as text) {
-                      <div class="text-muted-foreground">{{ text }}</div>
-                    }
-                  </div>
+                  <app-linked-person [personId]="self.id" [name]="self.name" [details]="years()" />
                   <div class="flex flex-wrap items-center gap-2">
                     <button hlmBtn type="button" variant="outline" size="sm" (click)="chooseAnother()">Choose someone else</button>
                     <button hlmBtn type="button" variant="outline" size="sm" (click)="clear()">Clear</button>
                   </div>
                 </div>
               } @else {
-                <app-person-picker class="block max-w-md" [describes]="false" (picked)="pick($event)" />
+                <div class="max-w-md space-y-4">
+                  @if (offered(); as suggestion) {
+                    <div class="space-y-2">
+                      <h3 class="text-sm font-medium">{{ titleOf(suggestion) }}</h3>
+                      <app-self-suggestion [suggestion]="suggestion" [expanded]="expanded()" (picked)="pick($event)" (showAll)="expanded.set(true)" />
+                    </div>
+                  }
+                  <app-person-picker [label]="offered() ? 'Or find yourself' : 'Find yourself'" [describes]="false" (picked)="pick($event)" />
+                </div>
               }
               @if (message(); as text) {
                 <div hlmAlert variant="destructive" class="mt-4">{{ text }}</div>
@@ -103,6 +108,24 @@ export class PreferencesPage implements HasUnsavedChanges {
   protected readonly picking = signal(false);
   /** The person the card names, or null while it shows the search instead. */
   protected readonly shown = computed(() => (this.picking() ? null : this.entered()));
+  /**
+   * Who the user may be, as offered above the search, or null when there is nobody to offer. The person saved is left
+   * out while the user chooses someone else.
+   */
+  protected readonly offered = computed<SelfSuggestionView | null>(() => {
+    const suggestion = this.loaded()?.self.suggestion;
+    if (!suggestion) {
+      return null;
+    }
+    const except = this.picking() ? this.saved()?.id : undefined;
+    const people = suggestion.people.filter((hit) => hit.id !== except);
+    // With more matches than were sent, the person left out may be one not sent, and the total is then one too high.
+    const total = suggestion.total - (suggestion.people.length - people.length);
+    return people.length > 0 ? { total, people } : null;
+  });
+  protected readonly titleOf = suggestionTitle;
+  /** Whether many suggested people are listed: asked for on the page, or by its address. */
+  protected readonly expanded = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('show') === 'matches');
   /** The life years of the person named. */
   protected readonly years = computed(() => lifeYears(this.shown()?.life));
   protected readonly dirty = computed(() => this.entered()?.id !== this.saved()?.id);

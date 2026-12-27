@@ -9,7 +9,8 @@ namespace Kapwa.Core.Services;
 
 // The preferences of whoever is signed in to the web app. The stored ones are read and set for the user given alone, so nobody
 // reads or sets another's.
-public sealed class PreferencesService(KapwaDbContext db, UserPreferences preferences, IReadProjection projection, ReadAudience audience)
+public sealed class PreferencesService(
+    KapwaDbContext db, UserPreferences preferences, IReadProjection projection, ReadAudience audience, SelfSuggestions suggestions)
 {
     // The person the user says they are: the one stored while live, the person kept when that one was merged, or null.
     public async Task<Guid?> SelfPersonIdAsync(Guid userId, CancellationToken ct) =>
@@ -34,7 +35,8 @@ public sealed class PreferencesService(KapwaDbContext db, UserPreferences prefer
                 await ReadQueries.PreferredLifeFactsAsync(db, ids, ct));
         }
 
-        return projection.Project(rules, new PreferencesView(new SelfPreferenceView(person)))!;
+        SelfSuggestionView? suggestion = await suggestions.ForAsync(rules, actor.UserId, ct);
+        return projection.Project(rules, new PreferencesView(new SelfPreferenceView(person, suggestion)))!;
     }
 
     // Stores who the user is, or with null that they have chosen nobody. A merged person's ID chooses the person kept.

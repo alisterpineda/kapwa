@@ -24,7 +24,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 
         AudienceRules rules = await audience.ForAsync(actor, ct);
         SearchResult found = await FindAsync(rules, new SearchRequest(kind, query, null, externalId, limit), ct);
-        return projection.Project(rules, (await WithLivesAndParentsAsync(rules, [found], ct))[0])!;
+        return projection.Project(rules, (await WithLivesAndParentsAsync([found], ct))[0])!;
     }
 
     // Runs several searches and answers them in order. A person search that gives
@@ -51,7 +51,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
             }
         }
 
-        results = await WithLivesAndParentsAsync(rules, results, ct);
+        results = await WithLivesAndParentsAsync(results, ct);
         return new SearchManyResult([.. results.Select(r => projection.Project(rules, r)!)]);
     }
 
@@ -70,8 +70,18 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
         return request.Kind == "person" ? found with { MatchedBy = "query" } : found;
     }
 
+    // The people with these IDs as a person search gives them, before the audience's masking, in the order given.
+    internal async Task<IReadOnlyList<SearchHit>> HitsAsync(Guid[] ids, CancellationToken ct)
+    {
+        Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, ids, ct);
+        Dictionary<Guid, string> sexes = await ReadQueries.SexesAsync(db, ids, ct);
+        List<SearchHit> hits = await WithLifeStatusAsync(
+            [.. ids.Select(id => new SearchHit(id, sexes.GetValueOrDefault(id), null, new UntrustedSearchHit(firstNames.GetValueOrDefault(id))))], ct);
+        return (await WithLivesAndParentsAsync([new SearchResult("person", hits, false)], ct))[0].Results;
+    }
+
     // The people found, each with their dates and parents, read once for all the results.
-    private async Task<List<SearchResult>> WithLivesAndParentsAsync(AudienceRules rules, List<SearchResult> results, CancellationToken ct)
+    private async Task<List<SearchResult>> WithLivesAndParentsAsync(List<SearchResult> results, CancellationToken ct)
     {
         Guid[] foundIds = [.. results.Where(r => r.Kind == "person").SelectMany(r => r.Results).Select(h => h.Id).Distinct()];
         if (foundIds.Length == 0)
@@ -179,7 +189,7 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
     }
 
     // A person a search found, with their first name and the key it sorts by.
-    private sealed class FoundPerson
+    internal sealed class FoundPerson
     {
         public required Guid Id { get; init; }
 
@@ -192,8 +202,11 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
 
     // Those of the persons who are not living, ordered by the sort key of their first name, then ID.
     private IQueryable<FoundPerson> ShownPersons(IQueryable<Person> persons, Guid[] living) =>
+        ByFirstName(persons.Where(p => !living.Contains(p.Id)));
+
+    // The persons, ordered by the sort key of their first name, then ID.
+    internal IQueryable<FoundPerson> ByFirstName(IQueryable<Person> persons) =>
         from p in persons.AsNoTracking()
-        where !living.Contains(p.Id)
         let first = db.PersonNames.Where(n => n.PersonId == p.Id).OrderBy(n => n.Order).ThenBy(n => n.Id).First()
         orderby first.SortKey, p.Id
         select new FoundPerson { Id = p.Id, Sex = p.Sex, NameAsWritten = first.NameAsWritten, SortKey = first.SortKey };

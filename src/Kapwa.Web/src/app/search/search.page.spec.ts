@@ -276,6 +276,7 @@ describe('SearchPage', () => {
   });
 
   it('says why a choice was refused', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
     const { harness, page } = await openAsked();
 
     me(page)!.click();
@@ -289,6 +290,22 @@ describe('SearchPage', () => {
     expect(cardTitle(page)).toBe('Is this you?');
     expect(me(page)).toBeDefined();
     expect(TestBed.inject(SessionService).user()!.personId).toBeUndefined();
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it('says in a toast why a choice was refused after the card was closed', async () => {
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const { harness, page } = await openAsked();
+
+    me(page)!.click();
+    const choice = await pendingRequest(http, '/api/preferences/self');
+    close(page).click();
+    (await pendingRequest(http, '/api/preferences/self/close-home-card')).flush(null, noContent);
+    choice.flush({ code: 'person_not_found', message: 'That person is no longer in the tree.' }, { status: 404, statusText: 'Not Found' });
+    await settle(harness);
+
+    expect(shown).toHaveBeenCalledExactlyOnceWith('Could not save who you are', 'That person is no longer in the tree.');
+    expect(card(page)).toBeNull();
   });
 
   it('keeps the card when the lists fail and are tried again', async () => {

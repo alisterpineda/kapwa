@@ -1,12 +1,19 @@
 import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
 import { expect, vi } from 'vitest';
 
+/**
+ * How long to wait for a request. The first page a spec opens loads its code first, which can take over Vitest's usual
+ * second on a busy machine. It is below the five seconds a whole test may take, so a request missing at the start of a
+ * test is named in its failure, while one missing later may only show as the test timing out.
+ */
+const patient = { timeout: 4000 };
+
 /** Waits for the one request to `url`, which a guard or a page sends a moment after it starts. */
 export async function pendingRequest(http: HttpTestingController, url: string): Promise<TestRequest> {
   let request!: TestRequest;
   await vi.waitFor(() => {
     request = http.expectOne(url);
-  });
+  }, patient);
   return request;
 }
 
@@ -19,13 +26,14 @@ export async function openRequest(http: HttpTestingController, match: Parameters
     const open = http.match(match).filter((request) => !request.cancelled);
     expect(open.length).toBe(1);
     return open[0];
-  });
+  }, patient);
 }
 
 /** Waits for the search for repositories named like `q` and answers it with one hit per name. The caller draws the result. */
 export async function answerRepositorySearch(http: HttpTestingController, q: string, names: string[]): Promise<void> {
-  const request = await vi.waitFor(() =>
-    http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === q && r.params.get('kind') === 'repository'),
+  const request = await vi.waitFor(
+    () => http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === q && r.params.get('kind') === 'repository'),
+    patient,
   );
   request.flush({
     kind: 'repository',

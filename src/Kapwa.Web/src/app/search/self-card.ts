@@ -71,7 +71,7 @@ export class SelfCard {
   protected readonly shown = computed(() => (this.closed() ? null : this.asked()));
   /** The person the user has said here that they are, once saved. */
   protected readonly chosen = signal<SearchHit | null>(null);
-  /** Why the last choice was refused, or null. */
+  /** Why the last choice was refused, or null. A refusal that comes after the card was closed shows as a toast instead. */
   protected readonly message = signal<string | null>(null);
   /** Whether a choice is being sent. */
   private saving = false;
@@ -108,7 +108,11 @@ export class SelfCard {
       },
       error: (error: unknown) => {
         this.saving = false;
-        this.message.set(writeMessage(error));
+        if (this.closed()) {
+          this.toasts.error('Could not save who you are', writeMessage(error));
+        } else {
+          this.message.set(writeMessage(error));
+        }
       },
     });
   }

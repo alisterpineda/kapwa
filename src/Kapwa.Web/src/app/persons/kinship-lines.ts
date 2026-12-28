@@ -185,10 +185,10 @@ function areCoParents(view: KinshipView, { couple }: KinshipConnectionView): boo
 }
 
 /**
- * How the two are related, as a sentence that ends in the word for it: "Tom Ellis is Grace Hale's" and "first cousin".
- * Of several ways it says the closest two that have a word of their own.
+ * How the two are related, as a sentence that ends in the words for it, one for each way: "Tom Ellis is Grace Hale's" and
+ * "wife", "first cousin". Of several ways it says the closest two that have a word of their own.
  */
-export function kinTitle(view: KinshipView): { start: string; kin: string } {
+export function kinTitle(view: KinshipView): { start: string; kin: string[] } {
   const name = (personId: string) => nameIn(view, personId);
   const person = name(view.personId);
   const other = name(view.otherPersonId);
@@ -198,13 +198,13 @@ export function kinTitle(view: KinshipView): { start: string; kin: string } {
   }
   const [child, ...more] = connection.couple!.children;
   return more.length > 0
-    ? { start: `${person} and ${other} have`, kin: `${more.length + 1} children together` }
-    : { start: `${person} and ${other} are ${name(child.personId)}'s`, kin: 'parents' };
+    ? { start: `${person} and ${other} have`, kin: [`${more.length + 1} children together`] }
+    : { start: `${person} and ${other} are ${name(child.personId)}'s`, kin: ['parents'] };
 }
 
-/** What the other person is to the first, by the closest two ways that have a word of their own: "wife and first cousin". */
-function kinWords(view: KinshipView): string {
-  return joinedList([...new Set(view.connections.map((c) => c.kin))].slice(0, 2));
+/** What the other person is to the first, by the closest two ways that have a word of their own: "wife", "first cousin". */
+function kinWords(view: KinshipView): string[] {
+  return [...new Set(view.connections.map((c) => c.kin))].slice(0, 2);
 }
 
 /** A path as one walk: up from the person to the shared ancestors, and down from them to the other; for two co-parents, by their children. */

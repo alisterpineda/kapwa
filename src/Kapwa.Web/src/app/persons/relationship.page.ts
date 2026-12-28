@@ -8,6 +8,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { Subject, catchError, map, merge, of, tap, throwError } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { listSeparator } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { KinshipView, PersonView, SearchHit, TreePersonView } from '../core/models';
@@ -102,7 +103,7 @@ function pictured(person: PersonView): TreePersonView {
                   <div class="space-y-1.5">
                     <h1 class="text-2xl font-semibold tracking-tight leading-tight wrap-anywhere">
                       @if (answer.title; as title) {
-                        {{ title.start }} <span class="text-primary">{{ title.kin }}</span>
+                        {{ title.start }} @for (kin of title.kin; track kin) {{{ separator($index, $count) }}<span class="text-primary">{{ kin }}</span>}
                       } @else {
                         No relationship found in the tree
                       }
@@ -230,6 +231,7 @@ export class RelationshipPage {
 
   protected readonly pictured = pictured;
   protected readonly personName = personName;
+  protected readonly separator = listSeparator;
 
   constructor() {
     namePageWhenLoaded(this.state, 'personId', personName);

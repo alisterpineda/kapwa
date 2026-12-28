@@ -1,3 +1,4 @@
+import { joinedList } from '../core/labels';
 import { KinshipConnectionView, KinshipLinkView, KinshipStepView, KinshipView, TreePersonView } from '../core/models';
 import { PathLink, PathRow, kinLine, kinReason, kinTitle, layPath, pathStops, wayLabels } from './kinship-lines';
 
@@ -142,7 +143,7 @@ describe('kinTitle', () => {
   const title = (...connections: Partial<KinshipConnectionView>[]) => {
     const views = connections.map((connection) => related('nora', 'mabel', connection));
     const { start, kin } = kinTitle({ ...views[0][0], connections: views.map(([, connection]) => connection) });
-    return `${start} ${kin}`;
+    return `${start} ${joinedList(kin)}`;
   };
 
   it.each<[string, Partial<KinshipConnectionView>[], string]>([

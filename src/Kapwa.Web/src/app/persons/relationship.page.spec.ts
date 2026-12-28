@@ -337,6 +337,8 @@ describe('RelationshipPage', () => {
     });
 
     expect(heading()).toBe("Mabel Whitlock is Nora Ellis's uncle's wife and second cousin");
+    // Each way stands out by itself, and the "and" between them does not.
+    expect([...root().querySelectorAll('h1 .text-primary')].map((e) => e.textContent)).toEqual(["uncle's wife", 'second cousin']);
     const boxes = () => Array.from(root().querySelectorAll('app-kinship-chart app-kin-box'));
     const nameIn = (box: Element) => textOf(box.querySelector('a')!);
     const faded = () => boxes().filter((box) => box.classList.contains('opacity-30')).map(nameIn).sort();

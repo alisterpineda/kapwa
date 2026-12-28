@@ -33,6 +33,8 @@ public class KinshipToolTests(PostgresFixture postgres)
         JsonElement read = await KinshipAsync(grandchild, grandmother);
         JsonElement connection = Assert.Single(read.GetProperty("connections").EnumerateArray());
         Assert.Equal("grandmother", connection.GetProperty("kin").GetString());
+        // A place name comes from a record, so it is not given outside an untrusted object.
+        Assert.All(read.GetProperty("people").EnumerateArray(), p => Assert.False(p.TryGetProperty("birthPlace", out _)));
         Assert.Equal(grandmother, Assert.Single(connection.GetProperty("ancestorIds").EnumerateArray()).GetGuid());
         Assert.Equal(2, connection.GetProperty("toPerson").GetArrayLength());
         Assert.Equal(0, connection.GetProperty("toOther").GetArrayLength());

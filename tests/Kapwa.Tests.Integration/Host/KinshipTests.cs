@@ -52,6 +52,19 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.Equal("first cousin once removed", connection.GetProperty("kin").GetString());
         Assert.Equal(new[] { g1, g2 }.Order(), connection.GetProperty("ancestorIds").EnumerateArray().Select(i => i.GetGuid()).Order());
         Assert.Equal(JsonValueKind.Null, connection.GetProperty("couple").ValueKind);
+        // The grandparents are married, though no way runs through them as a couple.
+        JsonElement grandparents = Assert.Single(answer.GetProperty("couples").EnumerateArray());
+        Assert.Equal(
+            new[] { g1, g2 }.Order(),
+            new[] { grandparents.GetProperty("personId").GetGuid(), grandparents.GetProperty("partnerPersonId").GetGuid() }.Order());
+        Assert.Equal(Vocabulary.Spouse, grandparents.GetProperty("relation").GetString());
+        Assert.False(grandparents.GetProperty("ended").GetBoolean());
+        Assert.True(grandparents.GetProperty("unsourced").GetBoolean());
+        Assert.Equal("grandparents", connection.GetProperty("shared").GetProperty("toPerson").GetString());
+        Assert.Equal("great-grandparents", connection.GetProperty("shared").GetProperty("toOther").GetString());
+        Assert.Equal(
+            new Dictionary<Guid, string?> { [g1] = "grandfather", [g2] = "grandmother", [a] = "mother", [b] = "uncle", [d] = "first cousin" },
+            connection.GetProperty("kinOf").EnumerateObject().ToDictionary(k => Guid.Parse(k.Name), k => k.Value.GetString()));
         Assert.Equal([a, c], StepPeople(connection, "toPerson"));
         Assert.Equal([b, d, e], StepPeople(connection, "toOther"));
         Assert.Equal(
@@ -105,7 +118,20 @@ public class KinshipTests(PostgresFixture postgres)
         await tree.CoupleFactAsync(Vocabulary.Divorce, "1910", divorced.Husband, divorced.Wife, ct);
         await tree.MarriageAsync(separated.Husband, separated.Wife, ct);
         await tree.CoupleFactAsync(Vocabulary.Separation, "1910", separated.Husband, separated.Wife, ct);
-        await tree.LinksAsync(ct, (parents.Husband, child, Vocabulary.Birth, null), (parents.Wife, child, Vocabulary.Birth, null));
+        // Entered with the undated child first and the elder last.
+        Guid younger = await tree.PersonAsync("Younger", "female", ct);
+        Guid elder = await tree.PersonAsync("Elder", "female", ct);
+        foreach ((Guid born, string date) in new[] { (younger, "1905"), (elder, "1901") })
+        {
+            HttpResponseMessage birth = await WebTestClient.SendJsonAsync(
+                tree.Editor, HttpMethod.Post, $"/api/persons/{born}/facts", new { type = Vocabulary.Birth, date }, ct);
+            Assert.Equal(HttpStatusCode.OK, birth.StatusCode);
+        }
+
+        foreach (Guid shared in new[] { child, younger, elder })
+        {
+            await tree.LinksAsync(ct, (parents.Husband, shared, Vocabulary.Birth, null), (parents.Wife, shared, Vocabulary.Birth, null));
+        }
 
         async Task<(string? Kin, JsonElement Couple, JsonElement Answer)> OnlyAsync((Guid Husband, Guid Wife) pair)
         {
@@ -122,7 +148,7 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.Equal(Vocabulary.Spouse, couple.GetProperty("relation").GetString());
         Assert.False(couple.GetProperty("ended").GetBoolean());
         Assert.False(couple.GetProperty("unsourced").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, couple.GetProperty("child").ValueKind);
+        Assert.Empty(couple.GetProperty("children").EnumerateArray());
 
         (kin, couple, _) = await OnlyAsync(divorced);
         Assert.Equal("former wife", kin);
@@ -134,11 +160,13 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.False(couple.GetProperty("ended").GetBoolean());
 
         (kin, couple, JsonElement answer) = await OnlyAsync(parents);
-        Assert.Equal("child's mother", kin);
+        Assert.Equal("co-parent", kin);
+        Assert.Empty(answer.GetProperty("couples").EnumerateArray());
         Assert.Equal(Vocabulary.CoParent, couple.GetProperty("relation").GetString());
         Assert.False(couple.GetProperty("unsourced").GetBoolean());
-        Assert.Equal(child, couple.GetProperty("child").GetProperty("personId").GetGuid());
-        Assert.Equal(2, couple.GetProperty("child").GetProperty("links").GetArrayLength());
+        JsonElement[] children = [.. couple.GetProperty("children").EnumerateArray()];
+        Assert.Equal([elder, younger, child], children.Select(c => c.GetProperty("personId").GetGuid()));
+        Assert.All(children, c => Assert.Equal(2, c.GetProperty("links").GetArrayLength()));
         Assert.Contains(answer.GetProperty("people").EnumerateArray(), p => p.GetProperty("personId").GetGuid() == child);
     }
 

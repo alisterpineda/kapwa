@@ -29,12 +29,61 @@ public static class KinWords
             : $"{Descent(line, partnerSex)}'s {CoupleWord(link.Couple, otherSex)}");
     }
 
+    // What everyone else on a line is to the first person, each by the line itself.
+    public static IReadOnlyDictionary<Guid, string> Along(KinLine line, Guid personId, Guid otherId, Func<Guid, string?> sexOf)
+    {
+        Dictionary<Guid, string> kin = [];
+        KinCoupleLink? ownCouple = line.Couple is { OnPersonSide: true } own ? own : null;
+        string? partnerSex = ownCouple is null ? null : sexOf(ownCouple.Couple.PartnerId);
+
+        void Add(Guid id, IReadOnlyList<KinStep> up, IReadOnlyList<KinStep> down)
+        {
+            if (id != personId && id != otherId)
+            {
+                kin[id] = Of(new KinLine([up.Count > 0 ? id : personId], up, down, line.Half, ownCouple), sexOf(id), partnerSex);
+            }
+        }
+
+        foreach (Guid ancestor in line.AncestorIds)
+        {
+            Add(ancestor, line.ToPerson.Count == 0 ? [] : [TiedTo(line.ToPerson[0], ancestor), .. line.ToPerson.Skip(1)], []);
+        }
+
+        for (int i = 0; i < line.ToPerson.Count; i++)
+        {
+            Add(line.ToPerson[i].PersonId, [.. line.ToPerson.Skip(i + 1)], []);
+        }
+
+        for (int i = 0; i < line.ToOther.Count; i++)
+        {
+            Add(line.ToOther[i].PersonId, line.ToPerson, [.. line.ToOther.Take(i + 1)]);
+        }
+
+        foreach (KinStep child in line.Couple?.Children ?? [])
+        {
+            // The child is the person's own, or the partner's, who stands at the end of the other side.
+            KinCoupleLink link = line.Couple!;
+            kin[child.PersonId] = link.OnPersonSide
+                ? Of(new KinLine([personId], [], [TiedTo(child, personId)], false, null), sexOf(child.PersonId), null)
+                : Of(
+                    line with { ToOther = [.. line.ToOther, TiedTo(child, link.Couple.PartnerId)], Half = line.Half || link.HalfChildren, Couple = null },
+                    sexOf(child.PersonId), null);
+        }
+
+        return kin;
+    }
+
+    // What ancestors so many generations up are, whatever their sex: "grandparents", or "grandparent" for one.
+    public static string Shared(int generations, int count) => Ancestor(generations, null) + (count == 1 ? "" : "s");
+
+    private static KinStep TiedTo(KinStep step, Guid parentId) => step with { Ties = [.. step.Ties.Where(t => t.ParentId == parentId)] };
+
     private static string CoupleWord(KinCouple couple, string? sex)
     {
         string word = couple.Relation switch
         {
             Vocabulary.Spouse => BySex(sex, "husband", "wife", "spouse"),
-            Vocabulary.CoParent => "child's " + BySex(sex, "father", "mother", "other parent"),
+            Vocabulary.CoParent => "co-parent",
             _ => "partner",
         };
         return couple.Ended ? "former " + word : word;

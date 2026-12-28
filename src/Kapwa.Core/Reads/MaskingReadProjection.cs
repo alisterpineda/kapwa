@@ -16,7 +16,7 @@ public class MaskingReadProjection : IReadProjection
             PersonView person => MaskPerson(rules, person),
             PedigreeView pedigree => pedigree with { Slots = [.. pedigree.Slots.Select(s => MaskSlot(rules, s))] },
             DescendantsView descendants => descendants with { Root = MaskDescendant(rules, descendants.Root) },
-            KinshipView kinship => kinship with { People = [.. kinship.People.Select(p => MaskRelated(rules, p))] },
+            KinshipView kinship => kinship with { People = [.. kinship.People.Select(p => MaskKin(rules, p))] },
             TreeSiblingsView siblings => siblings with { Children = [.. siblings.Children.Select(c => MaskTree(rules, c))] },
             PlaceWithFactsView place => MaskPlaceWithFacts(rules, place),
             PlaceFactsResult facts => facts with { Results = MaskPlaceFacts(rules, facts.Results) },
@@ -160,6 +160,12 @@ public class MaskingReadProjection : IReadProjection
     private static TreePersonView MaskTree(AudienceRules rules, TreePersonView person) =>
         rules.MaskedName(person.PersonId) is { } name
             ? person with { Untrusted = new UntrustedName(name.Display), Life = null, BirthPlace = null, PhotoKey = null }
+            : person;
+
+    // A masked person on a line between two others, as a tree box is masked.
+    private static KinshipPersonView MaskKin(AudienceRules rules, KinshipPersonView person) =>
+        rules.MaskedName(person.PersonId) is { } name
+            ? person with { Untrusted = new UntrustedName(name.Display), Life = null, PhotoKey = null }
             : person;
 
     // A pedigree slot of a masked person, as a tree box is masked.

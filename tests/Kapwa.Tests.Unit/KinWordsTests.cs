@@ -56,7 +56,8 @@ public class KinWordsTests
     [InlineData(true, "spouse", false, 0, 0, "female", "female", "wife")]
     [InlineData(true, "spouse", true, 0, 0, "female", "female", "former wife")]
     [InlineData(true, "partner", false, 0, 0, "male", "male", "partner")]
-    [InlineData(true, "co_parent", false, 0, 0, "female", "female", "child's mother")]
+    [InlineData(true, "co_parent", false, 0, 0, "female", "female", "co-parent")]
+    [InlineData(false, "co_parent", false, 3, 1, "female", "male", "great-uncle's co-parent")]
     [InlineData(true, "spouse", false, 1, 0, "male", "female", "father-in-law")]
     [InlineData(false, "spouse", false, 0, 1, "male", "female", "son-in-law")]
     [InlineData(true, "spouse", false, 1, 1, "female", "male", "sister-in-law")]
@@ -70,10 +71,17 @@ public class KinWordsTests
     public void Names_a_couple_at_either_end(
         bool onPersonSide, string relation, bool ended, int up, int down, string otherSex, string partnerSex, string word, bool half = false)
     {
-        KinCoupleLink couple = new(onPersonSide, new KinCouple(Guid.NewGuid(), Guid.NewGuid(), relation, ended), null);
+        KinCoupleLink couple = new(onPersonSide, new KinCouple(Guid.NewGuid(), Guid.NewGuid(), relation, ended), []);
 
         Assert.Equal(word, KinWords.Of(Line(up, down, half: half) with { Couple = couple }, otherSex, partnerSex));
     }
+
+    [Theory]
+    [InlineData(1, 2, "parents")]
+    [InlineData(2, 1, "grandparent")]
+    [InlineData(5, 2, "3× great-grandparents")]
+    public void Names_shared_ancestors_by_their_generation_and_number(int generations, int count, string word) =>
+        Assert.Equal(word, KinWords.Shared(generations, count));
 
     // A line with that many steps on each side; only the steps' number and types matter to the words.
     private static KinLine Line(int up, int down, string type = Vocabulary.Birth, bool half = false)

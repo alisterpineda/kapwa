@@ -9,8 +9,9 @@ public sealed record KinCouple(Guid PersonId, Guid PartnerId, string Relation, b
 // One generation down: the person, and their ties to the person or people one generation up on the line.
 public sealed record KinStep(Guid PersonId, IReadOnlyList<KinTie> Ties);
 
-// The couple at one end of a line. OnPersonSide says which of the two compared is in it; Child is set for co-parents.
-public sealed record KinCoupleLink(bool OnPersonSide, KinCouple Couple, KinStep? Child);
+// The couple at one end of a line. OnPersonSide says which of the two compared is in it; Children are those two co-parents share, none for others.
+// HalfChildren is set when the children and the first person's side meet in the partner alone, and both have another parent recorded.
+public sealed record KinCoupleLink(bool OnPersonSide, KinCouple Couple, IReadOnlyList<KinStep> Children, bool HalfChildren = false);
 
 // One way two people are related. The steps run down from AncestorIds, to each of the two or to the partner of the one a couple joins on.
 // In a direct line AncestorIds is the elder of the two alone, whose own side has no steps.
@@ -51,6 +52,7 @@ public static class Kinships
         .. lines
             .OrderBy(Length)
             .ThenBy(l => l.Couple is not null)
+            .ThenBy(l => l.Half)
             .ThenBy(l => Steps(l).SelectMany(s => s.Ties).Sum(t => Rank(t.Type)))
             .ThenBy(l => l.AncestorIds[0]),
     ];
@@ -59,15 +61,13 @@ public static class Kinships
     private static int Length(KinLine line) => line.ToPerson.Count + line.ToOther.Count + line.Couple switch
     {
         null => 0,
-        { Child: null } => 1,
+        { Children.Count: 0 } => 1,
         _ => 2,
     };
 
-    private static IEnumerable<KinStep> Steps(KinLine line)
-    {
-        IEnumerable<KinStep> steps = line.ToPerson.Concat(line.ToOther);
-        return line.Couple?.Child is KinStep child ? steps.Append(child) : steps;
-    }
+    // Of the children two co-parents share the first alone, so that having more does not count against a line.
+    private static IEnumerable<KinStep> Steps(KinLine line) =>
+        line.ToPerson.Concat(line.ToOther).Concat(line.Couple?.Children.Take(1) ?? []);
 
     // Step, foster and guardian ties, which join only a parent and their own child.
     private static IEnumerable<KinLine> Direct(List<KinTie> ties, Guid personId, Guid otherId) =>
@@ -89,7 +89,7 @@ public static class Kinships
         {
             Guid self = onPersonSide ? personId : otherId;
             Guid across = onPersonSide ? otherId : personId;
-            foreach ((KinCouple couple, KinStep? child) in CouplesOf(graph, self, couples))
+            foreach ((KinCouple couple, IReadOnlyList<KinStep> children) in CouplesOf(graph, self, couples))
             {
                 IEnumerable<KinLine> lines;
                 if (couple.PartnerId != across)
@@ -106,7 +106,10 @@ public static class Kinships
                 {
                     if (!line.AncestorIds.Contains(self) && !Steps(line).Any(s => s.PersonId == self))
                     {
-                        yield return line with { Couple = new KinCoupleLink(onPersonSide, couple, child) };
+                        // Down from the partner to the person's own side, and to the children: two sides that meet in the partner alone.
+                        bool half = !onPersonSide && line.ToOther.Count == 0 && line.ToPerson.Count > 0 && children.Count > 0
+                            && graph.ParentsOf[line.ToPerson[0].PersonId].Count() > 1;
+                        yield return line with { Couple = new KinCoupleLink(onPersonSide, couple, children, half) };
                     }
                 }
             }
@@ -114,25 +117,30 @@ public static class Kinships
     }
 
     // The couples given for a person, and the other parents of their children whom no couple is given for.
-    private static IEnumerable<(KinCouple Couple, KinStep? Child)> CouplesOf(Graph graph, Guid personId, List<KinCouple> couples)
+    private static IEnumerable<(KinCouple Couple, IReadOnlyList<KinStep> Children)> CouplesOf(Graph graph, Guid personId, List<KinCouple> couples)
     {
         HashSet<Guid> partners = [];
         foreach (IGrouping<Guid, KinCouple> couple in couples.Where(c => c.PersonId == personId).GroupBy(c => c.PartnerId))
         {
             partners.Add(couple.Key);
-            yield return (couple.Last(), null);
+            yield return (couple.Last(), []);
         }
 
+        List<(Guid Partner, KinStep Child)> shared = [];
         foreach (Guid child in graph.ChildrenOf[personId].Select(t => t.ChildId))
         {
             foreach (Guid partner in graph.ParentsOf[child].Select(t => t.ParentId))
             {
-                if (partner != personId && partners.Add(partner))
+                if (partner != personId && !partners.Contains(partner))
                 {
-                    KinStep step = new(child, [.. graph.ParentsOf[child].Where(t => t.ParentId == personId || t.ParentId == partner)]);
-                    yield return (new KinCouple(personId, partner, Vocabulary.CoParent, false), step);
+                    shared.Add((partner, new KinStep(child, [.. graph.ParentsOf[child].Where(t => t.ParentId == personId || t.ParentId == partner)])));
                 }
             }
+        }
+
+        foreach (IGrouping<Guid, KinStep> partner in shared.GroupBy(s => s.Partner, s => s.Child))
+        {
+            yield return (new KinCouple(personId, partner.Key, Vocabulary.CoParent, false), [.. partner]);
         }
     }
 

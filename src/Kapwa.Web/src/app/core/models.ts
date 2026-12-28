@@ -268,18 +268,34 @@ export interface RelatedPersonView {
 export interface KinshipView {
   personId: string;
   otherPersonId: string;
-  people: RelatedPersonView[];
+  people: TreePersonView[];
   connections: KinshipConnectionView[];
+  /** Every couple recorded among the people, on a way or not, each once. */
+  couples: KinshipPartnersView[];
   more: number;
 }
 
-/** One way the two are related: `kin` is what the other person is to the person, such as "great-uncle's wife". */
+export interface KinshipPartnersView {
+  personId: string;
+  partnerPersonId: string;
+  relation: 'spouse' | 'partner';
+  ended: boolean;
+  unsourced: boolean;
+}
+
+/**
+ * One way the two are related: `kin` is what the other person is to the person, such as "great-uncle's wife", and
+ * `kinOf` says the same, by ID, of everyone else on the way. `shared` is what the ancestors the two share are to each of
+ * them, such as "grandparents"; null in a direct line or through a couple.
+ */
 export interface KinshipConnectionView {
   kin: string;
   ancestorIds: string[];
   toPerson: KinshipStepView[];
   toOther: KinshipStepView[];
   couple: KinshipCoupleView | null;
+  kinOf: Record<string, string>;
+  shared: { toPerson: string; toOther: string } | null;
 }
 
 /** One generation down: the person, and their links to the person or people one generation up. */
@@ -298,7 +314,7 @@ export interface KinshipLinkView {
 
 /**
  * The couple at one end. `side` says which of the two is in it, and `partnerPersonId` is who the steps lead to there.
- * `child` is the child two co-parents share, null for spouses and partners.
+ * `children` are those two co-parents share, the eldest first; empty for spouses and partners.
  */
 export interface KinshipCoupleView {
   side: 'person' | 'other';
@@ -306,7 +322,7 @@ export interface KinshipCoupleView {
   relation: 'spouse' | 'partner' | 'co_parent';
   ended: boolean;
   unsourced: boolean;
-  child: KinshipStepView | null;
+  children: KinshipStepView[];
 }
 
 /** The dates of a person's preferred birth and death facts; null when neither has a date. */

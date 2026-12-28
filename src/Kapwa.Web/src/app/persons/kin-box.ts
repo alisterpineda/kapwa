@@ -1,0 +1,44 @@
+import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TreePersonView } from '../core/models';
+import { sexEdge } from '../tree/sex-edge';
+import { TreeAvatar } from '../tree/tree-avatar';
+import { KinAbout } from './kin-about';
+import { KinLine } from './kinship-lines';
+import { relatedName } from './person-lines';
+
+/** A person's box on a kinship chart, drawn as one in the tree is: their photo, name and a line about them. The name links to their page. */
+@Component({
+  selector: 'app-kin-box',
+  imports: [RouterLink, KinAbout, TreeAvatar],
+  host: { class: 'block' },
+  template: `
+    <div class="kin-box flex h-full items-center gap-2.5 overflow-hidden rounded-lg border border-l-4 px-2.5 {{ look() }}">
+      @if (photo()) {
+        <app-tree-avatar [person]="person()" />
+      }
+      <div class="min-w-0 wrap-anywhere">
+        <a class="line-clamp-2 text-sm font-semibold leading-5 no-underline hover:underline" [attr.title]="name()" [routerLink]="['/persons', person().personId]">{{ name() }}</a>
+        @if (line(); as line) {
+          <app-kin-about class="block" [line]="line" [stacked]="true" />
+        }
+        @if (tie(); as tie) {
+          <span class="sr-only">{{ tie }}</span>
+        }
+      </div>
+    </div>
+  `,
+})
+export class KinBox {
+  readonly person = input.required<TreePersonView>();
+  readonly line = input<KinLine | null>(null);
+  /** Whether there is room for their photo. */
+  readonly photo = input(true);
+  /** Whose child or partner they are on the chart, for a screen reader. */
+  readonly tie = input<string | null>(null);
+  /** Whether this is one of the two people compared, which tints the box. */
+  readonly compared = input(false);
+
+  protected readonly name = computed(() => relatedName(this.person()));
+  protected readonly look = computed(() => (this.compared() ? 'border-primary bg-primary/10' : `bg-card ${sexEdge(this.person().sex)}`));
+}

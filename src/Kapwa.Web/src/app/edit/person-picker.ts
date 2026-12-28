@@ -11,6 +11,7 @@ import { NewPerson, SearchHit } from '../core/models';
 import { hitDetails } from '../persons/person-lines';
 import type { PersonToName } from './new-citation-dialog';
 import { PersonForm } from './person-form';
+import { PersonHit } from './person-hit';
 import { PickerSearch } from './picker-search';
 import { SearchList, highlightFirstAnswer } from './search-list';
 
@@ -26,7 +27,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-person-picker',
-  imports: [NgIcon, HlmAutocompleteImports, HlmButton, HlmFieldImports, PersonForm],
+  imports: [NgIcon, HlmAutocompleteImports, HlmButton, HlmFieldImports, PersonForm, PersonHit],
   providers: [provideIcons({ lucidePlus, lucideUser, lucideX })],
   host: { class: 'block' },
   template: `
@@ -75,19 +76,11 @@ let nextId = 0;
                     @for (option of options(); track $index) {
                       <hlm-autocomplete-item [value]="option" [disabled]="pending()" class="items-start">
                         <ng-icon [name]="option.kind === 'new' ? 'lucidePlus' : 'lucideUser'" size="16" class="text-muted-foreground mt-0.5" aria-hidden="true" />
-                        <span class="grid min-w-0">
-                          @if (option.kind === 'new') {
-                            <span>Add “{{ typed() }}” as a new person</span>
-                          } @else {
-                            <span>{{ nameOf(option.hit) }}</span>
-                            @if (option.hit.untrusted.writtenAs; as writtenAs) {
-                              <span class="also-written text-muted-foreground text-xs">also written {{ writtenAs }}</span>
-                            }
-                            @if (detailsOf(option.hit); as line) {
-                              <span class="text-muted-foreground text-xs">{{ line }}</span>
-                            }
-                          }
-                        </span>
+                        @if (option.kind === 'new') {
+                          <span>Add “{{ typed() }}” as a new person</span>
+                        } @else {
+                          <app-person-hit [hit]="option.hit" />
+                        }
                       </hlm-autocomplete-item>
                     }
                   </div>

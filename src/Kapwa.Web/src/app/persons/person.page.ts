@@ -113,6 +113,12 @@ export class PersonPage {
     return read?.person === person && read.selfId === selfId && read.kin ? { text: `Your ${read.kin}`, link: true } : null;
   });
 
+  /** Whom the Relationship button compares: the user with the person shown, or that person with nobody yet when the user is not known. */
+  protected readonly comparing = computed(() => {
+    const { person, selfId } = this.kinAsked();
+    return selfId && selfId !== person?.id ? { from: selfId, to: person?.id } : { from: person?.id, to: undefined };
+  });
+
   private readonly viewParam = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly fragment = toSignal(this.route.fragment, { requireSync: true });
   /** Whether the facts and relationships show by citation: asked for in the address, unless the address names an element of Life. */

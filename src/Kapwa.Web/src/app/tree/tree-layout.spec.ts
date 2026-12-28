@@ -1,4 +1,5 @@
 import { PedigreeSlotView, TreePersonView } from '../core/models';
+import { Stretch, walk } from '../testing/line-path';
 import { descendant, spouseCouple } from '../testing/tree';
 import { PersonNode, TreeBand, TreeLink, TreeNode, layoutTree, narrowSizes, wideSizes } from './tree-layout';
 
@@ -11,7 +12,6 @@ const siblingsGap = 14;
 function slot(number: number, sex = number % 2 === 0 ? 'male' : 'female', parentsBeyond = false): PedigreeSlotView {
   return { number, personId: `p${number}`, sex, moreParents: 0, untrusted: { nameAsWritten: `P${number}` }, parentsBeyond };
 }
-
 
 function slots(...numbers: number[]): Map<number, PedigreeSlotView> {
   return new Map(numbers.map((n) => [n, slot(n)]));
@@ -35,35 +35,6 @@ function overlaps(a: TreeNode | TreeBand, b: TreeNode | TreeBand): boolean {
 
 /** The keys of the boxes standing in a band, sorted. */
 const inBand = (nodes: readonly TreeNode[], band: TreeBand) => nodes.filter((n) => overlaps(n, band)).map((n) => n.key).sort();
-
-interface Stretch {
-  upright: boolean;
-  /** The x of an upright stretch, the y of a level one. */
-  at: number;
-  from: number;
-  to: number;
-}
-
-/** The straight stretches a link draws, and every point its path reaches. */
-function walk(path: string): { stretches: Stretch[]; points: { x: number; y: number }[] } {
-  const stretches: Stretch[] = [];
-  const points: { x: number; y: number }[] = [];
-  let x = 0;
-  let y = 0;
-  for (const [, command, a, b] of path.matchAll(/([MHV])(-?[\d.]+)(?:,(-?[\d.]+))?/g)) {
-    if (command === 'M') {
-      [x, y] = [Number(a), Number(b)];
-    } else if (command === 'H') {
-      stretches.push({ upright: false, at: y, from: Math.min(x, Number(a)), to: Math.max(x, Number(a)) });
-      x = Number(a);
-    } else {
-      stretches.push({ upright: true, at: x, from: Math.min(y, Number(a)), to: Math.max(y, Number(a)) });
-      y = Number(a);
-    }
-    points.push({ x, y });
-  }
-  return { stretches, points };
-}
 
 /** The straight stretches of every link, each with its link's key. */
 function stretchesOf(links: readonly TreeLink[]): (Stretch & { key: string })[] {

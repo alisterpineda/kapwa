@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Reads;
 using Kapwa.Core.Services;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -291,6 +292,10 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
                     await writes.CreateRelationshipAsync(pedro, ana, Vocabulary.Birth, null, 0, null, token);
                     await writes.CreateRelationshipAsync(ana, carla, Vocabulary.Birth, null, 0, null, token);
                     await writes.CreateRelationshipAsync(dan, carla, Vocabulary.Birth, null, 0, null, token);
+                    foreach (Guid pictured in new[] { pedro, ana })
+                    {
+                        await writes.SetPersonPhotoAsync(pictured, new string('a', 64), null, null, new PhotoFrameView(0, 0, 1, 1), token);
+                    }
                 },
                 ct);
         }
@@ -310,13 +315,20 @@ public class LivingPeopleChartTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, people[ana].GetProperty("life").ValueKind);
         Assert.Equal("Living Santos", people[carla].GetProperty("untrusted").GetProperty("nameAsWritten").GetString());
         Assert.Equal(JsonValueKind.Null, people[carla].GetProperty("life").ValueKind);
+        Assert.Equal(JsonValueKind.Null, people[ana].GetProperty("photoKey").ValueKind);
         Assert.NotEqual(JsonValueKind.Null, people[pedro].GetProperty("life").ValueKind);
+        Assert.Equal(new string('a', 64), people[pedro].GetProperty("photoKey").GetString());
 
         // A couple of two masked people is not used; with a child they are linked through the child.
         Assert.Empty(await KinAsync(guestWeb, eva, finn));
         Assert.Equal(["husband"], await KinAsync(adminWeb, eva, finn));
-        Assert.Equal(["child's father"], await KinAsync(guestWeb, ana, dan));
+        Assert.Equal(["co-parent"], await KinAsync(guestWeb, ana, dan));
         Assert.Equal(["husband"], await KinAsync(adminWeb, ana, dan));
+
+        async Task<int> CouplesAsync(HttpClient web) =>
+            (await WebTestClient.GetOkAsync(web, $"/api/persons/{ana}/kinship?to={dan}", ct)).GetProperty("couples").GetArrayLength();
+        Assert.Equal(0, await CouplesAsync(guestWeb));
+        Assert.Equal(1, await CouplesAsync(adminWeb));
 
         // One of the two is not masked.
         Assert.Equal(["wife"], await KinAsync(guestWeb, pedro, rosa));

@@ -1,6 +1,7 @@
 import { HierarchyNode, HierarchyPointNode, hierarchy, tree } from 'd3-hierarchy';
 import { DescendantView, DescentFamilyView, PedigreeSlotView, TreePersonView } from '../core/models';
 import type { Area } from './pan-zoom';
+import { shiftPath } from './shift-path';
 import { canExpandUp, familyKey, offersSiblings } from './tree-data';
 import { AddAction, addActionsFor, ancestorName, descendantName, partnerName, siblingName } from './tree-lines';
 
@@ -630,7 +631,7 @@ export function layoutTree(
   return {
     nodes,
     bands,
-    links: links.map((l) => ({ ...l, path: shift(l.path, -minX, -minY) })),
+    links: links.map((l) => ({ ...l, path: shiftPath(l.path, -minX, -minY) })),
     width: bounds.width + 2 * padding,
     height: bounds.height + 2 * padding,
     root,
@@ -690,16 +691,6 @@ function familyToggles(node: DescendantView, { family, partners, middle }: Branc
   }
   const toggle = branchToggle('down', node.person, !family.closed, { x: -toggleReach, y: boxHeight / 2 + middle - partners[0] });
   return [{ ...toggle, family: { key: familyKey(node.person, family), coParents: family.coParents } }];
-}
-
-/** Moves every absolute coordinate in path data made of M, H and V commands, as `fork` makes. */
-function shift(path: string, dx: number, dy: number): string {
-  return path.replace(/([MHV])(-?[\d.]+)(?:,(-?[\d.]+))?/g, (_, command: string, a: string, b?: string) => {
-    if (command === 'M') {
-      return `M${Number(a) + dx},${Number(b) + dy}`;
-    }
-    return command === 'H' ? `H${Number(a) + dx}` : `V${Number(a) + dy}`;
-  });
 }
 
 /** Where a box's toggles stand, so the chart has room for the ones past its outermost boxes. */

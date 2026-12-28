@@ -132,7 +132,7 @@ public class KinshipsTests
         KinLine uncles = Assert.Single(Find(P, T, family, couples));
         Assert.False(uncles.Couple!.OnPersonSide);
         Assert.Equal(U, uncles.Couple.Couple.PartnerId);
-        Assert.Null(uncles.Couple.Child);
+        Assert.Empty(uncles.Couple.Children);
         Assert.Equal([Z], uncles.AncestorIds);
         Assert.Equal([U], People(uncles.ToOther));
 
@@ -174,12 +174,17 @@ public class KinshipsTests
 
         KinLine unwed = Assert.Single(Find(F, M, parents));
         Assert.Equal(Vocabulary.CoParent, unwed.Couple!.Couple.Relation);
-        Assert.Equal(P, unwed.Couple.Child!.PersonId);
-        Assert.Equal([F, M], unwed.Couple.Child.Ties.Select(t => t.ParentId));
+        KinStep child = Assert.Single(unwed.Couple.Children);
+        Assert.Equal(P, child.PersonId);
+        Assert.Equal([F, M], child.Ties.Select(t => t.ParentId));
+
+        // Q is a child of both too, and X of the father alone.
+        KinLine two = Assert.Single(Find(F, M, [.. parents, Tie(F, Q, order: 1), Tie(M, Q), Tie(F, X, order: 2)]));
+        Assert.Equal([P, Q], People(two.Couple!.Children));
 
         KinLine wed = Assert.Single(Find(F, M, parents, Spouses(F, M), Spouses(M, F)));
         Assert.Equal(Vocabulary.Spouse, wed.Couple!.Couple.Relation);
-        Assert.Null(wed.Couple.Child);
+        Assert.Empty(wed.Couple.Children);
     }
 
     [Fact]
@@ -191,6 +196,67 @@ public class KinshipsTests
         Assert.Equal(
             [Vocabulary.Adopted, Vocabulary.Foster, Vocabulary.Guardian],
             lines.Select(l => Assert.Single(Assert.Single(l.ToPerson.Concat(l.ToOther)).Ties).Type));
+    }
+
+    [Fact]
+    public void Says_what_everyone_on_a_line_is_to_the_first_person()
+    {
+        // F and M are C1's and C2's parents. C1 adopted P; C2 is Q's parent, and Q is married to W. P is married to S, SF's child.
+        List<KinTie> family =
+        [
+            Tie(F, C1), Tie(M, C1, order: 1), Tie(F, C2), Tie(M, C2, order: 1),
+            Tie(C1, P, Vocabulary.Adopted), Tie(C2, Q), Tie(SF, S),
+        ];
+        KinCouple[] couples = [Spouses(P, S), Spouses(S, P), Spouses(W, Q)];
+
+        Assert.Equal(
+            new() { [F] = "grandfather", [M] = "grandmother", [C1] = "adoptive father", [C2] = "aunt" },
+            Along(P, Q, family));
+        Assert.Equal(
+            new() { [F] = "grandfather", [M] = "grandmother", [C1] = "adoptive father", [C2] = "aunt", [Q] = "first cousin" },
+            Along(P, W, family, couples));
+        Assert.Equal(new() { [S] = "wife" }, Along(P, SF, family, couples));
+        Assert.Equal(new() { [C2] = "daughter" }, Along(F, Q, family));
+        Assert.Empty(Along(P, S, family, couples));
+    }
+
+    [Fact]
+    public void Says_what_the_child_two_co_parents_share_is_to_the_first_person()
+    {
+        // P and Q have the child X. C1 is P's parent and Z's.
+        List<KinTie> family = [Tie(P, X), Tie(Q, X), Tie(C1, P), Tie(C1, Z)];
+
+        Assert.Equal(new() { [X] = "child" }, Along(P, Q, family));
+        Assert.Equal(new() { [X] = "child", [C2] = "daughter" }, Along(P, Q, [.. family, Tie(P, C2), Tie(Q, C2)]));
+        Assert.Equal(new() { [C1] = "father", [P] = "sibling", [X] = "sibling's child" }, Along(Z, Q, family));
+        // Z and X share C1 alone, and both have another parent; so do Z's child R and X.
+        List<KinTie> halves = [Tie(C1, X), Tie(Q, X), Tie(C1, Z), Tie(M, Z, order: 1), Tie(Z, R)];
+        Assert.Equal(new() { [C1] = "father", [X] = "half-sibling" }, Along(Z, Q, halves));
+        Assert.Equal(new() { [C1] = "grandfather", [Z] = "parent", [X] = "parent's half-sibling" }, Along(R, Q, halves));
+        Assert.Equal(new() { [Q] = "co-parent", [X] = "child" }, Along(P, R, [.. family, Tie(R, Q)]));
+    }
+
+    private static Dictionary<Guid, string> Along(Guid person, Guid other, IEnumerable<KinTie> ties, params KinCouple[] couples)
+    {
+        Dictionary<Guid, string> sexes = new()
+        {
+            [F] = Vocabulary.Male, [M] = Vocabulary.Female, [C1] = Vocabulary.Male, [C2] = Vocabulary.Female, [S] = Vocabulary.Female,
+        };
+        return new(KinWords.Along(Assert.Single(Find(person, other, ties, couples)), person, other, sexes.GetValueOrDefault));
+    }
+
+    [Fact]
+    public void Puts_a_full_relation_before_a_half_one_as_far_away()
+    {
+        // P and Q are half first cousins through F by birth, and first cousins through G and H, who adopted W.
+        List<KinTie> family =
+        [
+            Tie(F, C1), Tie(M, C1, order: 1), Tie(F, C2), Tie(Z, C2, order: 1), Tie(C1, P), Tie(C2, Q),
+            Tie(G, W, Vocabulary.Adopted), Tie(H, W, Vocabulary.Adopted, order: 1), Tie(G, V), Tie(H, V, order: 1),
+            Tie(W, P, order: 1), Tie(V, Q, order: 1),
+        ];
+
+        Assert.Equal([false, true], Find(P, Q, family).Select(l => l.Half));
     }
 
     private static KinCouple Spouses(Guid person, Guid partner) => new(person, partner, Vocabulary.Spouse, false);

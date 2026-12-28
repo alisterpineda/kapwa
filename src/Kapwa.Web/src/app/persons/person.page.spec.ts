@@ -336,7 +336,8 @@ describe('PersonPage', () => {
     personId: 'p9',
     otherPersonId: personId,
     people: [],
-    connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null }] : [],
+    connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null }] : [],
+    couples: [],
     more: 0,
   });
 
@@ -358,6 +359,8 @@ describe('PersonPage', () => {
 
     expect(textOf(kinLine()!)).toBe('Your great-grandfather');
     expect(kinLine()!.querySelector('a')!.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
+    const button = Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Relationship')!;
+    expect(button.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
     expect(kinLine()!.previousElementSibling!.classList).toContain('life-line');
     expect(kinLine()!.nextElementSibling!.classList).toContain('identity');
 

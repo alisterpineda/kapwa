@@ -1,72 +1,71 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { HlmBadge } from '@spartan-ng/helm/badge';
-import { HlmItemImports } from '@spartan-ng/helm/item';
-import { KinshipConnectionView, KinshipView, RelatedPersonView } from '../core/models';
-import { pathColumns } from './kinship-lines';
-import { joinKnown, lifeYears, relatedName } from './person-lines';
+import { KinshipConnectionView, KinshipView, TreePersonView } from '../core/models';
+import { TreeAvatar } from '../tree/tree-avatar';
+import { KinAbout } from './kin-about';
+import { KinMarks } from './kin-marks';
+import { KinLine, isCompared, kinLine, layPath, pathStops } from './kinship-lines';
+import { relatedName } from './person-lines';
 
 /**
- * The path of one connection, running down from the shared ancestors in one box to the two people in a column each.
- * Between two boxes stands what the lower person is to the upper one, with what that link rests on.
+ * The path of one connection as a walk from the one person to the other, a person to a row, for a phone, which has no
+ * room for the chart. A line is dashed where the link it stands for has no citation. A couple stands on a band, as on
+ * the chart, with no line between them.
  */
 @Component({
   selector: 'app-kinship-path',
-  imports: [NgTemplateOutlet, RouterLink, HlmBadge, HlmItemImports],
-  host: { class: 'block max-w-xl' },
+  imports: [RouterLink, KinAbout, KinMarks, TreeAvatar],
+  host: { class: 'block' },
   template: `
-    <div class="flex justify-center">
-      <div hlmItem variant="outline" size="sm" class="top w-fit max-w-full justify-center gap-x-6" [class]="compared(path().top) ? 'border-primary bg-primary/10' : ''">
-        @for (person of path().top; track person.personId) {
-          <ng-container *ngTemplateOutlet="named; context: { $implicit: person }" />
-        }
-      </div>
-    </div>
-    <div class="grid items-start gap-x-3" [class]="path().columns.length > 1 ? 'grid-cols-2' : 'grid-cols-[minmax(0,1fr)]'">
-      @for (rows of path().columns; track $index) {
-        <div class="column flex min-w-0 flex-col items-center">
-          @for (row of rows; track row.person.personId) {
-            <div class="link max-w-full py-1.5 text-center text-xs text-muted-foreground wrap-anywhere">
-              {{ linkText(row.word, row.marks) }}
-              @if (row.challenged) {
-                {{ ' ' }}<span hlmBadge variant="outline" class="h-auto max-w-full whitespace-normal">{{ row.challenged }}</span>
+    <ol>
+      @for (stop of stops(); track $index) {
+        <li>
+          <div class="grid gap-2" [class]="stop.couple || areCouple(stop.people) ? 'couple -mx-1.5 rounded-[14px] bg-muted-foreground/7 p-1.5 dark:bg-muted-foreground/12' : ''">
+            @for (person of stop.people; track person.personId) {
+              @if ($index > 0 && stop.couple; as couple) {
+                <div class="couple-word flex flex-wrap items-center gap-2 pl-[52px] text-sm text-muted-foreground">
+                  <span class="mr-auto">{{ couple.text }}</span>
+                  <app-kin-marks [marks]="couple.marks" />
+                </div>
               }
-            </div>
-            <div hlmItem variant="outline" size="sm" class="w-fit max-w-full justify-center" [class]="compared([row.person]) ? 'border-primary bg-primary/10' : ''">
-              <ng-container *ngTemplateOutlet="named; context: { $implicit: row.person }" />
+              <div class="flex items-center gap-3">
+                <span class="flex rounded-full" [class]="compared(person) ? 'ring-2 ring-primary' : ''"><app-tree-avatar [person]="person" size="lg" /></span>
+                <div class="min-w-0 wrap-anywhere">
+                  <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', person.personId]">{{ name(person) }}</a>
+                  <app-kin-about class="block" [line]="about(person)" />
+                </div>
+              </div>
+            }
+          </div>
+          @if (stop.next; as next) {
+            <div class="next ml-[19px] flex flex-wrap items-center gap-2 border-l py-3 pl-8 text-sm text-muted-foreground {{ next.cited ? 'border-muted-foreground/50' : 'border-dashed border-warning' }}">
+              <span class="mr-auto">{{ next.text }}</span>
+              <app-kin-marks [marks]="next.marks" />
             </div>
           }
-        </div>
+        </li>
       }
-    </div>
-
-    <ng-template #named let-person>
-      <div class="min-w-0 max-w-full text-center wrap-anywhere">
-        <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', person.personId]">{{ name(person) }}</a>
-        @if (lifeYears(person.life); as years) {
-          <div class="text-xs text-muted-foreground">{{ years }}</div>
-        }
-      </div>
-    </ng-template>
+    </ol>
   `,
 })
 export class KinshipPath {
   readonly view = input.required<KinshipView>();
   readonly connection = input.required<KinshipConnectionView>();
 
-  protected readonly path = computed(() => pathColumns(this.view(), this.connection()));
-
+  protected readonly stops = computed(() => pathStops(layPath(this.view(), this.connection())));
   protected readonly name = relatedName;
-  protected readonly lifeYears = lifeYears;
 
-  /** Whether a box holds one of the two compared, which tints it. */
-  protected compared(people: RelatedPersonView[]): boolean {
-    const view = this.view();
-    return people.some((p) => p.personId === view.personId || p.personId === view.otherPersonId);
+  protected about(person: TreePersonView): KinLine {
+    return kinLine(this.view(), person, this.connection());
   }
 
-  protected linkText(word: string, marks: string[]): string {
-    return joinKnown([word, ...marks]);
+  /** Whether a stop is of two people recorded as a couple, whom a band shows as such, as on the chart. */
+  protected areCouple(people: TreePersonView[]): boolean {
+    const [first, second, ...more] = people.map((p) => p.personId);
+    return more.length === 0 && this.view().couples.some((c) => [c.personId, c.partnerPersonId].includes(first) && [c.personId, c.partnerPersonId].includes(second));
+  }
+
+  protected compared(person: TreePersonView): boolean {
+    return isCompared(this.view(), person);
   }
 }

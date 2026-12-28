@@ -30,7 +30,7 @@ function optionElements(root: ParentNode): HTMLElement[] {
   return list ? Array.from(document.getElementById(list)?.querySelectorAll<HTMLElement>('[role="option"]') ?? []) : [];
 }
 
-const lines = (option: Element) => Array.from(option.querySelectorAll('span.grid > span')).map(text);
+const lines = (option: Element) => Array.from(option.querySelectorAll(':scope > span, app-person-hit > span')).map(text);
 
 /** Each option's lines, joined by a bar. */
 export function personOptions(root: ParentNode): string[] {

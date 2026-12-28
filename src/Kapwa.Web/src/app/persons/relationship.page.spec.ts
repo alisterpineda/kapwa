@@ -5,16 +5,16 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { KinshipConnectionView, KinshipStepView, KinshipView, PersonView, RelatedPersonView } from '../core/models';
-import { findButton } from '../testing/dialog';
+import { KinshipConnectionView, KinshipStepView, KinshipView, PersonView, SearchHit, TreePersonView } from '../core/models';
+import { commandItems, findButton } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 import { personView } from '../testing/person';
-import { choosePersonOption, personHit, personOptions, searchPeople } from '../testing/person-picker';
+import { personHit } from '../testing/person-picker';
 
 const nora = personView('p1', 'Nora Ellis');
 const mabel = personView('p2', 'Mabel Whitlock');
 
-function related(personId: string, name: string): RelatedPersonView {
+function related(personId: string, name: string): TreePersonView {
   return { personId, sex: 'female', untrusted: { nameAsWritten: name }, life: null };
 }
 
@@ -26,7 +26,8 @@ function kinship(personId: string, otherPersonId: string, kin: string | null): K
     personId,
     otherPersonId,
     people: [related(personId, names[personId]), related(otherPersonId, names[otherPersonId])],
-    connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null }] : [],
+    connections: kin ? [way(kin)] : [],
+    couples: [],
     more: 0,
   };
 }
@@ -50,13 +51,13 @@ function step(personId: string, ...parents: string[]): KinshipStepView {
 }
 
 function way(kin: string, more: Partial<KinshipConnectionView> = {}): KinshipConnectionView {
-  return { kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, ...more };
+  return { kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, ...more };
 }
 
 /** The answer for p1 and p2 with these connections, everyone in the family named. */
 function ways(connections: KinshipConnectionView[], more = 0): KinshipView {
   const people = Object.entries(family).map(([id, name]) => related(id, name));
-  return { personId: 'p1', otherPersonId: 'p2', people, connections, more };
+  return { personId: 'p1', otherPersonId: 'p2', people, connections, couples: [], more };
 }
 
 describe('RelationshipPage', () => {
@@ -80,17 +81,47 @@ describe('RelationshipPage', () => {
     harness.detectChanges();
   }
 
+  const slot = (which: 'person' | 'other') => root().querySelector<HTMLElement>(`app-person-slot.${which}`)!;
+  /** Who stands in a slot, or null while it asks for someone. */
+  const inSlot = (which: 'person' | 'other') => {
+    const name = slot(which).querySelector('.slot-name');
+    return name ? textOf(name) : null;
+  };
+  const swapButton = () => root().querySelector<HTMLButtonElement>('button.swap')!;
+
+  /** Opens a slot's list. */
+  async function change(which: 'person' | 'other'): Promise<void> {
+    slot(which).querySelector<HTMLButtonElement>('button.slot')!.click();
+    await draw();
+  }
+
+  /** Types into the open slot's search, which answers with these hits. */
+  async function search(q: string, hits: SearchHit[]): Promise<void> {
+    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    box.value = q;
+    box.dispatchEvent(new Event('input'));
+    const request = await openRequest(http, (r) => r.url === '/api/search' && r.params.get('q') === q);
+    request.flush({ kind: 'person', truncated: false, results: hits });
+    await draw();
+  }
+
+  /** Clicks the choice with this text. */
+  async function pick(text: string): Promise<void> {
+    commandItems().find((choice) => textOf(choice) === text)!.click();
+    await draw();
+  }
+
   /** Opens `address` as a viewer, up to the read of p1. */
-  async function visit(address: string): Promise<void> {
+  async function visit(address: string, selfId: string | null = null): Promise<void> {
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl(address);
-    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'viewer', role: 'viewer' });
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'viewer', role: 'viewer', personId: selfId });
     await navigation;
   }
 
   /** Opens the relationship page of p1 at `address` and answers the read of p1 with `answer`. */
-  async function open(address = '/persons/p1/relationship', answer: PersonView = nora): Promise<void> {
-    await visit(address);
+  async function open(address = '/persons/p1/relationship', answer: PersonView = nora, selfId: string | null = null): Promise<void> {
+    await visit(address, selfId);
     (await pendingRequest(http, '/api/persons/p1')).flush(answer);
     await draw();
   }
@@ -109,30 +140,107 @@ describe('RelationshipPage', () => {
     expect(heading()).toBe('How is someone related to Nora Ellis?');
     http.expectNone((r) => r.url.endsWith('/kinship'));
 
-    await searchPeople(http, root(), 'Mabel', [personHit('p1', 'Nora Ellis'), personHit('p2', 'Mabel Whitlock')]);
-    expect(personOptions(root())).toEqual(['Mabel Whitlock']);
-
-    await choosePersonOption(root(), 'Mabel Whitlock');
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Nora Ellis', null]);
+    await change('other');
+    await search('Mabel', [personHit('p1', 'Nora Ellis'), personHit('p2', 'Mabel Whitlock')]);
+    expect(commandItems().map(textOf)).toEqual(['Mabel Whitlock']);
+    await pick('Mabel Whitlock');
     const request = await kinshipRequest();
     expect(url()).toBe('/persons/p1/relationship?to=p2');
     expect(request.request.urlWithParams).toBe('/api/persons/p1/kinship?to=p2');
     request.flush(kinship('p1', 'p2', "great-uncle's wife"));
     await draw();
     expect(heading()).toBe("Mabel Whitlock is Nora Ellis's great-uncle's wife");
-    expect(root().querySelector('app-person-picker')).toBeNull();
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Nora Ellis', 'Mabel Whitlock']);
+  });
 
-    findButton(root(), 'Choose someone else')!.click();
-    await vi.waitFor(() => expect(url()).toBe('/persons/p1/relationship'));
+  it('changes either person in place, and keeps the other', async () => {
+    await compare(kinship('p1', 'p2', 'aunt'));
+
+    await change('other');
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Nora Ellis', 'Mabel Whitlock']);
+    await search('Mabel', [personHit('p1', 'Nora Ellis'), personHit('p2', 'Mabel Whitlock'), personHit('p3', 'Mabel Hale')]);
+    expect(commandItems().map(textOf)).toEqual(['Mabel Hale']);
+    await pick('Mabel Hale');
+    const sister = await kinshipRequest();
+    expect(url()).toBe('/persons/p1/relationship?to=p3');
     await draw();
-    expect(heading()).toBe('How is someone related to Nora Ellis?');
-    expect(root().querySelector('app-person-picker')).not.toBeNull();
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Nora Ellis', 'Mabel Hale']);
+    sister.flush(kinship('p1', 'p3', 'sister'));
+    await draw();
+
+    await change('person');
+    await search('Mabel', [personHit('p2', 'Mabel Whitlock'), personHit('p3', 'Mabel Hale')]);
+    expect(commandItems().map(textOf)).toEqual(['Mabel Whitlock']);
+    await pick('Mabel Whitlock');
+    (await pendingRequest(http, '/api/persons/p2')).flush(mabel);
+    await draw();
+    expect(url()).toBe('/persons/p2/relationship?to=p3');
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Mabel Whitlock', 'Mabel Hale']);
+    (await kinshipRequest()).flush(kinship('p2', 'p3', 'niece'));
+    await draw();
+    expect(heading()).toBe("Mabel Hale is Mabel Whitlock's niece");
+  });
+
+  it('offers the user themselves until something is typed, once they have said who they are', async () => {
+    await open('/persons/p1/relationship', nora, 'p2');
+
+    await change('other');
+    expect(commandItems().map(textOf)).toEqual(['You']);
+    await search('Mabel', [personHit('p3', 'Mabel Hale')]);
+    expect(commandItems().map(textOf)).toEqual(['Mabel Hale']);
+
+    await search('Ma', []);
+    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    await draw();
+    await pick('You');
+    await kinshipRequest();
+    expect(url()).toBe('/persons/p1/relationship?to=p2');
+  });
+
+  it('takes the first hit on Enter, but never one for text no longer there', async () => {
+    await open('/persons/p1/relationship', nora, 'p9');
+    await change('other');
+    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    const press = async (key: string, keyCode: number) => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
+      await draw();
+    };
+    await search('Mabel', [personHit('p2', 'Mabel Whitlock'), personHit('p3', 'Mabel Hale')]);
+
+    box.value = 'Mabel Ha';
+    box.dispatchEvent(new Event('input'));
+    await draw();
+    await press('Enter', 13);
+    await press('ArrowDown', 40);
+    await press('Enter', 13);
+    expect(url()).toBe('/persons/p1/relationship');
+
+    (await openRequest(http, (r) => r.url === '/api/search' && r.params.get('q') === 'Mabel Ha')).flush({ kind: 'person', truncated: false, results: [personHit('p3', 'Mabel Hale')] });
+    await draw();
+    await press('Enter', 13);
+    await kinshipRequest();
+    expect(url()).toBe('/persons/p1/relationship?to=p3');
+  });
+
+  it.each([null, 'p1'])('does not offer the user when they are %s', async (selfId) => {
+    await open('/persons/p1/relationship', nora, selfId);
+
+    await change('other');
+    expect(commandItems()).toEqual([]);
+    expect(swapButton().disabled).toBe(true);
   });
 
   it('swaps the two people', async () => {
     await compare(kinship('p1', 'p2', 'aunt'));
 
-    findButton(root(), 'Swap')!.click();
-    (await pendingRequest(http, '/api/persons/p2')).flush(mabel);
+    swapButton().click();
+    const read = await pendingRequest(http, '/api/persons/p2');
+    await draw();
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Mabel Whitlock', 'Nora Ellis']);
+    read.flush(mabel);
     await draw();
     const request = await kinshipRequest();
     expect(url()).toBe('/persons/p2/relationship?to=p1');
@@ -148,8 +256,8 @@ describe('RelationshipPage', () => {
     expect(heading()).toBe('No relationship found in the tree');
     expect(textOf(root())).toContain('Nothing recorded links Nora Ellis and Mabel Whitlock by a shared ancestor or through one couple.');
     expect(textOf(root()).toLowerCase()).not.toContain('not related');
-    expect(findButton(root(), 'Choose someone else')).toBeDefined();
-    expect(findButton(root(), 'Swap')).toBeDefined();
+    expect([inSlot('person'), inSlot('other')]).toEqual(['Nora Ellis', 'Mabel Whitlock']);
+    expect(swapButton().disabled).toBe(false);
   });
 
   it('offers someone else when the one chosen is gone', async () => {
@@ -158,10 +266,8 @@ describe('RelationshipPage', () => {
     await draw();
 
     expect(textOf(root())).toContain('The person you chose is no longer in the tree.');
-    findButton(root(), 'Choose someone else')!.click();
-    await vi.waitFor(() => expect(url()).toBe('/persons/p1/relationship'));
-    await draw();
-    expect(root().querySelector('app-person-picker')).not.toBeNull();
+    expect(inSlot('other')).toBeNull();
+    expect(inSlot('person')).toBe('Nora Ellis');
   });
 
   it('asks whom to compare again when the one chosen turns out to be the person themselves', async () => {
@@ -171,17 +277,21 @@ describe('RelationshipPage', () => {
     await draw();
 
     expect(heading()).toBe('How is someone related to Nora Ellis?');
-    expect(root().querySelector('app-person-picker')).not.toBeNull();
+    expect(inSlot('other')).toBeNull();
     expect(root().querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('says that the relationship could not be loaded after any other failure', async () => {
+  it('asks again after any other failure', async () => {
     await open('/persons/p1/relationship?to=p2');
     (await kinshipRequest()).flush(null, { status: 500, statusText: 'Server Error' });
     await draw();
 
-    expect(textOf(root().querySelector('[role="alert"]')!)).toBe('The relationship could not be loaded. Try again.');
-    expect(findButton(root(), 'Choose someone else')).toBeDefined();
+    expect(textOf(root().querySelector('[role="alert"]')!)).toBe('The relationship could not be loaded.');
+
+    findButton(root(), 'Try again')!.click();
+    (await kinshipRequest()).flush(kinship('p1', 'p2', 'aunt'));
+    await draw();
+    expect(heading()).toBe("Mabel Whitlock is Nora Ellis's aunt");
   });
 
   it('puts the ID of the person kept in the address', async () => {
@@ -203,81 +313,121 @@ describe('RelationshipPage', () => {
     await vi.waitFor(() => expect(url()).toBe('/persons/p7/relationship?to=p2'));
   });
 
-  it('draws the path with a link on each name, and lists the other ways', async () => {
+  it('draws every way in one chart, and picks one out when it is chosen', async () => {
     const challenged = step('a1', 'e1', 'e2');
     challenged.links[1].status = 'challenged';
-    await compare(
-      ways([
-        way("great-uncle's wife", {
+    await compare({
+      ...ways([
+        way("uncle's wife", {
           ancestorIds: ['e1', 'e2'],
           toPerson: [step('c2', 'e1', 'e2'), step('p1', 'c2')],
           toOther: [challenged],
-          couple: { side: 'other', partnerPersonId: 'a1', relation: 'spouse', ended: false, unsourced: false, child: null },
+          couple: { side: 'other', partnerPersonId: 'a1', relation: 'spouse', ended: false, unsourced: false, children: [] },
+          kinOf: { e1: 'grandfather', e2: 'grandmother', c2: 'mother', a1: 'uncle' },
         }),
-        way('third cousin', {
-          ancestorIds: ['j1', 'm1'],
-          toPerson: [step('c1', 'j1', 'm1'), step('p1', 'c1')],
-          toOther: [step('c2', 'j1', 'm1'), step('p2', 'c2')],
+        way('second cousin', {
+          ancestorIds: ['j1'],
+          toPerson: [step('c2', 'j1'), step('p1', 'c2')],
+          toOther: [step('c1', 'j1'), step('p2', 'c1')],
+          kinOf: { j1: 'grandfather', c2: 'mother', c1: 'aunt' },
+          shared: { toPerson: 'grandparent', toOther: 'grandparent' },
         }),
       ]),
-    );
+      couples: [{ personId: 'a1', partnerPersonId: 'p2', relation: 'spouse', ended: false, unsourced: false }],
+    });
 
-    const first = root().querySelector('app-kinship-path')!;
-    const links = Array.from(first.querySelectorAll('a'), (a) => [textOf(a), a.getAttribute('href')]);
-    expect(links).toEqual([
-      ['Edmund Whitlock', '/persons/e1'],
-      ['Clara Whitlock', '/persons/e2'],
-      ['Anne Ellis', '/persons/c2'],
-      ['Nora Ellis', '/persons/p1'],
-      ['Arthur Whitlock', '/persons/a1'],
-      ['Mabel Whitlock', '/persons/p2'],
+    expect(heading()).toBe("Mabel Whitlock is Nora Ellis's uncle's wife and second cousin");
+    const boxes = () => Array.from(root().querySelectorAll('app-kinship-chart app-kin-box'));
+    const nameIn = (box: Element) => textOf(box.querySelector('a')!);
+    const faded = () => boxes().filter((box) => box.classList.contains('opacity-30')).map(nameIn).sort();
+    const about = (name: string) => textOf(boxes().find((box) => nameIn(box) === name)!.querySelector('.kin-line')!);
+    expect(boxes().map(nameIn).sort()).toEqual([
+      'Anne Ellis', 'Arthur Whitlock', 'Clara Whitlock', 'Edmund Whitlock', 'John Hale', 'Mabel Whitlock', 'Nora Ellis', 'Rose Hale',
     ]);
-    expect(textOf(first.querySelector('[data-slot="badge"]')!)).toBe('Challenged (Clara Whitlock)');
-    const tinted = Array.from(first.querySelectorAll('[data-slot="item"].bg-primary\\/10'), textOf);
-    expect(tinted).toEqual(['Nora Ellis', 'Mabel Whitlock']);
-    expect(first.querySelectorAll('[data-slot="item"].border-primary:not(.border-border)')).toHaveLength(2);
+    const band = root().querySelector('.kinship-steps .couple')!;
+    expect(textOf(band.querySelector('.couple-word')!)).toBe('wife of');
+    expect(band.querySelector('.border-l')).toBeNull();
+    expect(boxes().find((box) => nameIn(box) === 'Anne Ellis')!.querySelector('a')!.getAttribute('href')).toBe('/persons/c2');
+    expect(Array.from(root().querySelectorAll('app-kinship-chart .kin-box.border-primary a'), textOf).sort()).toEqual(['Mabel Whitlock', 'Nora Ellis']);
+    expect(Array.from(root().querySelectorAll('app-kinship-chart .note'), textOf)).toEqual(['Challenged (Clara Whitlock)']);
+    expect(root().querySelectorAll('app-kinship-chart .band')).toHaveLength(1);
+    expect(about('Mabel Whitlock')).toBe("Uncle's wife");
+    expect(faded()).toEqual([]);
+    expect(root().querySelectorAll('.route')).toHaveLength(0);
 
-    const further = root().querySelector('hlm-collapsible')!;
-    expect(textOf(further)).toContain("Also Nora Ellis's third cousin");
-    expect(textOf(further)).toContain('Through John Hale and Mary Hale');
-    const content = further.querySelector('hlm-collapsible-content')!;
-    expect(content.getAttribute('data-state')).toBe('closed');
-
-    findButton(further as HTMLElement, 'Show path')!.click();
+    const options = Array.from(root().querySelectorAll<HTMLButtonElement>('.ways button'));
+    expect(options.map(textOf)).toEqual(["Uncle's wife through Edmund Whitlock and Clara Whitlock", 'Second cousin through John Hale']);
+    options[1].click();
     await draw();
-    expect(content.getAttribute('data-state')).toBe('open');
-    expect(content.querySelector('a[href="/persons/j1"]')).not.toBeNull();
+    expect(faded()).toEqual(['Arthur Whitlock', 'Clara Whitlock', 'Edmund Whitlock']);
+    expect(root().querySelector('app-kinship-chart .band')!.classList).toContain('opacity-30');
+    expect(root().querySelectorAll('.route').length).toBeGreaterThan(0);
+    expect(textOf(root().querySelector('.reason')!)).toBe('They share a grandparent: John Hale.');
+    expect(about('Mabel Whitlock')).toBe('Second cousin');
+
+    options[1].click();
+    await draw();
+    expect(faded()).toEqual([]);
+    expect(textOf(root().querySelector('.reason')!)).toBe('They are related in 2 ways.');
   });
 
-  it('says whom a further way runs through', async () => {
+  it('walks each way by itself for a phone', async () => {
     await compare(
       ways([
-        way('daughter'),
-        way('granddaughter', { ancestorIds: ['p1'], toOther: [step('c1', 'p1'), step('p2', 'c1')] }),
-        way("daughter's wife", {
-          ancestorIds: ['p1'],
-          toOther: [step('c2', 'p1')],
-          couple: { side: 'other', partnerPersonId: 'c2', relation: 'spouse', ended: false, unsourced: false, child: null },
-        }),
-        way('stepdaughter', { ancestorIds: ['p1'], toOther: [step('p2', 'p1')] }),
+        way('daughter', { ancestorIds: ['p1'], toOther: [step('p2', 'p1')] }),
+        way('granddaughter', { ancestorIds: ['p1'], toOther: [step('c1', 'p1'), step('p2', 'c1')], kinOf: { c1: 'daughter' } }),
       ]),
     );
 
-    const through = Array.from(root().querySelectorAll('hlm-collapsible'), (c) => {
-      const line = c.querySelector('.through');
-      return line ? textOf(line) : null;
-    });
-    expect(through).toEqual(['Through Rose Hale', 'Through Anne Ellis', null]);
+    const sections = Array.from(root().querySelectorAll('.kinship-steps section'));
+    expect(sections.map((section) => textOf(section.querySelector('h2')!))).toEqual(['Daughter', 'Granddaughter through Rose Hale']);
+    expect(sections.map((section) => section.querySelectorAll('li').length)).toEqual([2, 3]);
+    expect(sections.map((section) => section.querySelector('p')?.textContent ?? null)).toEqual([null, "Through Rose Hale, Nora Ellis's daughter."]);
+  });
+
+  it('puts a band behind two people on a phone only when they are recorded as a couple', async () => {
+    const sisters = ways([way('sister', { ancestorIds: ['e1', 'e2'], toPerson: [step('p1', 'e1', 'e2')], toOther: [step('p2', 'e1', 'e2')] })]);
+    await compare(sisters);
+    expect(root().querySelectorAll('.kinship-steps .couple')).toHaveLength(0);
+
+    swapButton().click();
+    (await pendingRequest(http, '/api/persons/p2')).flush(mabel);
+    await draw();
+    const couples = [{ personId: 'e1', partnerPersonId: 'e2', relation: 'spouse' as const, ended: false, unsourced: false }];
+    (await kinshipRequest()).flush({ ...sisters, personId: 'p2', otherPersonId: 'p1', couples });
+    await draw();
+    expect(Array.from(root().querySelectorAll('.kinship-steps .couple a'), textOf)).toEqual(['Edmund Whitlock', 'Clara Whitlock']);
   });
 
   it.each([
-    [0, null],
-    [1, 'And 1 more way.'],
-    [2, 'And 2 more ways.'],
-  ])('counts the ways it leaves out: %i', async (more, expected) => {
-    await compare(ways([way('sister'), way('cousin')], more));
+    [1, "Nora Ellis and Mabel Whitlock are Anne Ellis's parents"],
+    [3, 'Nora Ellis and Mabel Whitlock have 3 children together'],
+  ])('draws %i shared children with both parents', async (count, title) => {
+    const children = ['c2', 'c1', 'a1'].slice(0, count).map((id) => step(id, 'p1', 'p2'));
+    const couple = { side: 'person' as const, partnerPersonId: 'p2', relation: 'co_parent' as const, ended: false, unsourced: false, children };
+    await compare(ways([way('co-parent', { ancestorIds: ['p2'], couple })]));
 
-    const line = root().querySelector('.more-ways');
-    expect(line ? textOf(line) : null).toBe(expected);
+    expect(heading()).toBe(title);
+    expect(root().querySelectorAll('app-kinship-chart app-kin-box')).toHaveLength(2 + count);
+  });
+
+  it('dashes the line of a link that nothing cites', async () => {
+    const uncited = step('p2', 'p1');
+    uncited.links[0].unsourced = true;
+    await compare(ways([way('daughter', { ancestorIds: ['p1'], toOther: [uncited] })]));
+
+    expect(root().querySelectorAll('app-kinship-chart .line.stroke-warning')).toHaveLength(2);
+    expect(textOf(root().querySelector('app-kinship-chart .uncited')!)).toBe('No citation');
+    expect(root().querySelector('.ways')).toBeNull();
+  });
+
+  it.each([
+    [0, 'They are related in 2 ways.'],
+    [3, 'They are related in 5 ways, of which the closest 2 show.'],
+  ])('says how many ways there are, and how many are left out: %i', async (more, expected) => {
+    const link = (kin: string) => way(kin, { ancestorIds: ['p1'], toOther: [step('p2', 'p1')] });
+    await compare(ways([link('daughter'), link('stepdaughter')], more));
+
+    expect(textOf(root().querySelector('.reason')!)).toBe(expected);
   });
 });

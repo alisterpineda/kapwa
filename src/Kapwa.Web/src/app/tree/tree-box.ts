@@ -3,15 +3,11 @@ import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { lifeYears, relatedName } from '../persons/person-lines';
+import { sexEdge } from './sex-edge';
 import { TreeAvatar } from './tree-avatar';
 import { TreeCard } from './tree-card';
 import { PersonNode } from './tree-layout';
 import { lifeLine } from './tree-lines';
-
-const sexEdges: Record<string, string> = {
-  male: 'border-l-sky-600/50 dark:border-l-sky-400/60',
-  female: 'border-l-rose-600/50 dark:border-l-rose-400/60',
-};
 
 /**
  * A person's box in the tree: their photo, name, life years and birthplace. A sibling's is a row of one line, their
@@ -96,5 +92,5 @@ export class TreeBox {
     }
     return moreParents > 0 ? null : lifeYears(person.life, { birth: 'Born', death: 'Died' });
   });
-  protected readonly edge = computed(() => sexEdges[this.node().person.sex ?? ''] ?? 'border-l-muted-foreground/50');
+  protected readonly edge = computed(() => sexEdge(this.node().person.sex));
 }

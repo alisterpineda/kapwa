@@ -1,6 +1,6 @@
 import { KinshipConnectionView, KinshipCoupleView, KinshipStepView, KinshipView, TreePersonView } from '../core/models';
 import { walk } from '../testing/line-path';
-import { KinshipChart, layChart, noteHeight } from './kinship-layout';
+import { KinshipChart, layChart, noteHeight, widestNote } from './kinship-layout';
 
 /** A step down to `personId` from these parents; an uncited one is marked with an exclamation mark. */
 function step(personId: string, ...parents: string[]): KinshipStepView {
@@ -431,6 +431,35 @@ describe('layChart', () => {
     );
 
     expect(chart.boxes.map((b) => b.person.personId).sort()).toEqual(['a', 'b', 'p', 'q']);
+  });
+
+  it('draws three children two share even when their ancestors go round in a loop', () => {
+    const children = ['k', 'l', 'm'].map((id) => step(id, 'p', 'q'));
+    const chart = layChart(
+      viewOf(
+        { ancestorIds: ['q'], couple: spouse('person', 'q', { relation: 'co_parent', children }) },
+        { ancestorIds: ['a'], toPerson: [step('p', 'a')], toOther: [step('b', 'a'), step('q', 'b')] },
+        { ancestorIds: ['b'], toPerson: [step('a', 'b'), step('p', 'a')], toOther: [step('q', 'b')] },
+      ),
+      Infinity,
+    );
+
+    expect(chart.boxes.map((b) => b.person.personId).sort()).toEqual(['a', 'b', 'k', 'l', 'm', 'p', 'q']);
+  });
+
+  it('leaves room at its edges for a note wider than the box under it, and for every line', () => {
+    const long = 'Maria Concepcion Alagon';
+    const view = viewOf({ ancestorIds: [long, 'n'], toPerson: [step('p', `${long}!`, 'n')], toOther: [step('q', `${long}!`, 'n')] });
+    const chart = layChart(view, 300);
+
+    expect(chart.notes).toHaveLength(2);
+    // These are as wide as a note can be.
+    const reach = widestNote(chart.boxWidth) / 2;
+    expect(Math.min(...chart.notes.map((n) => n.x))).toBeGreaterThanOrEqual(reach);
+    expect(Math.max(...chart.notes.map((n) => n.x))).toBeLessThanOrEqual(chart.width - reach);
+    const xs = chart.lines.flatMap((l) => walk(l.path).points.map((point) => point.x));
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(chart.width);
   });
 
   it('draws a couple of whom one descends from the other', () => {

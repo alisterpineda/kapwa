@@ -68,6 +68,11 @@ const lineGap = 12;
 /** The space between two bars of one gap, and between the lines two families start with under one parent. */
 const barGap = 14;
 export const noteHeight = 24;
+
+/** The most a note can take beside boxes of this width, past which its text is cut short. */
+export function widestNote(boxWidth: number): number {
+  return boxWidth + 2 * boxGap;
+}
 const bandReach = 6;
 /** How many children who lead to nobody else on the chart stand in one row; more branch to either side of one line. */
 const mostInRow = 2;
@@ -486,8 +491,17 @@ function rowsOf(ids: string[], families: Family[], couples: Couple[]): Map<strin
     }
     return closeUp(settle(level).rows, families, level);
   }
-  // A loop: everyone one row under whoever comes before them, which at least draws them all.
-  return new Map(ids.map((id, i) => [id, i]));
+  // A loop: each set of siblings one row under whoever comes before them, which at least draws everyone.
+  const rows = new Map<string, number>();
+  let next = 0;
+  for (const id of ids) {
+    if (!rows.has(id)) {
+      const siblings = families.find((f) => f.children.some((c) => c.id === id))?.children.map((c) => c.id) ?? [id];
+      siblings.forEach((sibling) => rows.set(sibling, next));
+      next++;
+    }
+  }
+  return rows;
 }
 
 /**
@@ -953,11 +967,22 @@ function tieOf(id: string, view: KinshipView, children: Child[], couples: Couple
   return parts.join(', ') || null;
 }
 
-/** Moves the chart so that everything on it, notes and bands too, starts at its top left corner. */
+/** How wide a note is, by a guess from its longest text. */
+function noteWidth({ marks }: ChartNote, boxWidth: number): number {
+  return Math.min(widestNote(boxWidth), Math.max(...marks.map((mark) => mark.text.length)) * 7 + 20);
+}
+
+/** Moves the chart so that everything on it, notes, bands and lines too, starts at its top left corner. */
 function framed(chart: Omit<KinshipChart, 'width'>): KinshipChart {
   const { boxes, bands, notes, boxWidth } = chart;
-  const left = Math.min(...boxes.map((b) => b.x), ...bands.map((b) => b.x));
-  const right = Math.max(...boxes.map((b) => b.x + boxWidth), ...bands.map((b) => b.x + b.width));
+  const spans = [
+    ...boxes.map((b) => [b.x, b.x + boxWidth]),
+    ...bands.map((b) => [b.x, b.x + b.width]),
+    ...notes.map((n) => [n.x - noteWidth(n, boxWidth) / 2, n.x + noteWidth(n, boxWidth) / 2]),
+    ...chart.lines.map((l) => [...l.path.matchAll(/[MH](-?[\d.]+)/g)].map((command) => Number(command[1]))),
+  ];
+  const left = Math.min(...spans.flat());
+  const right = Math.max(...spans.flat());
   const top = Math.min(...boxes.map((b) => b.y), ...bands.map((b) => b.y), ...notes.map((n) => n.y));
   const bottom = Math.max(chart.height, ...bands.map((b) => b.y + b.height), ...notes.map((n) => n.y + n.marks.length * noteHeight));
   const moved = <T extends { x: number; y: number }>(items: T[]): T[] => items.map((item) => ({ ...item, x: item.x - left, y: item.y - top }));

@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, i
 import { KinshipView, TreePersonView } from '../core/models';
 import { KinBox } from './kin-box';
 import { KinMarks } from './kin-marks';
-import { layChart, noteHeight, photoFrom, planChart } from './kinship-layout';
+import { layChart, noteHeight, photoFrom, planChart, widestNote } from './kinship-layout';
 import { KinLine, isCompared, kinLine } from './kinship-lines';
 
 /**
@@ -52,7 +52,7 @@ import { KinLine, isCompared, kinLine } from './kinship-lines';
             [class.opacity-30]="faded(note.ways)"
             [style.left.px]="note.x"
             [style.top.px]="note.y"
-            [style.max-width.px]="chart.boxWidth + 56"
+            [style.max-width.px]="widestNote(chart.boxWidth)"
             [style.line-height.px]="noteHeight"
             aria-hidden="true"
           >
@@ -75,6 +75,7 @@ export class KinshipChart {
   readonly picked = input<number | null>(null);
 
   protected readonly photoFrom = photoFrom;
+  protected readonly widestNote = widestNote;
   protected readonly noteHeight = noteHeight;
   /** The room there is, null until it is measured. */
   private readonly room = signal<number | null>(null);

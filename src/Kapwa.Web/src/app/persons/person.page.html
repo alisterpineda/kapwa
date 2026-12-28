@@ -16,7 +16,7 @@
               [attr.aria-label]="person.photo ? 'Change photo' : 'Add photo'"
               (click)="editPhoto(person)"
             >
-              <app-person-photo [personId]="person.id" [photo]="person.photo" [name]="personName(person)" />
+              <app-person-avatar [personId]="person.id" [photoKey]="person.photo?.key" [name]="personName(person)" size="xl" [alt]="'Photo of ' + personName(person)" />
               <span
                 class="bg-background/80 text-foreground absolute inset-0 flex items-center justify-center rounded-full opacity-0 transition-opacity group-hover/photo:opacity-100"
                 aria-hidden="true"
@@ -26,7 +26,7 @@
             </button>
           } @else {
             <span class="shrink-0 rounded-full">
-              <app-person-photo [personId]="person.id" [photo]="person.photo" [name]="personName(person)" />
+              <app-person-avatar [personId]="person.id" [photoKey]="person.photo?.key" [name]="personName(person)" size="xl" [alt]="'Photo of ' + personName(person)" />
             </span>
           }
           <div class="min-w-0 space-y-1">

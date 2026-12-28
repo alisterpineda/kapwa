@@ -39,7 +39,7 @@ import { citationCount, factTitle, isOwnFact, personName, relatedName, writtenAs
 import { PhotoDialog } from './photo-dialog';
 import { NameWithParts } from './name-with-parts';
 import { PersonNameDialog } from './person-name-dialog';
-import { PersonPhoto } from './person-photo';
+import { PersonAvatar } from './person-avatar';
 import { ExternalIdDialog } from './external-id-dialog';
 import { externalIdUrl } from './external-ids';
 import { AddFactDialog, personFactTypes } from './add-fact-dialog';
@@ -48,7 +48,7 @@ import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [IssueNotice, NameWithParts, PersonPhoto, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
+  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
   providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
   templateUrl: './person.page.html',
 })

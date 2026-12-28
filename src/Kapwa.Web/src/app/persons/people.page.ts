@@ -2,16 +2,15 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideListFilter, lucidePlus, lucideX } from '@ng-icons/lucide';
-import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { map } from 'rxjs';
-import { ApiService, photoUrl } from '../core/api.service';
+import { ApiService } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { FilterChip, FilterChipConfig } from '../core/filter-chip';
-import { lifeStatusLooks, nameInitials, sexWord } from '../core/labels';
+import { lifeStatusLooks, sexWord } from '../core/labels';
 import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListFailed } from '../core/list-failed';
@@ -20,6 +19,7 @@ import { LifeYearView, PersonListItem } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { FilterKind, SortKey, fullSpec, readerSpec, sexValues, statusValues } from './people-query';
 import { NewRecords } from '../edit/new-records';
+import { PersonAvatar } from './person-avatar';
 import { PersonNameCell } from './person-name-cell';
 
 /** How many people a page of the list holds. */
@@ -84,7 +84,6 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     DatePipe,
     FacetFilter,
     FilterChip,
-    HlmAvatarImports,
     HlmBadge,
     HlmButton,
     HlmDropdownMenuImports,
@@ -94,6 +93,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     ListPager,
     ListSearch,
     NgIcon,
+    PersonAvatar,
     PersonNameCell,
     SortHeader,
   ],
@@ -188,12 +188,11 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
                 <tr hlmTr>
                   <td hlmTd>
                     <div class="flex items-center gap-3">
-                      <span hlmAvatar aria-hidden="true">
-                        @if (person.photoKey; as key) {
-                          <img hlmAvatarImage [src]="photoUrl(person.id, key)" alt="" />
-                        }
-                        <span hlmAvatarFallback class="text-xs font-medium">{{ initials(person) }}</span>
-                      </span>
+                      <app-person-avatar
+                        [personId]="person.id"
+                        [photoKey]="person.photoKey"
+                        [name]="person.untrusted.nameAsWritten"
+                      />
                       <app-person-name-cell [person]="person" />
                     </div>
                   </td>
@@ -294,12 +293,6 @@ export class PeoplePage {
   protected readonly statusOptions = computed<FacetOption[]>(() =>
     statusValues.map((value) => ({ value, label: lifeStatusLooks[value].word, count: this.facets()?.status?.[value] ?? null })),
   );
-
-  protected readonly photoUrl = photoUrl;
-
-  protected initials(person: PersonListItem): string {
-    return nameInitials(person.untrusted.nameAsWritten);
-  }
 
   protected yearText(year: LifeYearView | null): string {
     if (!year) {

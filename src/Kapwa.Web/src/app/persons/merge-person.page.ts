@@ -31,7 +31,7 @@ import { NameWithParts } from './name-with-parts';
 import { PersonHeader } from './person-header';
 import { citationsNamingBoth, mergeSummary, tieSentences } from './merge-lines';
 import { factDate, factPlace, identityLine, joinKnown, personName, relatedName } from './person-lines';
-import { PersonPhoto } from './person-photo';
+import { PersonAvatar } from './person-avatar';
 
 /** The columns that hold the merged person on the left and the person kept on the right, one under the other on a phone. */
 const mergeColumns = 'grid gap-x-8 gap-y-6 sm:grid-cols-2';
@@ -121,8 +121,8 @@ function failedComparison(error: unknown): Comparison {
     MissingRecord,
     NameWithParts,
     NgTemplateOutlet,
+    PersonAvatar,
     PersonHeader,
-    PersonPhoto,
     PersonPicker,
     RouterLink,
   ],
@@ -170,7 +170,7 @@ function failedComparison(error: unknown): Comparison {
                       <section class="merge-person min-w-0 space-y-3 border-t border-border pt-4" [attr.aria-label]="side.mark">
                         <span hlmBadge [variant]="side.stays ? 'secondary' : 'outline'">{{ side.mark }}</span>
                         <div class="flex items-start gap-4">
-                          <app-person-photo [personId]="side.person.id" [photo]="side.person.photo" [name]="personName(side.person)" />
+                          <app-person-avatar [personId]="side.person.id" [photoKey]="side.person.photo?.key" [name]="personName(side.person)" size="xl" [alt]="'Photo of ' + personName(side.person)" />
                           <div class="min-w-0 space-y-1">
                             <h2 class="text-lg font-semibold leading-tight">{{ personName(side.person) }}</h2>
                             <app-person-header class="block space-y-0.5" [person]="side.person" />
@@ -236,7 +236,7 @@ function failedComparison(error: unknown): Comparison {
                                       }
                                       @case ('photo') {
                                         @let photo = $any(option.shown);
-                                        <app-person-photo [personId]="photo.personId" [photo]="photo" [name]="photo.name" />
+                                        <app-person-avatar [personId]="photo.personId" [photoKey]="photo.key" [name]="photo.name" size="xl" [alt]="'Photo of ' + photo.name" />
                                       }
                                     }
                                   </span>

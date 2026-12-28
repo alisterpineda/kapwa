@@ -107,10 +107,10 @@ export class PersonPage {
       return null;
     }
     if (person.id === selfId) {
-      return { text: 'This is you', link: false };
+      return { text: 'This is you', link: null };
     }
     const read = this.kinRead();
-    return read?.person === person && read.selfId === selfId && read.kin ? { text: `Your ${read.kin}`, link: true } : null;
+    return read?.person === person && read.selfId === selfId && read.kin ? { text: 'Your', link: read.kin } : null;
   });
 
   /** Whom the Relationship button compares: the user with the person shown, or that person with nobody yet when the user is not known. */

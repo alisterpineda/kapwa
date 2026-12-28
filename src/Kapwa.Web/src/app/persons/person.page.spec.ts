@@ -341,7 +341,7 @@ describe('PersonPage', () => {
     more: 0,
   });
 
-  /** The line under the life line that says what the person is to the user, or null. */
+  /** The part of the header that says what the person is to the user, or null. */
   const kinLine = () => harness.routeNativeElement!.querySelector('app-person-header .kin');
 
   async function draw(): Promise<void> {
@@ -358,11 +358,12 @@ describe('PersonPage', () => {
     await draw();
 
     expect(textOf(kinLine()!)).toBe('Your great-grandfather');
-    expect(kinLine()!.querySelector('a')!.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
+    const link = kinLine()!.querySelector('a')!;
+    expect(textOf(link)).toBe('great-grandfather');
+    expect(link.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
     const button = Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Relationship')!;
     expect(button.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
-    expect(kinLine()!.previousElementSibling!.classList).toContain('life-line');
-    expect(kinLine()!.nextElementSibling!.classList).toContain('meta');
+    expect(textOf(kinLine()!.parentElement!)).toMatch(/^Born .*1891 · Your great-grandfather$/);
 
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-person-details-dialog');
@@ -408,6 +409,7 @@ describe('PersonPage', () => {
     await open(person());
 
     expect(textOf(kinLine()!)).toBe('This is you');
+    expect(textOf(kinLine()!.parentElement!)).toBe('This is you');
     expect(kinLine()!.querySelector('a')).toBeNull();
     http.expectNone((r) => r.url.endsWith('/kinship'));
   });
@@ -415,7 +417,7 @@ describe('PersonPage', () => {
   it.each([
     { outcome: 'no relationship is found', body: kinship(null), status: 200 },
     { outcome: 'the read fails', body: null, status: 500 },
-  ])('leaves the line out when $outcome', async ({ body, status }) => {
+  ])('leaves it out when $outcome', async ({ body, status }) => {
     signInAs('viewer', 'p9');
     const el = await open(person());
     (await kinshipRead()).flush(body, { status, statusText: 'Answered' });

@@ -1005,7 +1005,7 @@ describe('PersonPage', () => {
     expect(text).not.toMatch(/[a-z]_[a-z]/);
     expect(text).not.toContain('male,');
     expect(text).not.toContain('familysearch');
-    expect(text).toContain('Male · Life status unknown · no death or birth recorded');
+    expect(textOf(el.querySelector('app-person-header .meta')!)).toBe('Male · Life status unknown');
     expect(text).toContain('Given name');
     expect(text).toContain('Juan');
     expect(text).toContain('Paternal surname');

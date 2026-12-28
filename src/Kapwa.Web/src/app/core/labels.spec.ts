@@ -32,7 +32,7 @@ describe('labels', () => {
       lifeStatusLabel({ status, reason, year });
     expect(life('living', 'birth', 1952)).toBe('Living · born 1952');
     expect(life('living', 'baptism', 1952)).toBe('Living · baptised 1952');
-    expect(life('unknown', 'no_dates')).toBe('Life status unknown · no death or birth recorded');
+    expect(life('unknown', 'no_dates')).toBe('Life status unknown');
     expect(life('deceased', 'death')).toBe('Deceased · death recorded');
     expect(life('deceased', 'burial')).toBe('Deceased · burial recorded');
     expect(life('deceased', 'birth', 1880)).toBe('Deceased · born 1880');

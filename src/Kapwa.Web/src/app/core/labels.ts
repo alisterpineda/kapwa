@@ -164,14 +164,15 @@ export const lifeStatusLooks: Record<
   },
 };
 
-/** The derived status and why: "Living · born 1952", "Deceased · burial recorded", "Life status unknown · no death or birth recorded". */
+/** The derived status and why: "Living · born 1952", "Deceased · burial recorded", or "Life status unknown" alone when nothing says either way. */
 export function lifeStatusLabel(status: LifeStatusView): string {
+  const statusText = lifeStatusLooks[status.status].label;
   const basis = lifeBasisLabel(status);
-  return `${lifeStatusLooks[status.status].label} · ${basis.charAt(0).toLowerCase()}${basis.slice(1)}`;
+  return basis === null ? statusText : `${statusText} · ${basis.charAt(0).toLowerCase()}${basis.slice(1)}`;
 }
 
-/** What a derived life status rests on, without the status: "Baptised 1985", "Death recorded". */
-function lifeBasisLabel(status: LifeStatusView): string {
+/** What a derived life status rests on, without the status: "Baptised 1985", "Death recorded"; null when it rests on nothing. */
+function lifeBasisLabel(status: LifeStatusView): string | null {
   switch (status.reason) {
     case 'death':
       return 'Death recorded';
@@ -191,8 +192,8 @@ function lifeBasisLabel(status: LifeStatusView): string {
       return `Parent born by ${status.year}`;
     case 'conflict':
       return 'Dates too far apart';
-    default:
-      return 'No death or birth recorded';
+    case 'no_dates':
+      return null;
   }
 }
 

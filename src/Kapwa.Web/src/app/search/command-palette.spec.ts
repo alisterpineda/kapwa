@@ -377,6 +377,34 @@ describe('CommandPalette', () => {
       await vi.waitFor(() => expect(commandItems()).toHaveLength(0));
     });
 
+    it('moves through the hits with the arrow keys, starting from the first', async () => {
+      const active = (): string[] =>
+        commandItems()
+          .filter((b) => b.getAttribute('aria-selected') === 'true')
+          .map((b) => lines(b)[0]);
+      const pressArrow = async (key: 'ArrowDown' | 'ArrowUp', keyCode: number): Promise<void> => {
+        input()!.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }));
+        await settle();
+      };
+      await openedWithTimers();
+      await search('reyes');
+      requests('reyes')[0].flush(
+        answer({
+          persons: group('person', [hit('p1', { nameAsWritten: 'Ana Reyes' }), hit('p2', { nameAsWritten: 'Ben Reyes' })]),
+          places: group('place', [hit('l1', { nameAsWritten: 'Reyes' })]),
+        }),
+      );
+      await settle();
+      expect(active()).toEqual(['Ana Reyes']);
+
+      await pressArrow('ArrowDown', 40);
+      expect(active()).toEqual(['Ben Reyes']);
+      await pressArrow('ArrowDown', 40);
+      expect(active()).toEqual(['Reyes']);
+      await pressArrow('ArrowUp', 38);
+      expect(active()).toEqual(['Ben Reyes']);
+    });
+
     it('opens a memo found by its title', async () => {
       await openedWithTimers();
       await search('bapt');

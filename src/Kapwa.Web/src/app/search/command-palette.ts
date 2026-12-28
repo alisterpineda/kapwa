@@ -304,10 +304,12 @@ export class CommandPalette {
       untracked(() => this.searchAfterPause(term));
     });
     // The command activates a row as the text changes, but the hits arrive later, so once they are drawn the first of
-    // them becomes the active row, for Enter to take.
+    // them becomes the active row, for Enter to take. The key manager reads the active row, so it is called untracked:
+    // otherwise moving to another row would run this again and go back to the first.
     afterRenderEffect(() => {
+      const keys = this.command()?.keyManager;
       if (this.state() === 'found') {
-        this.command()?.keyManager.setFirstItemActive();
+        untracked(() => keys?.setFirstItemActive());
       }
     });
     inject(DestroyRef).onDestroy(() => this.stopSearching());

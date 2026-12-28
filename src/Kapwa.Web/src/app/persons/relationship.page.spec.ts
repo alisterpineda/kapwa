@@ -225,6 +225,24 @@ describe('RelationshipPage', () => {
     expect(url()).toBe('/persons/p1/relationship?to=p3');
   });
 
+  it('moves through the hits with the arrow keys, starting from the first', async () => {
+    await open();
+    await change('other');
+    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    const active = () => commandItems().filter((choice) => choice.getAttribute('aria-selected') === 'true').map(textOf);
+    const press = async (key: string, keyCode: number) => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
+      await draw();
+    };
+    await search('Mabel', [personHit('p2', 'Mabel Whitlock'), personHit('p3', 'Mabel Hale')]);
+    expect(active()).toEqual(['Mabel Whitlock']);
+
+    await press('ArrowDown', 40);
+    expect(active()).toEqual(['Mabel Hale']);
+    await press('ArrowUp', 38);
+    expect(active()).toEqual(['Mabel Whitlock']);
+  });
+
   it.each([null, 'p1'])('does not offer the user when they are %s', async (selfId) => {
     await open('/persons/p1/relationship', nora, selfId);
 

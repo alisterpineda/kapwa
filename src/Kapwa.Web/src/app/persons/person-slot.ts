@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideUserRound } from '@ng-icons/lucide';
 import { BrnCommand } from '@spartan-ng/brain/command';
@@ -134,15 +134,19 @@ export class PersonSlot implements OnDestroy {
 
   constructor() {
     // Spartan highlights the first row as the text changes, before the search has answered. The first of the rows that
-    // can be chosen is highlighted once they are drawn, for Enter to take, and none while there are none.
+    // can be chosen is highlighted once they are drawn, for Enter to take, and none while there are none. The key manager
+    // reads the highlighted row, so it is called untracked: otherwise moving to another row would run this again and go
+    // back to the first.
     afterRenderEffect(() => {
       const ready = this.offersSelf() || (!this.pending() && this.hits().length > 0);
       const keys = this.command()?.keyManager;
-      if (ready) {
-        keys?.setFirstItemActive();
-      } else {
-        keys?.setActiveItem(-1);
-      }
+      untracked(() => {
+        if (ready) {
+          keys?.setFirstItemActive();
+        } else {
+          keys?.setActiveItem(-1);
+        }
+      });
     });
   }
 

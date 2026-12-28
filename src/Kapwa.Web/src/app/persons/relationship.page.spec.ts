@@ -431,14 +431,41 @@ describe('RelationshipPage', () => {
     expect(root().querySelectorAll('app-kinship-chart app-kin-box')).toHaveLength(2 + count);
   });
 
-  it('dashes the line of a link that nothing cites', async () => {
+  it.each([
+    ['keeps an uncited birth link solid neutral', { unsourced: true }, 0, 0],
+    ['dashes an adopted link without warning amber', { relationshipType: 'adopted' }, 2, 0],
+    ['dashes and warns on a challenged link', { status: 'challenged' }, 2, 2],
+  ])('%s', async (_, extra, dashedCount, warnedCount) => {
+    const linkStep = step('p2', 'p1');
+    Object.assign(linkStep.links[0], extra);
+    await compare(ways([way('daughter', { ancestorIds: ['p1'], toOther: [linkStep] })]));
+
+    expect(root().querySelectorAll('app-kinship-chart .line[stroke-dasharray]')).toHaveLength(dashedCount);
+    expect(root().querySelectorAll('app-kinship-chart .line.stroke-warning')).toHaveLength(warnedCount);
+    expect(root().querySelector('.ways')).toBeNull();
+  });
+
+  it('keeps a picked route purple even when its links are uncited or challenged', async () => {
     const uncited = step('p2', 'p1');
     uncited.links[0].unsourced = true;
-    await compare(ways([way('daughter', { ancestorIds: ['p1'], toOther: [uncited] })]));
+    const challenged = step('p2', 'p1');
+    challenged.links[0].status = 'challenged';
+    await compare(
+      ways([
+        way('daughter', { ancestorIds: ['p1'], toOther: [uncited] }),
+        way('stepdaughter', { ancestorIds: ['p1'], toOther: [challenged] }),
+      ]),
+    );
 
-    expect(root().querySelectorAll('app-kinship-chart .line.stroke-warning')).toHaveLength(2);
-    expect(textOf(root().querySelector('app-kinship-chart .uncited')!)).toBe('No citation');
-    expect(root().querySelector('.ways')).toBeNull();
+    const buttons = root().querySelectorAll<HTMLButtonElement>('.ways button');
+    buttons[0].click();
+    await draw();
+    expect(root().querySelectorAll('app-kinship-chart .route.stroke-primary')).toHaveLength(2);
+    expect(root().querySelectorAll('app-kinship-chart .route.stroke-warning')).toHaveLength(0);
+
+    buttons[1].click();
+    await draw();
+    expect(root().querySelectorAll('app-kinship-chart .route.stroke-primary[stroke-dasharray]')).toHaveLength(2);
   });
 
   it.each([

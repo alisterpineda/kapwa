@@ -7,8 +7,8 @@ import { KinLine, isCompared, kinLine } from './kinship-lines';
 
 /**
  * Every way two people are related in one chart, a generation to a row, drawn as the Tree is: thin lines between parents
- * and children, and a band behind a couple. Picking one way brings its line out and fades the rest. A line is dashed
- * where no citation backs the link.
+ * and children, and a band behind a couple. Picking one way brings its line out in purple and fades the rest. Non-birth
+ * and challenged links are dashed, with challenged links tinted in warning amber when not highlighted.
  */
 @Component({
   selector: 'app-kinship-chart',
@@ -24,11 +24,11 @@ import { KinLine, isCompared, kinLine } from './kinship-lines';
           }
           <g [class.opacity-40]="picked() !== null">
             @for (line of chart.lines; track line.key) {
-              <path [attr.d]="line.path" fill="none" class="line {{ line.uncited ? 'stroke-warning' : 'stroke-muted-foreground/50' }}" [attr.stroke-dasharray]="line.uncited ? '4 4' : null" />
+              <path [attr.d]="line.path" fill="none" class="line {{ line.challenged ? 'stroke-warning' : 'stroke-muted-foreground/50' }}" [attr.stroke-dasharray]="line.dashed ? '4 4' : null" />
             }
           </g>
           @for (line of route(); track line.key) {
-            <path [attr.d]="line.path" fill="none" class="route {{ line.uncited ? 'stroke-warning' : 'stroke-primary' }}" stroke-width="2" [attr.stroke-dasharray]="line.uncited ? '4 4' : null" />
+            <path [attr.d]="line.path" fill="none" class="route stroke-primary" stroke-width="2" [attr.stroke-dasharray]="line.dashed ? '4 4' : null" />
           }
         </svg>
         @for (box of chart.boxes; track box.person.personId) {
@@ -61,12 +61,6 @@ import { KinLine, isCompared, kinLine } from './kinship-lines';
         }
       </div>
     </div>
-    @if (uncited()) {
-      <p class="uncited mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground" aria-hidden="true">
-        <span class="w-6 border-t border-dashed border-warning"></span>
-        No citation
-      </p>
-    }
   `,
 })
 export class KinshipChart {
@@ -82,7 +76,6 @@ export class KinshipChart {
   private readonly plan = computed(() => planChart(this.view()));
   protected readonly layout = computed(() => layChart(this.view(), this.room() || Infinity, this.plan()));
   protected readonly route = computed(() => (this.picked() === null ? [] : (this.layout().routes[this.picked()!] ?? [])));
-  protected readonly uncited = computed(() => this.layout().lines.some((line) => line.uncited));
 
   constructor() {
     const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

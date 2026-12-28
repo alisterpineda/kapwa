@@ -4,11 +4,10 @@ import { capitalized, lifeYears, relatedName } from './person-lines';
 
 /**
  * Something to know about the link between two people on a path, or about a couple: its type, that it is challenged,
- * that nothing cites it, or that the couple have parted. `partial` when it holds for some of the links only, which the
- * text then names.
+ * or that the couple have parted. `partial` when it holds for some of the links only, which the text then names.
  */
 export interface PathMark {
-  kind: 'type' | 'challenged' | 'uncited' | 'ended';
+  kind: 'type' | 'challenged' | 'ended';
   text: string;
   partial?: boolean;
 }
@@ -16,8 +15,10 @@ export interface PathMark {
 /** The link between a person on a path and whoever is above them. */
 export interface PathLink {
   marks: PathMark[];
-  /** Whether everything the link rests on has a citation. */
-  cited: boolean;
+  /** Whether the line is dashed (non-birth or challenged). */
+  dashed: boolean;
+  /** Whether any of the underlying relationships is challenged. */
+  challenged: boolean;
 }
 
 /** One person on a path below the top, with the link up. */
@@ -62,8 +63,6 @@ export interface PathStop {
   next: PathHop | null;
 }
 
-const uncitedText = 'No citation';
-
 /** Someone the answer names. */
 export function personIn(view: KinshipView, personId: string): TreePersonView {
   return view.people.find((p) => p.personId === personId)!;
@@ -79,11 +78,8 @@ export function coupleWord({ relation, ended }: { relation: 'spouse' | 'partner'
 }
 
 /** What there is to know about a couple. That they have parted is left out where a word for them says it already. */
-export function coupleMarks({ ended, unsourced }: { ended: boolean; unsourced: boolean }, worded = false): PathMark[] {
-  return [
-    ...(ended && !worded ? [{ kind: 'ended' as const, text: 'Former couple' }] : []),
-    ...(unsourced ? [{ kind: 'uncited' as const, text: uncitedText }] : []),
-  ];
+export function coupleMarks({ ended }: { ended: boolean }, worded = false): PathMark[] {
+  return ended && !worded ? [{ kind: 'ended' as const, text: 'Former couple' }] : [];
 }
 
 function typeMark(type: string): string {
@@ -107,9 +103,9 @@ export function linkOf(view: KinshipView, links: KinshipLinkView[], whose = (lin
     marks: [
       ...types.flatMap((type) => marked('type', typeMark(type), (l) => l.relationshipType === type)),
       ...marked('challenged', label('challenged'), (l) => l.status === 'challenged'),
-      ...marked('uncited', uncitedText, (l) => l.unsourced),
     ],
-    cited: !links.some((l) => l.unsourced),
+    dashed: links.some((l) => l.relationshipType !== 'birth' || l.status === 'challenged'),
+    challenged: links.some((l) => l.status === 'challenged'),
   };
 }
 
@@ -146,8 +142,8 @@ export function layPath(view: KinshipView, connection: KinshipConnectionView): P
     const self = person(side === 'person' ? view.personId : view.otherPersonId);
     if (couple.children.length > 0) {
       const through = sharedChildren(couple.children);
-      const { marks, cited } = linkOf(view, couple.children.flatMap((c) => c.links));
-      return [{ word: 'co-parent', above: 'co-parent', person: self, marks, cited, through }];
+      const { marks, dashed, challenged } = linkOf(view, couple.children.flatMap((c) => c.links));
+      return [{ word: 'co-parent', above: 'co-parent', person: self, marks, dashed, challenged, through }];
     }
     const { relation, ended } = couple;
     if (relation === 'co_parent') {
@@ -161,7 +157,8 @@ export function layPath(view: KinshipView, connection: KinshipConnectionView): P
         coupled: true,
         person: self,
         marks: coupleMarks(couple, true),
-        cited: !couple.unsourced,
+        dashed: false,
+        challenged: false,
       },
     ];
   };
@@ -219,7 +216,7 @@ export function pathStops({ top, toPerson, toOther, children }: Path): PathStop[
     ];
   }
 
-  const hop = ({ marks, cited }: PathRow, word: string): PathHop => ({ marks, cited, text: `${word} of` });
+  const hop = ({ marks, dashed, challenged }: PathRow, word: string): PathHop => ({ marks, dashed, challenged, text: `${word} of` });
   // `joined` marks a stop whose link leads to their spouse or partner.
   const stops: (PathStop & { joined?: boolean })[] = [];
   // Each row leads to whoever is above it: the row before, or the top.

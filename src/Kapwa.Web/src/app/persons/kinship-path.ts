@@ -9,8 +9,8 @@ import { relatedName } from './person-lines';
 
 /**
  * The path of one connection as a walk from the one person to the other, a person to a row, for a phone, which has no
- * room for the chart. A line is dashed where the link it stands for has no citation. A couple stands on a band, as on
- * the chart, with no line between them.
+ * room for the chart. Non-birth and challenged links are dashed, with challenged links tinted in warning amber. A couple
+ * stands on a band, as on the chart, with no line between them.
  */
 @Component({
   selector: 'app-kinship-path',
@@ -38,7 +38,7 @@ import { relatedName } from './person-lines';
             }
           </div>
           @if (stop.next; as next) {
-            <div class="next ml-[19px] flex flex-wrap items-center gap-2 border-l py-3 pl-8 text-sm text-muted-foreground {{ next.cited ? 'border-muted-foreground/50' : 'border-dashed border-warning' }}">
+            <div class="next ml-[19px] flex flex-wrap items-center gap-2 border-l py-3 pl-8 text-sm text-muted-foreground {{ next.dashed ? 'border-dashed' : '' }} {{ next.challenged ? 'border-warning' : 'border-muted-foreground/50' }}">
               <span class="mr-auto">{{ next.text }}</span>
               <app-kin-marks [marks]="next.marks" />
             </div>

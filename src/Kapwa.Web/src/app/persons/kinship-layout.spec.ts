@@ -2,16 +2,16 @@ import { KinshipConnectionView, KinshipCoupleView, KinshipStepView, KinshipView,
 import { walk } from '../testing/line-path';
 import { KinshipChart, layChart, noteHeight, widestNote } from './kinship-layout';
 
-/** A step down to `personId` from these parents; an uncited one is marked with an exclamation mark. */
+/** A step down to `personId` from these parents; `~` marks an adopted link and `!` a challenged one. */
 function step(personId: string, ...parents: string[]): KinshipStepView {
   return {
     personId,
     links: parents.map((parent) => ({
       relationshipId: `${parent}-${personId}`,
-      parentPersonId: parent.replace('!', ''),
-      relationshipType: 'birth',
-      status: null,
-      unsourced: parent.endsWith('!'),
+      parentPersonId: parent.replace(/[~!]/g, ''),
+      relationshipType: parent.includes('~') ? 'adopted' : 'birth',
+      status: parent.includes('!') ? 'challenged' : null,
+      unsourced: false,
     })),
   };
 }
@@ -279,9 +279,9 @@ describe('layChart', () => {
   });
 
   it('writes a couple on two rows over one of them, and not on the band of another', () => {
-    // p was married to f, and then to f's child q, whom nothing cites.
+    // p was married to f, and then parted from f's child q.
     const view = viewOf(
-      { ancestorIds: ['q'], couple: spouse('person', 'q', { unsourced: true }) },
+      { ancestorIds: ['q'], couple: spouse('person', 'q', { ended: true }) },
       { ancestorIds: ['f'], toOther: [step('q', 'f')], couple: spouse('person', 'f') },
     );
     const chart = layChart(view, Infinity);
@@ -290,7 +290,7 @@ describe('layChart', () => {
     expect(rows(chart).map((row) => row.length)).toEqual([1, 2]);
     expect(chart.bands.map((b) => b.key.slice('band:'.length).split('+').sort())).toEqual([['p', 'q']]);
     const texts = chart.notes.map((n) => n.marks.map((m) => m.text));
-    expect(texts).toEqual([['No citation'], ['Wife of f']]);
+    expect(texts).toEqual([['Former couple'], ['Wife of f']]);
     const wifeOfF = chart.notes[1];
     expect(wifeOfF.x).toBe(middle(chart, 'p'));
     expect(wifeOfF.y + noteHeight).toBeLessThanOrEqual(box(chart, 'p').y);
@@ -324,30 +324,38 @@ describe('layChart', () => {
     expect(crossed(chart)).toBe(0);
   });
 
-  it('dashes what no citation backs, a parent at a time, and names the parent when it holds for one alone', () => {
-    const chart = layChart(viewOf({ ancestorIds: ['f', 'm'], toPerson: [step('p', 'f!', 'm')], toOther: [step('q', 'f!', 'm')] }), Infinity);
+  it('dashes non-birth ties and marks challenged links, a parent at a time, naming the parent when it holds for one alone', () => {
+    const chart = layChart(viewOf({ ancestorIds: ['f', 'm'], toPerson: [step('p', 'f~', 'm')], toOther: [step('q', 'f~', 'm')] }), Infinity);
 
-    expect(line(chart, 'up:f+m:f').uncited).toBe(true);
-    expect(line(chart, 'up:f+m:m').uncited).toBe(false);
-    expect(line(chart, 'down:p').uncited).toBe(true);
-    expect(chart.notes.map((n) => n.marks.map((m) => m.text))).toEqual([['No citation (f)'], ['No citation (f)']]);
+    expect(line(chart, 'up:f+m:f').dashed).toBe(true);
+    expect(line(chart, 'up:f+m:m').dashed).toBe(false);
+    expect(line(chart, 'down:p').dashed).toBe(true);
+    expect(chart.lines.every((l) => !l.challenged)).toBe(true);
+    expect(chart.notes.map((n) => n.marks.map((m) => m.text))).toEqual([['Adopted (f)'], ['Adopted (f)']]);
 
-    const none = layChart(viewOf({ ancestorIds: ['p'], toOther: [step('q', 'p!')] }), Infinity);
-    expect(none.lines.every((l) => l.uncited)).toBe(true);
-    expect(none.notes).toEqual([]);
+    const challenged = layChart(viewOf({ ancestorIds: ['p'], toOther: [step('q', 'p!')] }), Infinity);
+    expect(challenged.lines.every((l) => l.challenged && l.dashed)).toBe(true);
+    expect(challenged.notes.map((n) => n.marks.map((m) => m.text))).toEqual([['Challenged']]);
   });
 
-  it('dashes a link that nothing cites when the parent has a cited one to another child', () => {
+  it('keeps a shared bar dashed when every underlying link is dashed by a mix of adopted and challenged ties', () => {
+    const chart = layChart(viewOf({ ancestorIds: ['f', 'm'], toPerson: [step('p', 'f~', 'm!')], toOther: [step('q', 'f~', 'm!')] }), Infinity);
+
+    expect(line(chart, 'bar:f+m')).toMatchObject({ dashed: true, challenged: false });
+    expect(chart.routes[0].find((l) => l.key === '0:p:bar')).toMatchObject({ dashed: true, challenged: false });
+  });
+
+  it('marks a challenged link when the parent has an unchallenged one to another child', () => {
     const chart = layChart(viewOf({ ancestorIds: ['f', 'm'], toPerson: [step('p', 'f!', 'm')], toOther: [step('q', 'f', 'm')] }), Infinity);
 
-    expect(chart.lines.filter((l) => l.uncited).map((l) => l.key)).toEqual(['down:p']);
-    expect(chart.routes[0].filter((l) => l.uncited).map((l) => l.key)).toEqual(['0:p:f!-p', '0:p']);
+    expect(chart.lines.filter((l) => l.challenged).map((l) => l.key)).toEqual(['down:p']);
+    expect(chart.routes[0].filter((l) => l.challenged).map((l) => l.key)).toEqual(['0:p:f!-p', '0:p']);
   });
 
   it('leaves a couple out of the ways that do not run through them', () => {
     const { bands, notes } = layChart(
       viewOf(
-        { ancestorIds: ['q'], couple: spouse('person', 'q', { unsourced: true }) },
+        { ancestorIds: ['q'], couple: spouse('person', 'q', { ended: true }) },
         { ancestorIds: ['f'], toPerson: [step('p', 'f')], toOther: [step('q', 'f')] },
       ),
       Infinity,
@@ -401,13 +409,13 @@ describe('layChart', () => {
     expect(new Set(notes.map((n) => n.key)).size).toBe(2);
   });
 
-  it('writes on a couple that they have parted, or that nothing cites them', () => {
+  it('writes on a couple that they have parted', () => {
     const chart = layChart(viewOf({ ancestorIds: ['q'], couple: spouse('person', 'q', { ended: true, unsourced: true }) }), Infinity);
 
-    expect(chart.notes.map((n) => n.marks.map((m) => m.text))).toEqual([['Former couple', 'No citation']]);
-    expect(box(chart, 'p').tie).toBe('Former wife of q, no citation');
-    // The last of them is on the edge of the band, and none on a box.
-    expect(chart.notes[0].y + 2 * noteHeight).toBeLessThanOrEqual(box(chart, 'p').y + noteHeight / 2);
+    expect(chart.notes.map((n) => n.marks.map((m) => m.text))).toEqual([['Former couple']]);
+    expect(box(chart, 'p').tie).toBe('Former wife of q');
+    // The note stands on the edge of the band, clear of the box.
+    expect(chart.notes[0].y + noteHeight).toBeLessThanOrEqual(box(chart, 'p').y + noteHeight / 2);
   });
 
   it('says whose child each is, for a screen reader', () => {

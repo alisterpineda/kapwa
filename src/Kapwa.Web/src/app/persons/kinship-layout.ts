@@ -24,11 +24,12 @@ export interface ChartBand {
   ways: number[];
 }
 
-/** A stretch of line, as SVG path data. An uncited one stands for links that no citation backs. */
+/** A stretch of line, as SVG path data. `dashed` marks a non-birth or challenged tie, and `challenged` a disputed one. */
 export interface ChartLine {
   key: string;
   path: string;
-  uncited: boolean;
+  dashed: boolean;
+  challenged: boolean;
 }
 
 /** What there is to know about a link or a couple, centred on `x` with its first line at `y`. */
@@ -91,7 +92,6 @@ interface Couple {
   selfId: string;
   relation: 'spouse' | 'partner';
   ended: boolean;
-  unsourced: boolean;
   /** Whether they are the two compared. */
   betweenCompared: boolean;
   /** The connections they are on as a couple. */
@@ -213,7 +213,7 @@ function place(view: KinshipView, boxWidth: number, known?: Order): { chart: Kin
   const { middle, order } = arrange(units, joins, boxWidth, [view.personId, view.otherPersonId], childless(view, families, couples), known);
 
   // From top to bottom: the room each gap needs for its bars and notes, then where each row starts.
-  const notesOf = new Map(children.map((c) => [c.id, shownMarks(linkOf(view, c.links).marks)]));
+  const notesOf = new Map(children.map((c) => [c.id, linkOf(view, c.links).marks]));
   const lastRow = Math.max(...rowOf.values());
   const centred = ports(families, middle);
   const nudged = new Map<string, number>();
@@ -293,6 +293,8 @@ function place(view: KinshipView, boxWidth: number, known?: Order): { chart: Kin
   }
 
   // The lines of each family: down from the parents to one bar, and from it to each child.
+  const isChallenged = (l: KinshipLinkView) => l.status === 'challenged';
+  const isDashed = (l: KinshipLinkView) => l.relationshipType !== 'birth' || isChallenged(l);
   const drops = new Map<string, { from: (parentId: string) => string; bar: number; start: number; down: string }>();
   for (const { family, row } of routed) {
     const at = barY(row, `family:${family.key}`);
@@ -313,8 +315,13 @@ function place(view: KinshipView, boxWidth: number, known?: Order): { chart: Kin
       if (branches) {
         const x = middle.get(id)!;
         const top = tops[rowOf.get(id)!];
-        const uncited = family.children.every((c) => c.links.every((l) => l.unsourced));
-        lines.push({ key: `spine:${family.key}`, path: `${down}V${top + branches.arms.at(-1)!.y}`, uncited });
+        const allLinks = family.children.flatMap((c) => c.links);
+        lines.push({
+          key: `spine:${family.key}`,
+          path: `${down}V${top + branches.arms.at(-1)!.y}`,
+          dashed: allLinks.every(isDashed),
+          challenged: allLinks.every(isChallenged),
+        });
         for (const { child, side, y: armY } of branches.arms) {
           const arm = top + armY;
           const boxX = x + side * (armLength + boxWidth / 2);
@@ -323,25 +330,39 @@ function place(view: KinshipView, boxWidth: number, known?: Order): { chart: Kin
           if (marks.length > 0) {
             notes.push({ key: `link:${child.id}`, x: boxX, y: arm + boxHeight / 2 + 3, marks, ways: ways(child.id) });
           }
-          const armUncited = child.links.some((l) => l.unsourced);
-          lines.push({ key: `down:${child.id}`, path: `M${x},${arm}H${x + side * armLength}`, uncited: armUncited });
+          lines.push({
+            key: `down:${child.id}`,
+            path: `M${x},${arm}H${x + side * armLength}`,
+            dashed: child.links.some(isDashed),
+            challenged: child.links.some(isChallenged),
+          });
           drops.set(child.id, { from, bar: at, start, down: `${down}V${arm}H${x + side * armLength}` });
         }
       } else {
-        const uncited = family.children.find((c) => c.id === id)!.links.some((l) => l.unsourced);
+        const childLinks = family.children.find((c) => c.id === id)!.links;
         const whole = `${down}V${tops[rowOf.get(id)!]}`;
-        lines.push({ key: `down:${id}`, path: whole, uncited });
+        lines.push({ key: `down:${id}`, path: whole, dashed: childLinks.some(isDashed), challenged: childLinks.some(isChallenged) });
         drops.set(id, { from, bar: at, start, down: whole });
       }
     }
-    // A child's own line is uncited when any of their links is, and one that serves several when each of them is.
+    // A child's own line is dashed or challenged when any of their links is, and one that serves several when each of them is.
     const links = family.children.flatMap((c) => c.links);
     for (const parent of family.parents) {
-      lines.push({ key: `up:${family.key}:${parent}`, path: from(parent), uncited: links.every((l) => l.parentPersonId !== parent || l.unsourced) });
+      lines.push({
+        key: `up:${family.key}:${parent}`,
+        path: from(parent),
+        dashed: links.every((l) => l.parentPersonId !== parent || isDashed(l)),
+        challenged: links.every((l) => l.parentPersonId !== parent || isChallenged(l)),
+      });
     }
     const xs = [...family.parents.map((p) => endOf(family, p)), ...starts];
     if (Math.max(...xs) > Math.min(...xs)) {
-      lines.push({ key: `bar:${family.key}`, path: `M${Math.min(...xs)},${at}H${Math.max(...xs)}`, uncited: links.every((l) => l.unsourced) });
+      lines.push({
+        key: `bar:${family.key}`,
+        path: `M${Math.min(...xs)},${at}H${Math.max(...xs)}`,
+        dashed: links.every(isDashed),
+        challenged: links.every(isChallenged),
+      });
     }
   }
 
@@ -352,11 +373,16 @@ function place(view: KinshipView, boxWidth: number, known?: Order): { chart: Kin
       const family = families.find((f) => f.children.some((c) => c.id === step.personId))!;
       const xs = [...parents.map((p) => endOf(family, p)), drop.start];
       const key = `${way}:${step.personId}`;
-      const across = { key: `${key}:bar`, path: `M${Math.min(...xs)},${drop.bar}H${Math.max(...xs)}`, uncited: step.links.every((l) => l.unsourced) };
+      const across = {
+        key: `${key}:bar`,
+        path: `M${Math.min(...xs)},${drop.bar}H${Math.max(...xs)}`,
+        dashed: step.links.every(isDashed),
+        challenged: step.links.every(isChallenged),
+      };
       return [
-        ...step.links.map((l) => ({ key: `${key}:${l.relationshipId}`, path: drop.from(l.parentPersonId), uncited: l.unsourced })),
+        ...step.links.map((l) => ({ key: `${key}:${l.relationshipId}`, path: drop.from(l.parentPersonId), dashed: isDashed(l), challenged: isChallenged(l) })),
         ...(Math.max(...xs) > Math.min(...xs) ? [across] : []),
-        { key, path: drop.down, uncited: step.links.some((l) => l.unsourced) },
+        { key, path: drop.down, dashed: step.links.some(isDashed), challenged: step.links.some(isChallenged) },
       ];
     }),
   );
@@ -407,7 +433,7 @@ function gather(view: KinshipView): { children: Child[]; couples: Couple[]; ways
   });
 
   const compared = [view.personId, view.otherPersonId];
-  const couples = view.couples.map(({ personId, partnerPersonId, relation, ended, unsourced }): Couple => {
+  const couples = view.couples.map(({ personId, partnerPersonId, relation, ended }): Couple => {
     const [selfId, partnerId] = compared.includes(personId) ? [personId, partnerPersonId] : [partnerPersonId, personId];
     const together = [...waysOf.get(selfId)!].filter((way) => waysOf.get(partnerId)!.has(way));
     // The two compared are on every way, but as a couple only on the one that says so.
@@ -418,7 +444,7 @@ function gather(view: KinshipView): { children: Child[]; couples: Couple[]; ways
           return couple?.children.length === 0 && compared.includes(couple.partnerPersonId);
         })
       : together;
-    return { partnerId, selfId, relation, ended, unsourced, betweenCompared, ways: new Set(ways) };
+    return { partnerId, selfId, relation, ended, betweenCompared, ways: new Set(ways) };
   });
   return {
     children: [...children].map(([id, links]) => ({ id, links: [...links.values()] })),
@@ -945,12 +971,7 @@ function bandsOf(
   });
 }
 
-/** The marks a chart writes out. That nothing cites a link its line says, unless it holds for some of the links alone. */
-function shownMarks(marks: PathMark[]): PathMark[] {
-  return marks.filter((mark) => mark.kind !== 'uncited' || mark.partial);
-}
-
-/** "Daughter of John Hale and Mary Hale, no citation", or "Wife of Arthur Whitlock" for someone with no parents on the chart. */
+/** "Daughter of John Hale and Mary Hale, adopted", or "Wife of Arthur Whitlock" for someone with no parents on the chart. */
 function tieOf(id: string, view: KinshipView, children: Child[], couples: Couple[]): string | null {
   const self = personIn(view, id);
   const inRunning = (marks: PathMark[]) => marks.map(({ text }) => text.charAt(0).toLowerCase() + text.slice(1));

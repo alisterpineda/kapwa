@@ -35,7 +35,7 @@ function related(personId: string, otherPersonId: string, connection: Partial<Ki
 const path = (...of: Parameters<typeof related>) => layPath(...related(...of));
 
 /** The words of a link's marks, one that warns with an exclamation mark. */
-const marks = (link: PathLink) => link.marks.map((m) => m.text + (m.kind === 'challenged' || m.kind === 'uncited' ? '!' : ''));
+const marks = (link: PathLink) => link.marks.map((m) => m.text + (m.kind === 'challenged' ? '!' : ''));
 /** Each row as the word and its marks, then whom it leads to. */
 const read = (rows: PathRow[]) => rows.map((r) => [[r.word, ...marks(r)].join(' · '), r.person.personId]);
 
@@ -87,9 +87,13 @@ describe('layPath', () => {
     expect(read(toPerson)).toEqual([
       ['daughter', 'rose'],
       ['daughter', 'anne'],
-      ['daughter · No citation!', 'nora'],
+      ['daughter', 'nora'],
     ]);
-    expect(toPerson.map((r) => r.cited)).toEqual([true, true, false]);
+    expect(toPerson.map((r) => [r.dashed, r.challenged])).toEqual([
+      [false, false],
+      [false, false],
+      [false, false],
+    ]);
     expect(read(toOther)).toEqual([
       ['son', 'arthur'],
       ['wife', 'mabel'],
@@ -104,7 +108,9 @@ describe('layPath', () => {
     });
 
     expect(read(toPerson)).toEqual([['son · Adopted (Clara Whitlock) · Challenged (Clara Whitlock)!', 'arthur']]);
-    expect(read(toOther)).toEqual([['daughter · Challenged! · No citation!', 'rose']]);
+    expect([toPerson[0].dashed, toPerson[0].challenged]).toEqual([true, true]);
+    expect(read(toOther)).toEqual([['daughter · Challenged!', 'rose']]);
+    expect([toOther[0].dashed, toOther[0].challenged]).toEqual([true, true]);
   });
 
   it('puts two co-parents on top, with a row for each child they share', () => {
@@ -112,9 +118,10 @@ describe('layPath', () => {
 
     expect(top.map((p) => p.personId)).toEqual(['nora', 'mabel']);
     expect(read(children)).toEqual([
-      ['son · Adopted (Nora Ellis) · No citation (Mabel Whitlock)!', 'tom'],
+      ['son · Adopted (Nora Ellis)', 'tom'],
       ['daughter', 'rose'],
     ]);
+    expect(children.map((r) => r.dashed)).toEqual([true, false]);
     expect(path('nora', 'mabel', greatUnclesWife).children).toEqual([]);
   });
 
@@ -123,18 +130,18 @@ describe('layPath', () => {
 
     expect(read(toOther)).toEqual([
       ['son', 'arthur'],
-      ['co-parent · No citation (Mabel Whitlock)!', 'mabel'],
+      ['co-parent', 'mabel'],
     ]);
     expect(children).toEqual([]);
   });
 
-  it('marks an ended couple as former, and one that nothing cites', () => {
+  it('marks an ended couple as former', () => {
     const { toPerson } = path('nora', 'arthur', {
       ancestorIds: ['arthur'],
       couple: { side: 'person', partnerPersonId: 'arthur', relation: 'spouse', ended: true, unsourced: true, children: [] },
     });
 
-    expect(read(toPerson)).toEqual([['former wife · No citation!', 'nora']]);
+    expect(read(toPerson)).toEqual([['former wife', 'nora']]);
     expect(toPerson[0].above).toBe('former husband');
   });
 });
@@ -165,7 +172,7 @@ describe('pathStops', () => {
 
   it('walks up from the person and down to the other, each link read in the direction walked', () => {
     expect(walk('nora', 'mabel', greatUnclesWife)).toEqual([
-      ['nora', 'daughter of · No citation!'],
+      ['nora', 'daughter of'],
       ['anne', 'daughter of'],
       ['rose', 'daughter of'],
       ['edmund+clara', 'parents of'],
@@ -176,9 +183,9 @@ describe('pathStops', () => {
   it('makes one stop of a couple, whichever of the two compared is in it', () => {
     const couple = { side: 'person' as const, partnerPersonId: 'arthur', relation: 'spouse' as const, ended: true, unsourced: true, children: [] };
 
-    expect(walk('nora', 'arthur', { ancestorIds: ['arthur'], couple })).toEqual([['nora former wife of · No citation! arthur', null]]);
+    expect(walk('nora', 'arthur', { ancestorIds: ['arthur'], couple })).toEqual([['nora former wife of arthur', null]]);
     expect(walk('nora', 'edmund', { ancestorIds: ['edmund'], toPerson: [step('arthur', link('edmund'))], couple })).toEqual([
-      ['nora former wife of · No citation! arthur', 'son of'],
+      ['nora former wife of arthur', 'son of'],
       ['edmund', null],
     ]);
   });
@@ -186,12 +193,12 @@ describe('pathStops', () => {
   it('walks from one co-parent to the other through the children they share', () => {
     expect(walk('nora', 'mabel', coParents)).toEqual([
       ['nora', 'mother of · Adopted'],
-      ['tom', 'son of · No citation!'],
+      ['tom', 'son of'],
       ['mabel', null],
     ]);
     expect(walk('nora', 'mabel', coParentsOfTwo)).toEqual([
       ['nora', 'mother of · Adopted (Tom Ellis)'],
-      ['tom+rose', 'children of · No citation (Tom Ellis)!'],
+      ['tom+rose', 'children of'],
       ['mabel', null],
     ]);
   });
@@ -199,7 +206,7 @@ describe('pathStops', () => {
   it('walks through a child to a co-parent further on, from either end', () => {
     expect(walk('nora', 'mabel', greatUnclesCoParent).slice(-3)).toEqual([
       ['arthur', 'father of'],
-      ['tom', 'son of · No citation!'],
+      ['tom', 'son of'],
       ['mabel', null],
     ]);
     const back: Partial<KinshipConnectionView> = {
@@ -208,7 +215,7 @@ describe('pathStops', () => {
       couple: { ...greatUnclesCoParent.couple!, side: 'person' },
     };
     expect(walk('mabel', 'edmund', back)).toEqual([
-      ['mabel', 'mother of · No citation!'],
+      ['mabel', 'mother of'],
       ['tom', 'son of'],
       ['arthur', 'son of'],
       ['edmund', null],

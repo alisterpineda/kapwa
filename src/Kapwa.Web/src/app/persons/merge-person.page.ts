@@ -30,7 +30,7 @@ import { SaveState } from '../edit/save-state';
 import { NameWithParts } from './name-with-parts';
 import { PersonHeader } from './person-header';
 import { citationsNamingBoth, mergeSummary, tieSentences } from './merge-lines';
-import { factDate, factPlace, joinKnown, personName, relatedName } from './person-lines';
+import { factDate, factPlace, identityLine, joinKnown, personName, relatedName } from './person-lines';
 import { PersonPhoto } from './person-photo';
 
 /** The columns that hold the merged person on the left and the person kept on the right, one under the other on a phone. */
@@ -174,6 +174,9 @@ function failedComparison(error: unknown): Comparison {
                           <div class="min-w-0 space-y-1">
                             <h2 class="text-lg font-semibold leading-tight">{{ personName(side.person) }}</h2>
                             <app-person-header class="block space-y-0.5" [person]="side.person" />
+                            @if (identityLine(side.person); as text) {
+                              <p class="identity text-sm text-muted-foreground">{{ text }}</p>
+                            }
                             @for (couple of side.person.couples; track $index) {
                               <p class="couple text-sm text-muted-foreground">{{ coupleLine(side.person, couple) }}</p>
                             }
@@ -365,6 +368,7 @@ export class MergePersonPage {
 
   protected readonly columns = mergeColumns;
   protected readonly personName = personName;
+  protected readonly identityLine = identityLine;
 
   constructor() {
     namePageWhenLoaded(this.state, 'personId', personName);

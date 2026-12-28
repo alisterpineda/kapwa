@@ -362,7 +362,7 @@ describe('PersonPage', () => {
     const button = Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Relationship')!;
     expect(button.getAttribute('href')).toBe('/persons/p9/relationship?to=p1');
     expect(kinLine()!.previousElementSibling!.classList).toContain('life-line');
-    expect(kinLine()!.nextElementSibling!.classList).toContain('identity');
+    expect(kinLine()!.nextElementSibling!.classList).toContain('meta');
 
     findButton(el, 'Edit')!.click();
     await dialogDrawn('app-person-details-dialog');
@@ -456,7 +456,7 @@ describe('PersonPage', () => {
     (await pendingRequest(http, '/api/persons/p7')).flush(person({ id: 'p7' }));
   });
 
-  it('says when and where the person was born and whose child they were, leaving spouses and children to the family rail', async () => {
+  it('says when and where the person was born, leaving parents, spouses and children to the family rail', async () => {
     const birth = fact('b1', 'birth', 'event', {
       date: { normalized: 'abt 1891', sortDate: '1891-01-01', qualifier: 'about', calendar: 'gregorian' },
       place: { id: 'pl1', untrusted: { name: 'Maribojoc' } },
@@ -471,20 +471,14 @@ describe('PersonPage', () => {
         lifeStatus: { status: 'deceased', reason: 'death', year: null },
         facts: [birth, marriage],
         relationships: [
-          relationship('r1', 'child', { id: 'p3', name: 'Rosa Cruz', sex: 'female' }, { status: 'disproven' }),
-          relationship('r2', 'child', { id: 'p4', name: 'Pedro Alagon', sex: 'male' }, { relationshipType: 'step' }),
-          relationship('r3', 'child', { id: 'p5', name: 'Agustin Alagon', sex: 'male' }),
-          relationship('r4', 'child', { id: 'p6', name: 'Tomasa Molina', sex: 'female' }),
-          relationship('r5', 'parent', { id: 'c1', name: 'Eleuterio Alagon', sex: 'male' }),
-          relationship('r6', 'parent', { id: 'c2', name: 'Maria Alagon', sex: 'female' }),
-          relationship('r7', 'parent', { id: 'c3', name: 'Jose Alagon', sex: 'male' }),
-          relationship('r8', 'parent', { id: 'c4', name: 'Ana Alagon', sex: 'female' }),
+          relationship('r1', 'child', { id: 'p5', name: 'Agustin Alagon', sex: 'male' }),
+          relationship('r2', 'child', { id: 'p6', name: 'Tomasa Molina', sex: 'female' }),
+          relationship('r3', 'parent', { id: 'c1', name: 'Eleuterio Alagon', sex: 'male' }),
         ],
       }),
     );
-    const header = el.querySelector('app-person-header')!;
-    expect(textOf(header.querySelector('.life-line')!)).toBe('Born about 1891 in Maribojoc');
-    expect(textOf(header.querySelector('.identity')!)).toBe('Son of Agustin Alagon and Tomasa Molina');
+    const lines = [...el.querySelectorAll<HTMLElement>('app-person-header p')].map(textOf);
+    expect(lines).toEqual(['Born about 1891 in Maribojoc', 'Male · Deceased · death recorded']);
   });
 
   it.each([
@@ -508,7 +502,6 @@ describe('PersonPage', () => {
     async (lifeStatus) => {
       const el = await open(person({ lifeStatus, facts: [], relationships: [] }));
       expect(el.querySelector('app-person-header .life-line')).toBeNull();
-      expect(el.querySelector('app-person-header .identity')).toBeNull();
     },
   );
 
@@ -521,17 +514,6 @@ describe('PersonPage', () => {
       }),
     );
     expect(el.querySelector('app-person-header .life-line')).toBeNull();
-  });
-
-  it('leaves out the identity line when no parent is known, however many children and spouses there are', async () => {
-    const el = await open(
-      person({
-        sex: 'female',
-        facts: [],
-        relationships: [relationship('r1', 'parent', { id: 'c1', name: 'Aleja Ramasola', sex: 'female' })],
-      }),
-    );
-    expect(el.querySelector('app-person-header .identity')).toBeNull();
   });
 
   it('lists a FamilySearch ID in the rail, linked to its FamilySearch page, and leaves it out of the header', async () => {

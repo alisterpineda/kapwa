@@ -3,11 +3,11 @@ import { RouterLink } from '@angular/router';
 import { lifeStatusLabel, lifeStatusLooks, sexLabel } from '../core/labels';
 import { PersonView } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { identityLine, lifeLine } from './person-lines';
+import { lifeLine } from './person-lines';
 
 /**
- * What the page says first about a person: when they lived and where they were born, what they are to the user, whose
- * child they were, their sex and derived life status (when the read carries one).
+ * What the page says first about a person: when they lived and where they were born, what they are to the user, their
+ * sex and derived life status (when the read carries one). Their family is left to the page.
  */
 @Component({
   selector: 'app-person-header',
@@ -24,9 +24,6 @@ import { identityLine, lifeLine } from './person-lines';
           {{ kin.text }}
         }
       </p>
-    }
-    @if (identity(); as text) {
-      <p class="identity text-sm text-muted-foreground">{{ text }}</p>
     }
     <p class="meta text-xs text-muted-foreground">
       {{ sexLabel(person().sex) }}@if (person().lifeStatus; as status) {{{ ' · ' }}<span
@@ -47,5 +44,4 @@ export class PersonHeader {
   protected readonly lifeStatusLooks = lifeStatusLooks;
 
   protected readonly life = computed(() => lifeLine(this.person()));
-  protected readonly identity = computed(() => identityLine(this.person()));
 }

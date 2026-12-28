@@ -162,8 +162,8 @@ export function yearOf(date: DateView): string {
 }
 
 /**
- * Whose child the person was, as "Son of <father> and <mother>", or null when no parent is known. The family rail
- * beside it lists spouses and children, so they are left out here.
+ * Whose child the person was, as "Son of <father> and <mother>", or null when no parent is known. For a page
+ * without the family rail, which lists the parents itself.
  */
 export function identityLine(person: PersonView): string | null {
   const parents = identityParents(person);

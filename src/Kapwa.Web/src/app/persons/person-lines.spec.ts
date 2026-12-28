@@ -1,6 +1,7 @@
-import { CitationLocatorView, DateView, RelatedPersonView, SearchHit } from '../core/models';
+import { CitationLocatorView, DateView, RelatedPersonView, RelationshipView, SearchHit } from '../core/models';
+import { personView, relationshipView } from '../testing/person';
 import { personHit } from '../testing/person-picker';
-import { chipName, chipParts, hitDetails, longLocator } from './person-lines';
+import { chipName, chipParts, hitDetails, identityLine, longLocator } from './person-lines';
 
 function date(normalized: string): DateView {
   return { normalized, sortDate: normalized, qualifier: 'exact', calendar: 'gregorian' };
@@ -20,6 +21,26 @@ function parent(name: string): RelatedPersonView {
 }
 
 describe('person lines', () => {
+  it('names the father and mother, leaving out disproven and step parents, and nothing when neither is known', () => {
+    const tie = (id: string, name: string, sex: string, known: Partial<RelationshipView> = {}) => ({
+      ...relationshipView(id, { personId: id, sex, untrusted: { nameAsWritten: name }, life: null }),
+      ...known,
+    });
+    const line = (relationships: RelationshipView[]) => identityLine(personView('p1', 'Antonio Alagon', { sex: 'male', relationships }));
+    const child = tie('c1', 'Eleuterio Alagon', 'male', { role: 'parent' });
+
+    expect(
+      line([
+        tie('p3', 'Rosa Cruz', 'female', { status: 'disproven' }),
+        tie('p4', 'Pedro Alagon', 'male', { relationshipType: 'step' }),
+        tie('p6', 'Tomasa Molina', 'female'),
+        tie('p5', 'Agustin Alagon', 'male'),
+        child,
+      ]),
+    ).toBe('Son of Agustin Alagon and Tomasa Molina');
+    expect(line([child])).toBeNull();
+  });
+
   it('says what a search hit is known by', () => {
     const born = date('1874-05-02');
     const died = date('1930-01-09');

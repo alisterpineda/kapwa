@@ -661,6 +661,21 @@ describe('TreePage', () => {
     closeCards();
   });
 
+  it('shows a military service on the card after the occupations', async () => {
+    const { harness, el } = await open();
+    await openCard(harness, atSlot(el, '2')!);
+    await answerCard(harness, 'p2', details({
+      facts: [
+        { id: 's', type: 'military_service', kind: 'state', untrusted: { value: null, notes: null, militaryForce: 'Luzon Guerrilla Army Forces', unit: 'Squadron 203', rank: 'Private' }, participants: [], order: 0, unsourced: false, citations: [] },
+        { id: 'o', type: 'occupation', kind: 'state', untrusted: { value: 'Wheelwright', notes: null }, participants: [], order: 0, unsourced: false, citations: [] },
+      ],
+    }));
+    const service = card()!.querySelector('.tree-card-service');
+    expect(service?.textContent).toBe('Private, Squadron 203, Luzon Guerrilla Army Forces');
+    expect(card()!.querySelector('.tree-card-occupations')?.nextElementSibling).toBe(service);
+    closeCards();
+  });
+
   it('brings a box partly out of view into it when its card opens', async () => {
     const { harness, el } = await open();
     const inView = giveViewport(el);

@@ -374,16 +374,17 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
     private static Task<bool> CitedElsewhereAsync(IQueryable<CitationLink> targetLinks, Guid citationId, CancellationToken ct) =>
         targetLinks.AnyAsync(l => l.CitationId != citationId, ct);
 
-    // Writes a changed value, date or place on the fact a stored fact line cites.
+    // Writes a changed value, military force, unit, rank, date or place on the fact a stored fact line cites.
     private async Task UpdateStoredLinesAsync(IReadOnlyList<CitationSaveFact> facts, StoredCitation stored, CancellationToken ct)
     {
         foreach (CitationSaveFact item in facts.Where(f => f.CitationLinkId is not null))
         {
             CitationLink link = stored.Links[item.CitationLinkId!.Value];
+            FactTypeFields? fields = FactTypeFields.Of(item.MilitaryForce, item.Unit, item.Rank);
             if (stored.Facts.TryGetValue(link.FactId!.Value, out Fact? fact)
-                && (fact.Value != item.Value || fact.Date != item.Date || fact.PlaceId != item.PlaceId))
+                && (fact.Value != item.Value || fact.Fields != fields || fact.Date != item.Date || fact.PlaceId != item.PlaceId))
             {
-                await writes.UpdateFactAsync(fact.Id, item.Value, item.Date, item.PlaceId, fact.Notes, ct);
+                await writes.UpdateFactAsync(fact.Id, item.Value, fields, item.Date, item.PlaceId, fact.Notes, ct);
             }
         }
     }
@@ -618,7 +619,7 @@ public class CitationSaveService(TreeWriter writer, TreeWrites writes, KapwaDbCo
             bool created = fact.Type is not null;
             if (fact.Type is { } type)
             {
-                target = await writes.CreateFactAsync(type, fact.Value, fact.Date, fact.PlaceId, orders[index], fact.Notes, ct);
+                target = await writes.CreateFactAsync(type, fact.Value, FactTypeFields.Of(fact.MilitaryForce, fact.Unit, fact.Rank), fact.Date, fact.PlaceId, orders[index], fact.Notes, ct);
                 foreach (CitationSaveParticipant participant in fact.Participants!)
                 {
                     await writes.CreateFactParticipantAsync(target, people[participant.Name], participant.Role, null, ct);

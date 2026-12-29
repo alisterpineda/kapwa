@@ -1,6 +1,7 @@
 import { formatDate } from '../core/dates';
-import { joinedList, label, unnamedPersonName, valueText } from '../core/labels';
-import { factBoxes, factKind, factPeople, roleFor } from '../core/vocabulary';
+import { factWords, joinedList, label, unnamedPersonName } from '../core/labels';
+import { FactDetails } from '../core/models';
+import { FactBox, FactDetailBox, factBoxes, factDetailBoxes, factKind, factPeople, roleFor } from '../core/vocabulary';
 import { placeName } from '../edit/place-choice';
 import {
   CitationForm,
@@ -142,11 +143,15 @@ function parties(names: NameRow[], line: FactLine): Party[] {
   return [...new Map(found.map((party) => [party.id, party])).values()];
 }
 
-/** The value, date in words and place of a fact line, those it has; a new fact has only what its type takes. */
+/** What a fact line says in words, its date in words and its place, those it has; a new fact has only what its type takes. */
 function details(line: FactLine): string[] {
-  const boxes = !isStored(line) && line.existingFactId === null ? factBoxes(line.type) : (['value', 'date', 'place'] as const);
+  const detailBoxes = factDetailBoxes.map(({ box }) => box);
+  const boxes: readonly FactBox[] =
+    !isStored(line) && line.existingFactId === null ? factBoxes(line.type) : ['value', ...detailBoxes, 'date', 'place'];
+  const text = (box: 'value' | FactDetailBox) => (boxes.includes(box) ? line[box].trim() : '');
+  const detailTexts: FactDetails = Object.fromEntries(detailBoxes.map((box) => [box, text(box)]));
   return [
-    boxes.includes('value') ? (valueText(line.type, line.value.trim()) ?? '') : '',
+    factWords(line.type, { value: text('value'), ...detailTexts }) ?? '',
     boxes.includes('date') ? formatDate(line.date.trim()) : '',
     boxes.includes('place') && line.place ? placeName(line.place) : '',
   ].filter((part) => part !== '');

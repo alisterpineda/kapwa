@@ -36,7 +36,7 @@ public class LifeStatusTests(PostgresFixture postgres)
             {
                 async Task Add(Guid person, string type, string? date, string role)
                 {
-                    Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                    Guid fact = await writes.CreateFactAsync(type, null, null, date, null, 0, null, token);
                     await writes.CreateFactParticipantAsync(fact, person, role, null, token);
                 }
 

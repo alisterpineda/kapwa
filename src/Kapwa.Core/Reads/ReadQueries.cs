@@ -407,7 +407,7 @@ internal static class ReadQueries
     public static CitedFactView ViewFact(
         Fact fact, IEnumerable<FactParticipant> participants, Dictionary<Guid, string?> firstNames, Dictionary<Guid, string> sexes, Dictionary<Guid, Place> places) =>
         new(
-            new UntrustedFactText(fact.Value, fact.Notes),
+            new UntrustedFactText(fact.Value, fact.Notes, fact.Fields?.MilitaryForce, fact.Fields?.Unit, fact.Fields?.Rank),
             participants
                 .Where(p => p.FactId == fact.Id)
                 .Select(p => new FactParticipantView(p.PersonId, p.Role, sexes.GetValueOrDefault(p.PersonId), new UntrustedParticipantText(p.RoleAsWritten, firstNames.GetValueOrDefault(p.PersonId))))

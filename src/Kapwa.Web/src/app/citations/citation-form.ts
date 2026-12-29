@@ -13,10 +13,11 @@ import {
   NewCitationFields,
   NewSource,
   PersonView,
+  FactDetails,
 } from '../core/models';
 import { label, unnamedPersonName } from '../core/labels';
 import { turnedPrivacy } from '../core/privacy';
-import { factBoxes, factPeople, roleFor } from '../core/vocabulary';
+import { factBoxes, FactDetailBox, factDetailBoxes, factPeople, roleFor } from '../core/vocabulary';
 import { Observable, map, of } from 'rxjs';
 import { CreatePlaces, PlaceChoice, existingPlace, resolvePlaces } from '../edit/place-choice';
 import { textOrNull } from '../edit/save-state';
@@ -150,6 +151,9 @@ export interface FactLine {
   /** The keys of the name rows the fact is about: one or more, or for a pair type two, with -1 for a place not yet chosen. */
   people: number[];
   value: string;
+  militaryForce: string;
+  unit: string;
+  rank: string;
   date: string;
   /** The place chosen, which may be new places that saving creates first. */
   place: PlaceChoice | null;
@@ -176,6 +180,9 @@ export function emptyFact(key: number, type: string): FactLine {
     type,
     people: factPeople(type) === 'pair' ? [-1, -1] : [],
     value: '',
+    militaryForce: '',
+    unit: '',
+    rank: '',
     date: '',
     place: null,
     existingFactId: null,
@@ -724,13 +731,16 @@ function saveFacts(form: CitationForm, refs: Map<number, string>): CitationSaveF
         participants: group.map((key) => ({ name: refs.get(key) ?? '', role })),
       };
       const boxes = factBoxes(line.type);
-      const set = <K extends 'value' | 'date'>(key: K): void => {
+      const set = <K extends 'value' | 'date' | FactDetailBox>(key: K): void => {
         const text = boxes.includes(key) ? textOrNull(line[key]) : null;
         if (text !== null) {
           fact[key] = text;
         }
       };
       set('value');
+      for (const { box } of factDetailBoxes) {
+        set(box);
+      }
       set('date');
       if (boxes.includes('place') && line.place?.kind === 'place') {
         fact.placeId = line.place.id;
@@ -916,10 +926,16 @@ export function toSaveRequest(form: CitationForm, loaded: CitationForm | null = 
   return request;
 }
 
-/** What a line shows of a fact as a read gives it: its value, date and place. */
-function factDetails(fact: Pick<FactView, 'date' | 'place'> & { untrusted: { value: string | null } }): Pick<FactLine, 'value' | 'date' | 'place'> {
+/** The parts of a line that say what its fact holds. */
+type LineDetails = Pick<FactLine, 'value' | FactDetailBox | 'date' | 'place'>;
+
+/** What a line shows of a fact as a read gives it: its value or force, unit and rank, its date and its place. */
+function factDetails(fact: Pick<FactView, 'date' | 'place'> & { untrusted: FactDetails & { value: string | null } }): LineDetails {
   return {
     value: fact.untrusted.value ?? '',
+    militaryForce: fact.untrusted.militaryForce ?? '',
+    unit: fact.untrusted.unit ?? '',
+    rank: fact.untrusted.rank ?? '',
     date: fact.date?.normalized ?? '',
     place: fact.place ? existingPlace(fact.place.id, fact.place.untrusted.name) : null,
   };
@@ -933,7 +949,7 @@ function citedPerson(personId: string, name: string | null, participants: readon
 }
 
 /** What a line takes from a fact as a person's read gives it: its details and the people it is about. */
-function linkedDetails(fact: FactView): Pick<FactLine, 'value' | 'date' | 'place' | 'citedPersons'> {
+function linkedDetails(fact: FactView): LineDetails & Pick<FactLine, 'citedPersons'> {
   const names = new Map(fact.participants.map((p) => [p.personId, p.untrusted.nameAsWritten]));
   return { ...factDetails(fact), citedPersons: [...names].map(([personId, name]) => citedPerson(personId, name, fact.participants)) };
 }

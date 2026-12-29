@@ -328,11 +328,12 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
     }
 
     // What a fact says besides its type and its people.
-    private sealed record FactDetails(string? Value, string? Date, Guid? PlaceId, string? Notes = null)
+    private sealed record FactDetails(string? Value, FactTypeFields? Fields, string? Date, Guid? PlaceId, string? Notes = null)
     {
-        public static FactDetails Of(NewCitationFact item) => new(item.Value, item.Date, item.PlaceId, item.FactNotes);
+        public static FactDetails Of(NewCitationFact item) =>
+            new(item.Value, FactTypeFields.Of(item.MilitaryForce, item.Unit, item.Rank), item.Date, item.PlaceId, item.FactNotes);
 
-        public static FactDetails Of(Fact fact) => new(fact.Value, fact.Date, fact.PlaceId, fact.Notes);
+        public static FactDetails Of(Fact fact) => new(fact.Value, fact.Fields, fact.Date, fact.PlaceId, fact.Notes);
     }
 
     // The facts and relationships of the bundle, each with a new link to the citation. Every fact item is read, and its order worked
@@ -391,7 +392,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             if (bundleFact.Created)
             {
                 FactDetails details = bundleFact.Details;
-                Guid factId = await writes.CreateFactAsync(bundleFact.Type!, details.Value, details.Date, details.PlaceId, bundleFact.Order, details.Notes, ct);
+                Guid factId = await writes.CreateFactAsync(bundleFact.Type!, details.Value, details.Fields, details.Date, details.PlaceId, bundleFact.Order, details.Notes, ct);
                 bundleFact.Target = factId;
                 for (int position = 0; position < bundleFact.Participants.Count; position++)
                 {
@@ -402,7 +403,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             else if (bundleFact.Changed)
             {
                 FactDetails details = bundleFact.Details;
-                await writes.UpdateFactAsync(bundleFact.Target!.Value, details.Value, details.Date, details.PlaceId, details.Notes, ct);
+                await writes.UpdateFactAsync(bundleFact.Target!.Value, details.Value, details.Fields, details.Date, details.PlaceId, details.Notes, ct);
             }
         }
 
@@ -480,7 +481,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         return parent;
     }
 
-    // A pointing item fills what the fact leaves blank, a value, a date, a place or notes, and changes nothing else. Answers what it filled.
+    // A pointing item fills what the fact leaves blank, a value, a military force, unit or rank, a date, a place or notes, and changes nothing else. Answers what it filled.
     private static List<string> FillBlanks(BundleFact bundleFact, FactDetails given)
     {
         FactDetails stored = bundleFact.Details;
@@ -498,6 +499,10 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         }
 
         string? value = Fill("value", stored.Value, given.Value);
+        FactTypeFields? fields = FactTypeFields.Of(
+            Fill("militaryForce", stored.Fields?.MilitaryForce, given.Fields?.MilitaryForce),
+            Fill("unit", stored.Fields?.Unit, given.Fields?.Unit),
+            Fill("rank", stored.Fields?.Rank, given.Fields?.Rank));
         string? date = Fill("date", stored.Date, given.Date);
         if (stored.PlaceId is null && given.PlaceId is not null)
         {
@@ -505,7 +510,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
         }
 
         string? notes = Fill("notes", stored.Notes, given.Notes);
-        bundleFact.Set(new FactDetails(value, date, stored.PlaceId ?? given.PlaceId, notes));
+        bundleFact.Set(new FactDetails(value, fields, date, stored.PlaceId ?? given.PlaceId, notes));
         return filled;
     }
 

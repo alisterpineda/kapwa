@@ -51,7 +51,7 @@ public sealed record UntrustedPlaceName(string Name);
 
 public sealed record DateView(string Normalized, DateOnly SortDate, DateOnly? SortDateEnd, string Qualifier, string Calendar);
 
-public sealed record UntrustedFactText(string? Value, string? Notes);
+public sealed record UntrustedFactText(string? Value, string? Notes, string? MilitaryForce = null, string? Unit = null, string? Rank = null);
 
 public sealed record FactParticipantView(Guid PersonId, string Role, string? Sex, UntrustedParticipantText Untrusted, LifeDatesView? Life = null);
 

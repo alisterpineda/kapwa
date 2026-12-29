@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
 
 using Xunit;
 
@@ -38,6 +39,56 @@ public class CreateToolTests(PostgresFixture postgres)
         Assert.Equal("Born before the move.", fact.GetProperty("untrusted").GetProperty("notes").GetString());
         JsonElement relationship = Assert.Single(person.GetProperty("relationships").EnumerateArray());
         Assert.Equal("Named as father in two records.", relationship.GetProperty("untrusted").GetProperty("notes").GetString());
+    }
+
+    [Fact]
+    public async Task Only_a_military_service_takes_a_force_unit_or_rank()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+
+        async Task AssertTakesNoneAsync(string tool, string arguments, string message)
+        {
+            CallToolResult result = await McpTestClient.CallJsonAsync(client, tool, arguments, ct);
+            Assert.True(result.IsError);
+            string text = McpTestClient.Text(result);
+            Assert.Contains("invalid_value", text);
+            Assert.Contains(message, text);
+        }
+
+        foreach ((string name, string words) in new[] { ("militaryForce", "military force"), ("unit", "unit"), ("rank", "rank") })
+        {
+            await AssertTakesNoneAsync(
+                "create_fact",
+                $$$"""{"type": "birth", "{{{name}}}": "x", "participants": [{"personId": "{{{person}}}", "role": "child"}]}""",
+                $"A birth fact takes no {words}.");
+        }
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "create_fact", $$$"""{"type": "military_service", "value": "x", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""", "invalid_value", ct);
+
+        Guid occupation = await McpTestClient.AddFactAsync(client, "occupation", "subject", person, null, ct);
+        await AssertTakesNoneAsync("update_fact", $$$"""{"factId": "{{{occupation}}}", "rank": "Private"}""", "takes no rank.");
+
+        foreach (int order in new[] { 0, 1 })
+        {
+            await McpTestClient.CallOkAsync(
+                client,
+                "create_fact",
+                $$$"""{"type": "military_service", "order": {{{order}}}, "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""",
+                ct);
+        }
+
+        JsonElement read = await McpTestClient.GetPersonAsync(client, person, ct);
+        Assert.Equal(
+            [0, 1],
+            read.GetProperty("facts").EnumerateArray()
+                .Where(f => f.GetProperty("type").GetString() == "military_service")
+                .Select(f => f.GetProperty("order").GetInt32()));
     }
 
     [Fact]

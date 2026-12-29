@@ -302,6 +302,53 @@ public class UpdateCitationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Update_citation_adds_a_military_service_with_its_force_unit_and_rank()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid maria = await McpTestClient.CreatePersonAsync(client, "Maria Santos", ct);
+        JsonElement loaded = await LoadAsync(client, "V1", maria, "[]", ct);
+        Guid citationId = loaded.GetProperty("citationId").GetGuid();
+        Guid nameId = NameId(loaded, "maria");
+        Guid birth = await McpTestClient.AddFactAsync(client, "birth", "child", maria, "1920", ct);
+
+        JsonElement updated = await McpTestClient.CallOkAsync(
+            client,
+            "update_citation",
+            JsonSerializer.Serialize(new
+            {
+                citationId,
+                addFacts = new[]
+                {
+                    new
+                    {
+                        type = "military_service",
+                        participants = new[] { new { citationNameId = nameId, role = "subject" } },
+                        militaryForce = "Luzon Guerrilla Army Forces",
+                        unit = "Squadron 203",
+                        rank = "Private",
+                    },
+                },
+            }),
+            ct);
+
+        JsonElement stored = FactOf(await GetPersonAsync(client, maria, ct), Assert.Single(updated.GetProperty("cites").EnumerateArray()).GetProperty("targetId").GetGuid());
+        foreach (JsonElement read in new[] { stored, Assert.Single(updated.GetProperty("cites").EnumerateArray()).GetProperty("fact") })
+        {
+            JsonElement untrusted = read.GetProperty("untrusted");
+            Assert.Equal("Luzon Guerrilla Army Forces", untrusted.GetProperty("militaryForce").GetString());
+            Assert.Equal("Squadron 203", untrusted.GetProperty("unit").GetString());
+            Assert.Equal("Private", untrusted.GetProperty("rank").GetString());
+        }
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_citation", JsonSerializer.Serialize(new { citationId, addFacts = new[] { new { factId = birth, rank = "Private" } } }), "invalid_value", ct);
+    }
+
+    [Fact]
     public async Task Removing_a_link_with_its_fact_or_relationship_deletes_it_only_when_no_other_citation_cites_it()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

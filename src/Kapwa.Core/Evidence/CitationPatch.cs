@@ -61,7 +61,10 @@ public sealed record CitationFactAdd(
     string? Date = null,
     Guid? PlaceId = null,
     string? Notes = null,
-    Guid? FactId = null);
+    Guid? FactId = null,
+    string? MilitaryForce = null,
+    string? Unit = null,
+    string? Rank = null);
 
 // A person in a fact, given by a name: Name, the ref of a name the same call adds, or CitationNameId, a stored name of the citation.
 public sealed record CitationPatchParticipant(string Role, string? Name = null, Guid? CitationNameId = null);

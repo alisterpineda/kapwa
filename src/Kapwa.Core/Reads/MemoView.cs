@@ -26,7 +26,7 @@ public sealed record MemoPersonView(Guid LinkId, RelatedPersonView Person);
 public sealed record MemoFactView(
     Guid LinkId, Guid FactId, string Type, DateView? Date, IReadOnlyList<RelatedPersonView> Participants, UntrustedMemoFactText Untrusted);
 
-public sealed record UntrustedMemoFactText(string? Value);
+public sealed record UntrustedMemoFactText(string? Value, string? MilitaryForce = null, string? Unit = null, string? Rank = null);
 
 public sealed record MemoRelationshipView(
     Guid LinkId, Guid RelationshipId, string RelationshipType, string? Status, RelatedPersonView Parent, RelatedPersonView Child);

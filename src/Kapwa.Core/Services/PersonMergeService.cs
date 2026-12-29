@@ -95,7 +95,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         {
             if (MergedNotes.Join(kept.Notes, fact.Notes) is var notes && notes != kept.Notes)
             {
-                await writes.UpdateFactAsync(kept.Id, kept.Value, kept.Date, kept.PlaceId, notes, ct);
+                await writes.UpdateFactAsync(kept.Id, kept.Value, kept.Fields, kept.Date, kept.PlaceId, notes, ct);
             }
 
             await FoldLinksAsync(plan, LinkTarget.Fact, fact.Id, kept.Id, ct);
@@ -374,6 +374,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         {
             f.Type,
             Blank(f.Value),
+            FactTypeFields.Of(Blank(f.Fields?.MilitaryForce), Blank(f.Fields?.Unit), Blank(f.Fields?.Rank)),
             DateKey(f),
             f.PlaceId,
             participantsOfFact[f.Id]

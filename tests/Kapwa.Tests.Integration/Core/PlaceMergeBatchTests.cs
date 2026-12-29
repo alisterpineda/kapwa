@@ -38,7 +38,7 @@ public class PlaceMergeBatchTests(PostgresFixture postgres)
             a = await writes.CreatePlaceAsync("Maribojoc", null, null, ct);
             b = await writes.CreatePlaceAsync("Malabojoc", null, null, ct);
             child = await writes.CreatePlaceAsync("Jandig", b, null, ct);
-            fact = await writes.CreateFactAsync("baptism", null, null, b, 0, null, ct);
+            fact = await writes.CreateFactAsync("baptism", null, null, null, b, 0, null, ct);
         });
 
         await RefusedAsync("record_in_use", (writes, ct) => writes.MergePlaceAsync(b, a, ct));
@@ -110,7 +110,7 @@ public class PlaceMergeBatchTests(PostgresFixture postgres)
                 b = await writes.CreatePlaceAsync("Malabojoc", null, null, ct);
                 for (int created = 0; created < factCount; created++)
                 {
-                    await writes.CreateFactAsync("baptism", null, null, b, 0, null, ct);
+                    await writes.CreateFactAsync("baptism", null, null, null, b, 0, null, ct);
                 }
             },
             ct);

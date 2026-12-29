@@ -108,8 +108,8 @@ public class PersonMergeBatchTests(PostgresFixture postgres)
             name = await writes.CreatePersonNameAsync(a, "Maria Santos", 0, null, null, ct);
             lastName = await writes.CreatePersonNameAsync(a, "Maria Santos y Cruz", 1, null, null, ct);
             await writes.CreatePersonNameAsync(b, "Maria Santos", 0, null, null, ct);
-            fact = await writes.CreateFactAsync("baptism", null, null, null, 0, null, ct);
-            citedFact = await writes.CreateFactAsync("burial", null, null, null, 0, null, ct);
+            fact = await writes.CreateFactAsync("baptism", null, null, null, null, 0, null, ct);
+            citedFact = await writes.CreateFactAsync("burial", null, null, null, null, 0, null, ct);
             participant = await writes.CreateFactParticipantAsync(fact, a, Vocabulary.Subject, null, ct);
             relationship = await writes.CreateRelationshipAsync(c, a, "birth", null, 0, null, ct);
             association = await writes.CreateAssociationAsync(a, c, "friend", 0, null, ct);

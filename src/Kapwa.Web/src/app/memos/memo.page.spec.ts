@@ -279,6 +279,17 @@ describe('MemoPage', () => {
     expect(el.querySelector('.facts li a')!.textContent!.trim()).toBe('Occupation: farmer, as of 1891');
   });
 
+  it('words a military service on the memo as the person page does', async () => {
+    const date = { normalized: 'bet 1 Nov 1943 and 15 Jan 1945', sortDate: '1943-11-01', qualifier: 'between', calendar: 'gregorian' };
+    const untrusted = { value: null, militaryForce: 'Luzon Guerrilla Army Forces', unit: 'Squadron 203', rank: 'Private' };
+    const el = await open(
+      memo({ facts: [{ linkId: 'l1', factId: 'f1', type: 'military_service', date, participants: [person('p1', 'Ana Cruz')], untrusted }] }),
+    );
+    expect(el.querySelector('.facts li a')!.textContent!.trim()).toBe(
+      'Military service: Private, Squadron 203, Luzon Guerrilla Army Forces, as of between 1 November 1943 and 15 January 1945',
+    );
+  });
+
   it('offers a viewer no way to edit or delete a memo', async () => {
     const el = await open(memo(), 'viewer');
     expect(el.querySelector('h1')).not.toBeNull();

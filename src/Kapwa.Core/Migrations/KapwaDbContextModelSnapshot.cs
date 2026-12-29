@@ -556,6 +556,9 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Fields")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 

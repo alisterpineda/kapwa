@@ -4,8 +4,9 @@ import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { label } from '../core/labels';
-import { FactBox, factBoxes, factPeople, valueLabel } from '../core/vocabulary';
+import { FactBox, FactDetailBox, factBoxes, factDetailBoxes, factPeople, valueLabel } from '../core/vocabulary';
 import { DateInput } from '../edit/date-input';
+import { FactDetailField } from '../edit/fact-detail-field';
 import { FactValueBox } from '../edit/fact-value-box';
 import { PlacePicker } from '../edit/place-picker';
 import { FactLine, NameRow, Problems, factDateKey, factKey, namedPeople, rowName } from './citation-form';
@@ -17,7 +18,7 @@ import { FactLine, NameRow, Problems, factDateKey, factKey, namedPeople, rowName
  */
 @Component({
   selector: 'app-new-fact-editor',
-  imports: [HlmButton, HlmCheckboxImports, HlmFieldImports, HlmNativeSelectImports, DateInput, FactValueBox, PlacePicker],
+  imports: [HlmButton, HlmCheckboxImports, HlmFieldImports, HlmNativeSelectImports, DateInput, FactDetailField, FactValueBox, PlacePicker],
   host: { class: 'bg-muted/30 grid gap-3 rounded-md p-3 text-sm', 'data-fact-editor': '' },
   template: `
     <div class="flex items-center justify-between gap-2">
@@ -48,6 +49,11 @@ import { FactLine, NameRow, Problems, factDateKey, factKey, namedPeople, rowName
         <label hlmFieldLabel [for]="id('value')">{{ valueLabel(line().type) }}</label>
         <app-fact-value-box [inputId]="id('value')" [type]="line().type" [value]="line().value" (valueChange)="set({ value: $event })" />
       </hlm-field>
+    }
+    @for (detail of detailBoxes; track detail.box) {
+      @if (uses(detail.box)) {
+        <app-fact-detail-field [detail]="detail" [inputId]="id(detail.box)" [value]="line()[detail.box]" (valueChange)="setDetail(detail.box, $event)" />
+      }
     }
     @if (uses('date')) {
       <hlm-field>
@@ -96,6 +102,7 @@ export class NewFactEditor {
   readonly done = output<void>();
 
   protected readonly valueLabel = valueLabel;
+  protected readonly detailBoxes = factDetailBoxes;
   protected readonly factKey = factKey;
   protected readonly factDateKey = factDateKey;
   protected readonly rowName = rowName;
@@ -123,6 +130,12 @@ export class NewFactEditor {
 
   protected set(patch: Partial<FactLine>): void {
     this.changed.emit({ ...this.line(), ...patch });
+  }
+
+  protected setDetail(box: FactDetailBox, text: string): void {
+    const patch: Partial<FactLine> = {};
+    patch[box] = text;
+    this.set(patch);
   }
 
   protected toggle(key: number): void {

@@ -320,7 +320,10 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
 
                 int order = await EvidenceService.NextOrderAsync(db, personId, fact.Type, [], ct);
                 Guid factId = await FactService.AddFactAsync(
-                    writes, new NewFact(fact.Type, participants, fact.Value, fact.Date, fact.PlaceId, null, fact.Notes), order, ct);
+                    writes,
+                    new NewFact(fact.Type, participants, fact.Value, fact.Date, fact.PlaceId, null, fact.Notes, fact.MilitaryForce, fact.Unit, fact.Rank),
+                    order,
+                    ct);
                 List<Guid> linkIds = await CiteAsync(fact.Citations, factId, LinkTarget.Fact, ct);
                 return new AddedPersonFact(factId, linkIds);
             },
@@ -399,7 +402,7 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                 int order = await EvidenceService.NextOrderAsync(db, personId, type, [], ct);
                 Guid otherId = await WriteRelativeAsync(relative, ct);
                 Guid factId = await FactService.AddFactAsync(
-                    writes, type, null, null, null, order, relative.Notes,
+                    writes, type, null, null, null, null, order, relative.Notes,
                     [(personId, definition.Role, null), (otherId, definition.Role, null)], ct);
                 return new AddedRelative(null, factId, otherId);
             },
@@ -585,7 +588,7 @@ public sealed record NewPersonName(string NameAsWritten, IReadOnlyList<NewNamePa
 public sealed record NewRelative(string Relation, Guid? PersonId = null, NewPerson? Person = null, string? RelationshipType = null, string? Status = null, IReadOnlyList<ExistingCitation>? Citations = null, string? Notes = null, string? FactType = null);
 
 // OtherPersonId is for a pair type only: the couple's other person, who takes the type's role beside the person.
-public sealed record NewPersonFact(string Type, string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<ExistingCitation>? Citations = null, Guid? OtherPersonId = null);
+public sealed record NewPersonFact(string Type, string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<ExistingCitation>? Citations = null, Guid? OtherPersonId = null, string? MilitaryForce = null, string? Unit = null, string? Rank = null);
 
 public sealed record AddedRelative(Guid? RelationshipId, Guid? FactId, Guid PersonId);
 

@@ -1,6 +1,6 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
-import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView, SearchHit } from '../core/models';
-import { joinedList, kinWord, label, unnamedPersonName, valueText } from '../core/labels';
+import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactDetails, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView, SearchHit } from '../core/models';
+import { joinedList, kinWord, label, unnamedPersonName, factWords } from '../core/labels';
 import { factKind, factOnce, factPeople } from '../core/vocabulary';
 
 /** What a person is called on their page and in the header's trail: their first name as written. */
@@ -108,7 +108,7 @@ function normalizedDateText(fact: FactView | undefined): string | null {
 }
 
 /** What a line about a fact reads of it, which a fact on a memo has too. */
-export type LineFact = Pick<FactView, 'type' | 'date' | 'place'> & { untrusted: { value: string | null } };
+export type LineFact = Pick<FactView, 'type' | 'date' | 'place'> & { untrusted: FactDetails & { value: string | null } };
 
 /** A fact's place: its place record's name, else null. */
 export function factPlace(fact: LineFact): string | null {
@@ -307,7 +307,7 @@ function typedLine(type: string, pieces: (LinePiece | null)[]): LinePiece[] {
 /** An event's line: its title, then its date, place and value. */
 export function eventLine(fact: LineFact, title: string): LinePiece[] {
   const date = factDate(fact);
-  const value = valueText(fact.type, fact.untrusted.value);
+  const value = factWords(fact.type, fact.untrusted);
   return typedLine(title, [date ? { text: date } : null, placePiece(fact), value ? { text: value } : null]);
 }
 
@@ -327,7 +327,7 @@ export function citationLine(recordDate: string | undefined, sourceTitle: string
 
 /** A state's line up to "as of": its title, then the value and the place. */
 export function stateHead(fact: LineFact, title: string): LinePiece[] {
-  const value = valueText(fact.type, fact.untrusted.value);
+  const value = factWords(fact.type, fact.untrusted);
   return typedLine(title, [value ? { text: value } : null, placePiece(fact)]);
 }
 

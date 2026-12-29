@@ -700,6 +700,7 @@ describe('CitationPage', () => {
       'Residence',
       'Partnership',
       'Occupation',
+      'Military service',
       'Death',
       'Burial',
     ]);
@@ -792,6 +793,31 @@ describe('CitationPage', () => {
     press('Save citation');
     const post = http.expectOne('/api/citations');
     expect(post.request.body.facts).toEqual([{ type: 'birth', participants: [{ name: 'n0', role: 'child' }] }]);
+    post.flush({ citationId: 'c9', sourceId: 's1' });
+    await opened('c9');
+  });
+
+  it('states a military service with its force, unit and rank', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    await newPerson(0, 'Eleuterio Alagon');
+    createFact(nameRow(0), 'Military service');
+    expect(boxLabels(editor()).slice(0, 4)).toEqual(['Military force', 'Unit', 'Rank', 'Date']);
+    expect(boxLabels(editor())).not.toContain('Value');
+    expect(editor().querySelector('app-place-picker')).not.toBeNull();
+    expect(editor().textContent).toContain('Such as Royal Navy or Union Army.');
+
+    typeLabelled(editor(), 'Military force', ' Luzon Guerrilla Army Forces ');
+    typeLabelled(editor(), 'Rank', 'Private');
+    typeLabelled(editor(), 'Unit', '  ');
+    pressIn(editor(), 'Done');
+    expect(nameRow(0).querySelector('[data-support]')!.textContent!.replace(/\s+/g, ' ')).toContain('Military service, Private, Luzon Guerrilla Army Forces');
+
+    press('Save citation');
+    const post = http.expectOne('/api/citations');
+    expect(post.request.body.facts).toEqual([
+      { type: 'military_service', participants: [{ name: 'n0', role: 'subject' }], militaryForce: 'Luzon Guerrilla Army Forces', rank: 'Private' },
+    ]);
     post.flush({ citationId: 'c9', sourceId: 's1' });
     await opened('c9');
   });

@@ -4,31 +4,38 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { map, Observable, of } from 'rxjs';
 import { dateSpelling, readableDate } from '../core/dates';
-import { NewPersonFact } from '../core/models';
-import { FactBox, valueLabel } from '../core/vocabulary';
+import { FactDetails, NewPersonFact } from '../core/models';
+import { FactBox, factDetailBoxes, valueLabel } from '../core/vocabulary';
 import { DateInput } from './date-input';
+import { FactDetailField } from './fact-detail-field';
 import { FactValueBox } from './fact-value-box';
 import { PlaceChoice } from './place-choice';
 import { PlacePicker } from './place-picker';
 import { textOrNull } from './save-state';
 
-/** The boxes that hold a fact's value, date and place. */
+/** The boxes that hold what a fact says: its value or force, unit and rank, its date and its notes. */
 export function factFieldsForm(): FormGroup<{
   value: FormControl<string>;
+  militaryForce: FormControl<string>;
+  unit: FormControl<string>;
+  rank: FormControl<string>;
   date: FormControl<string>;
   notes: FormControl<string>;
 }> {
   return new FormGroup({
     value: new FormControl('', { nonNullable: true }),
+    militaryForce: new FormControl('', { nonNullable: true }),
+    unit: new FormControl('', { nonNullable: true }),
+    rank: new FormControl('', { nonNullable: true }),
     date: new FormControl('', { nonNullable: true }),
     notes: new FormControl('', { nonNullable: true }),
   });
 }
 
-/** The value, date and place of a fact, for the dialog that edits a fact and the one that adds it. */
+/** The value or force, unit and rank, the date and the place of a fact, for the dialog that edits a fact and the one that adds it. */
 @Component({
   selector: 'app-fact-fields',
-  imports: [DateInput, FactValueBox, PlacePicker, ReactiveFormsModule, HlmFieldImports, HlmTextarea],
+  imports: [DateInput, FactDetailField, FactValueBox, PlacePicker, ReactiveFormsModule, HlmFieldImports, HlmTextarea],
   host: { class: 'block' },
   template: `
     <div hlmFieldGroup [formGroup]="form()">
@@ -37,6 +44,11 @@ export function factFieldsForm(): FormGroup<{
           <label hlmFieldLabel for="fact-value">{{ valueLabel(type()) }}</label>
           <app-fact-value-box inputId="fact-value" [type]="type()" formControlName="value" />
         </hlm-field>
+      }
+      @for (detail of detailBoxes; track detail.box) {
+        @if (shows(detail.box)) {
+          <app-fact-detail-field [detail]="detail" [inputId]="'fact-' + detail.box" [formControlName]="detail.box" />
+        }
       }
       @if (shows('date')) {
         <hlm-field>
@@ -64,9 +76,16 @@ export class FactFields {
   private readonly dateInput = viewChild(DateInput);
 
   protected readonly valueLabel = valueLabel;
+  protected readonly detailBoxes = factDetailBoxes;
 
   protected shows(box: FactBox): boolean {
     return this.boxes().includes(box);
+  }
+
+  /** The force, unit and rank as their boxes hold them, each null when empty; nothing for a box that is not shown. */
+  details(): FactDetails {
+    const form = this.form().controls;
+    return Object.fromEntries(factDetailBoxes.filter(({ box }) => this.shows(box)).map(({ box }) => [box, textOrNull(form[box].value)]));
   }
 
   /** What the boxes hold, as plain data, for telling whether anything was changed; the place is null when there is no place box. */
@@ -91,7 +110,8 @@ export class FactFields {
   }
 
   /**
-   * A new fact of this type as the boxes hold it, once its place is resolved: its value only when the type shows a value box.
+   * A new fact of this type as the boxes hold it, once its place is resolved: its value, force, unit and rank only when the
+   * type shows their boxes.
    * Null, with the date's error shown, when the date cannot be read.
    */
   newFact(type: string): Observable<NewPersonFact> | null {
@@ -103,6 +123,7 @@ export class FactFields {
     }
     const value = this.boxes().includes('value') ? textOrNull(form.value.value) : null;
     const notes = textOrNull(form.notes.value);
-    return this.resolvePlace().pipe(map((placeId) => ({ type, value, date, placeId, notes })));
+    const details = this.details();
+    return this.resolvePlace().pipe(map((placeId) => ({ type, value, ...details, date, placeId, notes })));
   }
 }

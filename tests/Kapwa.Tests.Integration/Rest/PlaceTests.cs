@@ -129,7 +129,7 @@ public class PlaceTests(PostgresFixture postgres)
                 {
                     childId = await writes.CreatePersonAsync("female", null, token);
                     parentId = await writes.CreatePersonAsync("male", null, token);
-                    Guid baptism = await writes.CreateFactAsync("baptism", null, null, maribojoc, 0, null, token);
+                    Guid baptism = await writes.CreateFactAsync("baptism", null, null, null, maribojoc, 0, null, token);
                     await writes.CreateFactParticipantAsync(baptism, childId, "child", null, token);
                     await writes.CreateFactParticipantAsync(baptism, parentId, "parent", null, token);
                 },

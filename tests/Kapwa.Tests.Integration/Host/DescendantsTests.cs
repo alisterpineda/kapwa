@@ -253,7 +253,7 @@ public class DescendantsTests(PostgresFixture postgres)
             actor,
             async (writes, token) =>
             {
-                Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                Guid fact = await writes.CreateFactAsync(type, null, null, date, null, 0, null, token);
                 foreach ((Guid person, string role) in participants)
                 {
                     await writes.CreateFactParticipantAsync(fact, person, role, null, token);

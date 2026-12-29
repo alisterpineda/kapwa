@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CoupleMarkView, DateView, DescentFamilyView, FactView, PedigreeSlotView, PersonView } from '../core/models';
-import { addActionsFor, ancestorName, cardLifeLines, cardOccupations, descendantName, lifeLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
+import { CoupleMarkView, DateView, DescentFamilyView, FactDetails, FactView, PedigreeSlotView, PersonView } from '../core/models';
+import { addActionsFor, ancestorName, cardLifeLines, cardMilitaryService, cardOccupations, descendantName, lifeLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -128,6 +128,17 @@ describe("the card about a person", () => {
     const asParent = fact('occupation', { kind: 'state', participants: [{ personId: 'p', role: 'parent', sex: 'male', untrusted: { roleAsWritten: null, nameAsWritten: null } }] }, 'labrador');
     expect(cardOccupations(person({ facts: [asParent] }))).toBe('labrador');
     expect(cardOccupations(person({}))).toBeNull();
+  });
+
+  it('lists each military service once, apart by semicolons', () => {
+    const service = (texts: FactDetails = {}): FactView => fact('military_service', { kind: 'state', untrusted: { value: null, notes: null, ...texts } });
+    const first = service({ militaryForce: 'Luzon Guerrilla Army Forces', unit: 'Squadron 203', rank: 'Private' });
+    const second = service({ militaryForce: null, unit: 'H Company', rank: 'Corporal' });
+    expect(cardMilitaryService(person({ facts: [first, second, first, service()] }))).toBe('Private, Squadron 203, Luzon Guerrilla Army Forces; Corporal, H Company');
+    expect(cardMilitaryService(person({ facts: [service()] }))).toBe('Military service');
+    const farmer = fact('occupation', {}, 'Farmer');
+    expect(cardMilitaryService(person({ facts: [farmer] }))).toBeNull();
+    expect(cardOccupations(person({ facts: [first, farmer] }))).toBe('Farmer');
   });
 });
 

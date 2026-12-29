@@ -198,6 +198,9 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
         {
             fact.Property(f => f.Type).HasMaxLength(TextLimits.Short);
             fact.Property(f => f.Value).HasMaxLength(TextLimits.Long);
+            fact.Property(f => f.Fields)
+                .HasColumnType("jsonb")
+                .HasConversion(f => FactTypeFields.ToJson(f!), t => FactTypeFields.FromJson(t));
             ConfigureDated(fact);
             fact.HasOne<Place>().WithMany().HasForeignKey(f => f.PlaceId).OnDelete(DeleteBehavior.Restrict);
         });

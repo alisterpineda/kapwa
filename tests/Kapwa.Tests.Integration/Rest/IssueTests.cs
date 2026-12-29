@@ -754,7 +754,7 @@ public class IssueTests(PostgresFixture postgres)
                 new Actor(editor.Id, editor.UserName!, "test"),
                 async (writes, token) =>
                 {
-                    Guid birth = await writes.CreateFactAsync("birth", null, "1930", null, 0, Told, token);
+                    Guid birth = await writes.CreateFactAsync("birth", null, null, "1930", null, 0, Told, token);
                     foreach (Guid parent in parents)
                     {
                         await writes.CreateFactParticipantAsync(birth, parent, "parent", null, token);

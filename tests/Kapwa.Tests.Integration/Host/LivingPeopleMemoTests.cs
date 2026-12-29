@@ -129,6 +129,64 @@ public class LivingPeopleMemoTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_memo_on_a_shared_military_service_hides_its_force_unit_and_rank()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        // Maria is living, born 1975, and shares a service with Jose, who died in 1990.
+        Guid service = Guid.Empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            TestCreates creates = new(services);
+            Guid maria = (await creates.PersonAsync(actor, new NewPerson("Maria Santos", "female"), ct)).PersonId;
+            Guid jose = (await creates.PersonAsync(actor, new NewPerson("Jose Santos", "male"), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(maria, "child")], Date: "1975"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(jose, "subject")], Date: "1990"), ct);
+
+            // Only a direct write gives a service two subjects.
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    service = await writes.CreateFactAsync(
+                        "military_service", null, new FactTypeFields("Test Force", "Test Unit", "Test Rank"), null, null, 0, null, token);
+                    await writes.CreateFactParticipantAsync(service, maria, "subject", null, token);
+                    await writes.CreateFactParticipantAsync(service, jose, "subject", null, token);
+                },
+                ct);
+        }
+
+        Guid memo = await WebTestClient.CreateAsync(editorWeb, "/api/memos", new { title = "Which unit?", links = new[] { new { factId = service } } }, ct);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        await SetPublicAsync(adminWeb, Audience("masked"), ct);
+
+        async Task<(string? Force, string? Unit, string? Rank)> TextsAsync(HttpClient web)
+        {
+            JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/memos/{memo}", ct);
+            JsonElement untrusted = Assert.Single(read.GetProperty("facts").EnumerateArray()).GetProperty("untrusted");
+            return (
+                untrusted.GetProperty("militaryForce").GetString(),
+                untrusted.GetProperty("unit").GetString(),
+                untrusted.GetProperty("rank").GetString());
+        }
+
+        Assert.Equal(("Test Force", "Test Unit", "Test Rank"), await TextsAsync(editorWeb));
+        Assert.Equal((null, null, null), await TextsAsync(anonymous));
+    }
+
+    [Fact]
     public async Task An_audience_with_memos_off_gets_none_anywhere()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

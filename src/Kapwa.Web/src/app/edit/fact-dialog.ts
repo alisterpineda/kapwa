@@ -8,7 +8,7 @@ import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
-import { CitationLinkView, FactView } from '../core/models';
+import { CitationLinkView, FactDetails, FactView } from '../core/models';
 import { FactBox, factBoxes } from '../core/vocabulary';
 import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
@@ -21,7 +21,7 @@ import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
 import { SaveState, textOrNull } from './save-state';
 import { supportingCitations, deletePrompt, sharedText } from './shared-text';
 
-export interface FactContext {
+export interface FactContext extends FactDetails {
   factId: string;
   /** The fact's type, which decides which boxes it uses and what its value is called. */
   type: string;
@@ -49,6 +49,9 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
     type: fact.type,
     title,
     value: fact.untrusted.value,
+    militaryForce: fact.untrusted.militaryForce,
+    unit: fact.untrusted.unit,
+    rank: fact.untrusted.rank,
     date: fact.date?.normalized ?? null,
     place: fact.place ? { id: fact.place.id, name: fact.place.untrusted.name } : null,
     notes: fact.untrusted.notes,
@@ -58,7 +61,7 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
 }
 
 /**
- * Edits a fact's value, date and place and, when the context gives its citations, the citations it is cited by, and
+ * Edits a fact's value or force, unit and rank, its date and place and, when the context gives its citations, the citations it is cited by, and
  * deletes it. Everything changed is saved together on Save, apart from what the citations box saves at once, which is
  * said through `savedWhileOpen`. Closes with `true` once the server has saved the fact or deleted it.
  */
@@ -114,6 +117,9 @@ export class FactDialog implements EditDialog {
     const fact = this.context;
     this.form.setValue({
       value: fact.value ?? '',
+      militaryForce: fact.militaryForce ?? '',
+      unit: fact.unit ?? '',
+      rank: fact.rank ?? '',
       date: fact.date ?? '',
       notes: fact.notes ?? '',
     });
@@ -123,8 +129,11 @@ export class FactDialog implements EditDialog {
 
   private shownBoxes(): readonly FactBox[] {
     const fact = this.context;
-    const held: Record<FactBox, boolean> = {
+    const held: Partial<Record<FactBox, boolean>> = {
       value: (fact.value ?? '').trim() !== '',
+      militaryForce: (fact.militaryForce ?? '').trim() !== '',
+      unit: (fact.unit ?? '').trim() !== '',
+      rank: (fact.rank ?? '').trim() !== '',
       date: (fact.date ?? '').trim() !== '',
       place: fact.place !== null,
     };
@@ -147,6 +156,7 @@ export class FactDialog implements EditDialog {
           switchMap((placeId) =>
             this.edits.updateFact(this.context.factId, {
               value: textOrNull(form.value),
+              ...this.fields().details(),
               date,
               placeId,
               notes: textOrNull(form.notes),

@@ -233,7 +233,9 @@ public class MemoService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
                     r.Fact.Type,
                     r.Share == FactShare.Stripped ? null : ReadQueries.ViewDate(r.Fact),
                     [.. participantsOf[r.Fact.Id].Select(p => p.PersonId).Distinct().Select(Related)],
-                    new UntrustedMemoFactText(r.Share == FactShare.Stripped ? null : r.Fact.Value))),
+                    r.Share == FactShare.Stripped
+                        ? new UntrustedMemoFactText(null)
+                        : new UntrustedMemoFactText(r.Fact.Value, r.Fact.Fields?.MilitaryForce, r.Fact.Fields?.Unit, r.Fact.Fields?.Rank))),
             ],
             Relationships:
             [

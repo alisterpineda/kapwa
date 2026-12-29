@@ -108,6 +108,67 @@ public class PersonFactTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_military_service_is_added_edited_and_deleted_on_a_persons_page()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Luz Alagon", ct);
+        Guid place = await McpTestClient.CreatePlaceAsync(client, "Laur", null, ct);
+        Guid birth = await McpTestClient.AddFactAsync(client, "birth", "child", person, "1920", ct);
+
+        async Task<Guid> AddAsync(object body)
+        {
+            HttpResponseMessage response = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/persons/{person}/facts", body, ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("factId").GetGuid();
+        }
+
+        async Task<JsonElement[]> FactsAsync() =>
+            [.. (await WebTestClient.GetOkAsync(web, $"/api/persons/{person}", ct)).GetProperty("facts").EnumerateArray()];
+
+        Guid first = await AddAsync(new
+        {
+            type = "military_service",
+            militaryForce = "Luzon Guerrilla Army Forces",
+            unit = "Squadron 203",
+            rank = "Private",
+            date = "bet 1 Nov 1943 and 15 Jan 1945",
+            placeId = place,
+        });
+        Guid second = await AddAsync(new { type = "military_service", unit = "Company K" });
+
+        JsonElement[] services = [.. (await FactsAsync()).Where(f => f.GetProperty("type").GetString() == "military_service")];
+        JsonElement read = services.Single(f => f.GetProperty("id").GetGuid() == first);
+        Assert.Equal("Luzon Guerrilla Army Forces", TestReads.UntrustedText(read, "militaryForce"));
+        Assert.Equal("Squadron 203", TestReads.UntrustedText(read, "unit"));
+        Assert.Equal("Private", TestReads.UntrustedText(read, "rank"));
+        Assert.Equal("bet 1 Nov 1943 and 15 Jan 1945", read.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal(place, read.GetProperty("place").GetProperty("id").GetGuid());
+        Assert.True(services.Single(f => f.GetProperty("id").GetGuid() == second).GetProperty("order").GetInt32() > read.GetProperty("order").GetInt32());
+
+        HttpResponseMessage edited = await WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, $"/api/facts/{first}", new { militaryForce = "Luzon Guerrilla Army Forces", rank = "Corporal" }, ct);
+        Assert.True(edited.IsSuccessStatusCode);
+        read = (await FactsAsync()).Single(f => f.GetProperty("id").GetGuid() == first);
+        Assert.Equal("Luzon Guerrilla Army Forces", TestReads.UntrustedText(read, "militaryForce"));
+        Assert.Null(TestReads.UntrustedText(read, "unit"));
+        Assert.Equal("Corporal", TestReads.UntrustedText(read, "rank"));
+
+        HttpResponseMessage refused = await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/facts/{birth}", new { rank = "Private" }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+
+        HttpResponseMessage deleted = await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/facts/{first}", null, ct);
+        Assert.True(deleted.IsSuccessStatusCode);
+        Guid[] left = [.. (await FactsAsync()).Where(f => f.GetProperty("type").GetString() == "military_service").Select(f => f.GetProperty("id").GetGuid())];
+        Assert.Equal([second], left);
+    }
+
+    [Fact]
     public async Task A_couple_fact_is_added_to_a_person_with_the_other_person_in_the_types_role()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

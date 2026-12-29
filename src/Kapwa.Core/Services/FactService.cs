@@ -21,10 +21,10 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
         return new CreateFactResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), factId);
     }
 
-    // Changes the fact's value, date, place or notes the patch gives, empties those it lists in Clear and keeps the rest.
+    // Changes the fact's value, military force, unit, rank, date, place or notes the patch gives, empties those it lists in Clear and keeps the rest.
     public async Task<UpdateResult> PatchAsync(Actor actor, Guid factId, FactPatch patch, CancellationToken ct)
     {
-        HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["value", "date", "placeId", "notes"]);
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["value", "militaryForce", "unit", "rank", "date", "placeId", "notes"]);
         Guid? batchId = await writer.RunAsync(
             actor,
             async ct =>
@@ -34,6 +34,10 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
                 await writes.UpdateFactAsync(
                     factId,
                     PatchValues.Overlay("value", patch.Value, stored.Value, clear),
+                    FactTypeFields.Of(
+                        PatchValues.Overlay("militaryForce", patch.MilitaryForce, stored.Fields?.MilitaryForce, clear),
+                        PatchValues.Overlay("unit", patch.Unit, stored.Fields?.Unit, clear),
+                        PatchValues.Overlay("rank", patch.Rank, stored.Fields?.Rank, clear)),
                     PatchValues.Overlay("date", patch.Date, stored.Date, clear),
                     PatchValues.Overlay("placeId", patch.PlaceId, stored.PlaceId, clear),
                     PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear),
@@ -43,14 +47,14 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
         return new UpdateResult(batchId, factId);
     }
 
-    // Saves the fact's value, date, place and notes, with the citation links the edit adds and removes, in one batch.
+    // Saves the fact's value, military force, unit, rank, date, place and notes, with the citation links the edit adds and removes, in one batch.
     public async Task UpdateAsync(Actor actor, Guid factId, FactEdit edit, CancellationToken ct)
     {
         await writer.RunAsync(
             actor,
             async ct =>
             {
-                await writes.UpdateFactAsync(factId, edit.Value, edit.Date, edit.PlaceId, edit.Notes, ct);
+                await writes.UpdateFactAsync(factId, edit.Value, FactTypeFields.Of(edit.MilitaryForce, edit.Unit, edit.Rank), edit.Date, edit.PlaceId, edit.Notes, ct);
                 await CitingLinks.ChangeLinksAsync(db, writes, edit.AddCitations, edit.RemoveCitationLinkIds, factId, LinkTarget.Fact, ct);
             },
             ct);
@@ -92,7 +96,7 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
     // Writes a fact at the given order, then its participants, and answers the fact's ID.
     internal static Task<Guid> AddFactAsync(TreeWrites writes, NewFact fact, int order, CancellationToken ct) =>
         AddFactAsync(
-            writes, fact.Type, fact.Value, fact.Date, fact.PlaceId, order, fact.Notes,
+            writes, fact.Type, fact.Value, FactTypeFields.Of(fact.MilitaryForce, fact.Unit, fact.Rank), fact.Date, fact.PlaceId, order, fact.Notes,
             fact.Participants.Select(p => (p.PersonId, p.Role, p.RoleAsWritten)), ct);
 
     // Writes a fact, then one participant for each person given, and answers the fact's ID.
@@ -100,6 +104,7 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
         TreeWrites writes,
         string type,
         string? value,
+        FactTypeFields? fields,
         string? date,
         Guid? placeId,
         int order,
@@ -107,7 +112,7 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
         IEnumerable<(Guid PersonId, string Role, string? RoleAsWritten)> participants,
         CancellationToken ct)
     {
-        Guid factId = await writes.CreateFactAsync(type, value, date, placeId, order, notes, ct);
+        Guid factId = await writes.CreateFactAsync(type, value, fields, date, placeId, order, notes, ct);
         foreach ((Guid personId, string role, string? roleAsWritten) in participants)
         {
             await writes.CreateFactParticipantAsync(factId, personId, role, roleAsWritten, ct);
@@ -133,12 +138,12 @@ public class FactService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
     }
 }
 
-public sealed record NewFact(string Type, IReadOnlyList<NewFactParticipant> Participants, string? Value = null, string? Date = null, Guid? PlaceId = null, int? Order = null, string? Notes = null);
+public sealed record NewFact(string Type, IReadOnlyList<NewFactParticipant> Participants, string? Value = null, string? Date = null, Guid? PlaceId = null, int? Order = null, string? Notes = null, string? MilitaryForce = null, string? Unit = null, string? Rank = null);
 
 public sealed record NewFactParticipant(Guid PersonId, string Role, string? RoleAsWritten = null);
 
 // The values a change to a fact gives; a value left null keeps what is stored, and a name listed in Clear empties its value.
-public sealed record FactPatch(string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<string>? Clear = null);
+public sealed record FactPatch(string? Value = null, string? Date = null, Guid? PlaceId = null, string? Notes = null, IReadOnlyList<string>? Clear = null, string? MilitaryForce = null, string? Unit = null, string? Rank = null);
 
 // AddCitations are citations the fact is to be cited by too, each linked unless it already is; RemoveCitationLinkIds are
 // the IDs of its citation links to remove. Its other links stay as they are.
@@ -148,4 +153,7 @@ public sealed record FactEdit(
     Guid? PlaceId,
     string? Notes = null,
     IReadOnlyList<ExistingCitation>? AddCitations = null,
-    IReadOnlyList<Guid>? RemoveCitationLinkIds = null);
+    IReadOnlyList<Guid>? RemoveCitationLinkIds = null,
+    string? MilitaryForce = null,
+    string? Unit = null,
+    string? Rank = null);

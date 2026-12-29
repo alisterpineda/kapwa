@@ -16,7 +16,7 @@ function citeFact(
   citationLinkId: string,
   type: string,
   ids: string[],
-  patch: { roles?: string[]; date?: string; place?: string; value?: string; citedByCount?: number } = {},
+  patch: { roles?: string[]; date?: string; place?: string; value?: string; militaryForce?: string; unit?: string; rank?: string; citedByCount?: number } = {},
 ): CitedView {
   return {
     citationLinkId,
@@ -28,7 +28,7 @@ function citeFact(
     persons: persons(...ids),
     citedByCount: patch.citedByCount ?? 1,
     fact: {
-      untrusted: { value: patch.value ?? null },
+      untrusted: { value: patch.value ?? null, militaryForce: patch.militaryForce ?? null, unit: patch.unit ?? null, rank: patch.rank ?? null },
       participants: ids.map((personId, i) => ({ personId, role: patch.roles?.[i] ?? 'subject', untrusted: { roleAsWritten: null, nameAsWritten: null } })),
       date: patch.date ? { normalized: patch.date, qualifier: 'exact', sortDate: patch.date, sortDateEnd: null } : null,
       place: patch.place ? { id: 'pl1', untrusted: { name: patch.place } } : null,
@@ -154,6 +154,22 @@ describe('what a citation supports, row by row', () => {
     expect(found.rows.get(child)![3]).toMatchObject({ state: 'new', citationLinkId: null, targetId: null, personId: null, lineKey: 23, otherCitations: 0, anchor: false });
     expect(found.others[0]).toMatchObject({ personId: 'juan', anchor: true });
     expect(found.others[1]).toMatchObject({ kind: 'fact', state: 'deleted', citationLinkId: 'l7', personId: null, anchor: true });
+  });
+
+  it('words a stored military service by its rank, unit and force', () => {
+    const stored = form([
+      citeFact('l1', 'military_service', ['walter'], {
+        militaryForce: 'Luzon Guerrilla Army Forces',
+        unit: 'Squadron 203',
+        rank: 'Private',
+        date: '1944',
+        place: 'Laur',
+      }),
+    ]);
+
+    const found = supportsOf(stored);
+
+    expect(texts(found.rows.get(stored.names[1].key))).toEqual(['Military service, Private, Squadron 203, Luzon Guerrilla Army Forces, 1944, Laur']);
   });
 
   it('keeps apart two people of one name, and calls a person with no name an unnamed person', () => {

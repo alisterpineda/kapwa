@@ -1,6 +1,6 @@
 import { coupleMarks } from '../core/couples';
 import { DescentFamilyView, PedigreeSlotView, PersonView, TreePersonView } from '../core/models';
-import { unnamedPersonName } from '../core/labels';
+import { factWords, label, unnamedPersonName } from '../core/labels';
 import { lifeEventLine, lifeYears, preferredFact, relatedName } from '../persons/person-lines';
 
 /** Where a parent can be added for the person in the box beside it: one missing parent's place, or both. */
@@ -105,6 +105,19 @@ export function cardLifeLines(person: PersonView): string[] {
 export function cardOccupations(person: PersonView): string | null {
   const values = person.facts.filter((f) => f.type === 'occupation').map((f) => f.untrusted.value);
   return [...new Set(values.filter(Boolean))].join(', ') || null;
+}
+
+/**
+ * The person's military services in words, each wording once: "Private, Squadron 203; Corporal, H Company". Only
+ * "Military service" when none has a force, unit or rank; null when none is recorded.
+ */
+export function cardMilitaryService(person: PersonView): string | null {
+  const services = person.facts.filter((f) => f.type === 'military_service');
+  if (services.length === 0) {
+    return null;
+  }
+  const worded = services.map((f) => factWords(f.type, f.untrusted)).filter((words) => words !== null);
+  return [...new Set(worded)].join('; ') || label('military_service');
 }
 
 /**

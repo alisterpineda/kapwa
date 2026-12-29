@@ -42,10 +42,26 @@ public partial class VocabularyTests
             [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Partnership],
             definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
         Assert.Equal(
-            [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Residence, Vocabulary.Partnership, Vocabulary.Occupation],
+            [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Residence, Vocabulary.Partnership, Vocabulary.Occupation, "military_service"],
             definitions.Where(d => !d.Once).Select(d => d.Type));
         Assert.Null(Vocabulary.FactTypeDefinitionOf("christening"));
         Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf("christening"));
+    }
+
+    [Fact]
+    public void Military_service_is_a_repeatable_state_of_one_person_with_its_own_boxes()
+    {
+        FactTypeDefinition? service = Vocabulary.FactTypeDefinitionOf("military_service");
+
+        Assert.NotNull(service);
+        Assert.Equal(Vocabulary.State, service.Kind);
+        Assert.Equal(Vocabulary.Each, service.People);
+        Assert.False(service.Once);
+        Assert.Equal(Vocabulary.Subject, service.Role);
+        Assert.Equal(Vocabulary.CoupleNone, service.Couple);
+        Assert.False(service.TakesValue);
+        Assert.Equal(["militaryForce", "unit", "rank", "place", "date"], service.Boxes);
+        Assert.Equal(["value", "date"], Vocabulary.FactTypeDefinitionOf(Vocabulary.Occupation)!.Boxes);
     }
 
     [Fact]

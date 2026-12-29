@@ -32,7 +32,7 @@ public class ReadAudienceTests(PostgresFixture postgres)
             editor,
             async (writes, token) =>
             {
-                Guid fact = await writes.CreateFactAsync("death", null, "1990", null, 0, null, token);
+                Guid fact = await writes.CreateFactAsync("death", null, null, "1990", null, 0, null, token);
                 await writes.CreateFactParticipantAsync(fact, dead, "subject", null, token);
             },
             ct);
@@ -106,7 +106,7 @@ public class ReadAudienceTests(PostgresFixture postgres)
             {
                 async Task Add(string person, string type, string? date, string role = "subject")
                 {
-                    Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                    Guid fact = await writes.CreateFactAsync(type, null, null, date, null, 0, null, token);
                     await writes.CreateFactParticipantAsync(fact, people[person], role, null, token);
                 }
 
@@ -187,7 +187,7 @@ public class ReadAudienceTests(PostgresFixture postgres)
             {
                 async Task<Guid> Add(Guid person, string type, string? date, string role)
                 {
-                    Guid fact = await writes.CreateFactAsync(type, null, date, null, 0, null, token);
+                    Guid fact = await writes.CreateFactAsync(type, null, null, date, null, 0, null, token);
                     await writes.CreateFactParticipantAsync(fact, person, role, null, token);
                     return fact;
                 }
@@ -236,10 +236,10 @@ public class ReadAudienceTests(PostgresFixture postgres)
         }
 
         // A later birth for the child, or a doubt about the relationship, reaches the mother with the write that makes it.
-        await TestWrites.RunAsync(services, editor, (writes, token) => writes.UpdateFactAsync(birth, null, "1960", null, null, token), ct);
+        await TestWrites.RunAsync(services, editor, (writes, token) => writes.UpdateFactAsync(birth, null, null, "1960", null, null, token), ct);
         Assert.Equal(new LifeStatusView("unknown", "no_dates", null), await StatusAsync(mother));
         Assert.Equal([mother, child, nothing], await MaskedAsync(infers: true));
-        await TestWrites.RunAsync(services, editor, (writes, token) => writes.UpdateFactAsync(birth, null, "1925", null, null, token), ct);
+        await TestWrites.RunAsync(services, editor, (writes, token) => writes.UpdateFactAsync(birth, null, null, "1925", null, null, token), ct);
         Assert.Equal([child, nothing], await MaskedAsync(infers: true));
         await services.GetRequiredService<RelationshipService>().DeleteAsync(editor, relationship, ct);
         Assert.Equal([mother, child, nothing], await MaskedAsync(infers: true));

@@ -127,6 +127,52 @@ public class UpdateDeleteToolTests(PostgresFixture postgres)
         Assert.True(relationshipStillCited);
     }
 
+    [Fact]
+    public async Task A_military_service_is_created_changed_cleared_and_deleted()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Ana Reyes", ct);
+        Guid place = await McpTestClient.CreatePlaceAsync(client, "Laur", null, ct);
+        Guid factId = (await McpTestClient.CallOkAsync(
+            client,
+            "create_fact",
+            $$$"""
+            {"type": "military_service", "militaryForce": "Luzon Guerrilla Army Forces", "unit": "Squadron 203", "rank": "Private",
+              "date": "bet 1 Nov 1943 and 15 Jan 1945", "placeId": "{{{place}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}
+            """,
+            ct)).GetProperty("factId").GetGuid();
+
+        JsonElement fact = await FactAsync(client, person, factId, ct);
+        Assert.Equal("state", fact.GetProperty("kind").GetString());
+        AssertService(fact, "Luzon Guerrilla Army Forces", "Squadron 203", "Private", place);
+
+        await McpTestClient.CallOkAsync(client, "update_fact", $$$"""{"factId": "{{{factId}}}", "rank": "Corporal"}""", ct);
+        AssertService(await FactAsync(client, person, factId, ct), "Luzon Guerrilla Army Forces", "Squadron 203", "Corporal", place);
+
+        await McpTestClient.CallOkAsync(client, "update_fact", $$$"""{"factId": "{{{factId}}}", "clear": ["unit"]}""", ct);
+        AssertService(await FactAsync(client, person, factId, ct), "Luzon Guerrilla Army Forces", null, "Corporal", place);
+
+        await McpTestClient.AssertRefusedAsync(
+            client, "update_fact", $$$"""{"factId": "{{{factId}}}", "rank": "Sergeant", "clear": ["rank"]}""", "invalid_value", ct);
+
+        await McpTestClient.CallOkAsync(client, "delete_fact", $$$"""{"factId": "{{{factId}}}"}""", ct);
+        Assert.Empty((await GetPersonAsync(client, person, ct)).GetProperty("facts").EnumerateArray());
+    }
+
+    private static void AssertService(JsonElement fact, string? militaryForce, string? unit, string? rank, Guid place)
+    {
+        Assert.Equal(militaryForce, TestReads.UntrustedText(fact, "militaryForce"));
+        Assert.Equal(unit, TestReads.UntrustedText(fact, "unit"));
+        Assert.Equal(rank, TestReads.UntrustedText(fact, "rank"));
+        Assert.Equal("bet 1 Nov 1943 and 15 Jan 1945", fact.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal(place, fact.GetProperty("place").GetProperty("id").GetGuid());
+    }
+
     private static Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
         McpTestClient.GetPersonAsync(client, personId, ct);
 

@@ -372,6 +372,58 @@ public class PersonMergeTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Services_that_differ_in_force_unit_or_rank_stay_apart_and_the_same_service_becomes_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid a = await PersonAsync(web, "Jose Santos", ct);
+        Guid b = await PersonAsync(web, "Jose Santos", ct);
+        Task<Guid> ServiceAsync(Guid person, string force, string unit, string rank, string? notes = null) =>
+            FactAsync(web, person, new { type = "military_service", militaryForce = force, unit, rank, notes }, ct);
+
+        // No date and no place, so only the three fields can tell the services apart. Each near miss is made before the true match.
+        await ServiceAsync(a, "F2", "U", "Private");
+        await ServiceAsync(a, "F", "U2", "Private");
+        await ServiceAsync(a, "F", "U", "Sergeant");
+        await ServiceAsync(a, "F", "U", "Private", "A's");
+        await ServiceAsync(b, "F", "U", "Private", "B's");
+        await ServiceAsync(b, "F", "U", "Corporal");
+
+        await MergeOkAsync(web, a, b, ct);
+
+        JsonElement[] services = [.. (await ReadAsync(web, b, ct)).GetProperty("facts").EnumerateArray()];
+        Assert.Equal(
+            [("F", "U", "Corporal"), ("F", "U", "Private"), ("F", "U", "Sergeant"), ("F", "U2", "Private"), ("F2", "U", "Private")],
+            services.Select(f => (TestReads.UntrustedText(f, "militaryForce"), TestReads.UntrustedText(f, "unit"), TestReads.UntrustedText(f, "rank"))).Order());
+        JsonElement both = services.Single(f => TestReads.UntrustedText(f, "militaryForce") == "F" && TestReads.UntrustedText(f, "unit") == "U" && TestReads.UntrustedText(f, "rank") == "Private");
+        Assert.Equal("B's\n\nA's", TestReads.UntrustedText(both, "notes"));
+    }
+
+    [Fact]
+    public async Task Services_that_differ_only_by_a_blank_rank_become_one()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid a = await PersonAsync(web, "Jose Santos", ct);
+        Guid b = await PersonAsync(web, "Jose Santos", ct);
+        await FactAsync(web, a, new { type = "military_service", unit = "Squadron 203", rank = " " }, ct);
+        await FactAsync(web, b, new { type = "military_service", unit = "Squadron 203" }, ct);
+
+        await MergeOkAsync(web, a, b, ct);
+
+        JsonElement service = Assert.Single((await ReadAsync(web, b, ct)).GetProperty("facts").EnumerateArray());
+        Assert.Equal("Squadron 203", service.GetProperty("untrusted").GetProperty("unit").GetString());
+    }
+
+    [Fact]
     public async Task Anything_less_than_an_exact_repeat_stays()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

@@ -1,4 +1,4 @@
-import type { LifeStatusView } from './models';
+import type { FactDetails, LifeStatusView } from './models';
 import { valueTerms } from './vocabulary';
 
 const words: Record<string, string> = {
@@ -124,6 +124,11 @@ export function valueText(type: string, value: string | null | undefined): strin
     return null;
   }
   return valueTerms(type)?.includes(value) ? label(value) : value;
+}
+
+/** What a fact holds in words: its value, else its rank, unit and force, those filled in, apart by commas; null with neither. */
+export function factWords(type: string, text: FactDetails & { value: string | null }): string | null {
+  return valueText(type, text.value) ?? ([text.rank, text.unit, text.militaryForce].filter((part) => part).join(', ') || null);
 }
 
 export function sexLabel(sex: string | null | undefined): string {

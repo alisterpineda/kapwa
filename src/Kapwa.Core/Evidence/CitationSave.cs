@@ -25,7 +25,10 @@ public sealed record CitationSaveFact(
     string? Value,
     string? Date,
     Guid? PlaceId,
-    string? Notes = null);
+    string? Notes = null,
+    string? MilitaryForce = null,
+    string? Unit = null,
+    string? Rank = null);
 
 // A line gives either the two people or the RelationshipId of a relationship to cite. Status and Notes are written only on a
 // relationship the save creates; a live relationship it cites keeps its own.

@@ -59,7 +59,10 @@ public sealed record NewCitationFact(
     int? Order = null,
     Guid? FactId = null,
     string? FactNotes = null,
-    NewPlacePath? NewPlace = null);
+    NewPlacePath? NewPlace = null,
+    string? MilitaryForce = null,
+    string? Unit = null,
+    string? Rank = null);
 
 // Places to create, parent first, each inside the one before it and the first inside ParentPlaceId, or at the top.
 public sealed record NewPlacePath(IReadOnlyList<string> Names, Guid? ParentPlaceId = null);

@@ -349,11 +349,18 @@ export interface PlaceView {
   untrusted: { name: string };
 }
 
+/** What a military service holds instead of a value, each only when recorded. */
+export interface FactDetails {
+  militaryForce?: string | null;
+  unit?: string | null;
+  rank?: string | null;
+}
+
 export interface FactView {
   id: string;
   type: string;
   kind: 'event' | 'state';
-  untrusted: { value: string | null; notes: string | null };
+  untrusted: FactDetails & { value: string | null; notes: string | null };
   participants: FactParticipantView[];
   date?: DateView | null;
   place?: PlaceView | null;
@@ -492,7 +499,7 @@ export interface CitedAssociationView {
 }
 
 export interface CitedFactView {
-  untrusted: { value: string | null };
+  untrusted: FactDetails & { value: string | null };
   participants: { personId: string; role: string; untrusted: { roleAsWritten: string | null; nameAsWritten: string | null } }[];
   date: DateView | null;
   place: PlaceView | null;
@@ -777,7 +784,7 @@ export interface NewAssociation {
 export type AssociationEdit = { role: string; notes: string | null } & CitationChanges;
 
 /** A fact about a person, saved from their page: the person is its only participant, and it may cite several citations. */
-export interface NewPersonFact {
+export interface NewPersonFact extends FactDetails {
   type: string;
   value: string | null;
   date: string | null;
@@ -883,6 +890,9 @@ export interface CitationSaveFact {
   participants?: CitationSaveParticipant[];
   factId?: string;
   value?: string;
+  militaryForce?: string;
+  unit?: string;
+  rank?: string;
   date?: string;
   placeId?: string;
 }
@@ -910,7 +920,7 @@ export interface SavedCitation {
 }
 
 /** What a fact is edited to. A field left null is cleared. */
-export interface FactEdit {
+export interface FactEdit extends FactDetails {
   value: string | null;
   date: string | null;
   placeId: string | null;
@@ -1033,7 +1043,7 @@ export interface MemoFactView {
   type: string;
   date: DateView | null;
   participants: RelatedPersonView[];
-  untrusted: { value: string | null };
+  untrusted: FactDetails & { value: string | null };
 }
 
 export interface MemoRelationshipView {

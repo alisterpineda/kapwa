@@ -7,12 +7,14 @@ namespace Kapwa.Core.Writes;
 
 public partial class TreeWrites
 {
-    public async Task<Guid> CreateFactAsync(string type, string? value, string? date, Guid? place, int order, string? notes, CancellationToken ct)
+    public async Task<Guid> CreateFactAsync(string type, string? value, FactTypeFields? fields, string? date, Guid? place, int order, string? notes, CancellationToken ct)
     {
         RequireRun();
         CheckMember(type, Vocabulary.FactTypes, "unknown_type", "The fact type");
         CheckText(value, TextLimits.Long);
         CheckFactValue(type, value);
+        CheckFieldTexts(fields);
+        CheckFactFields(type, fields);
         CheckDate(date);
         CheckNotNegative(order, "The order");
         CheckText(notes, TextLimits.Notes);
@@ -23,6 +25,7 @@ public partial class TreeWrites
             CreatedAt = clock.GetUtcNow(),
             Type = type,
             Value = value,
+            Fields = fields,
             PlaceId = placeId,
             Order = order,
             Notes = notes,
@@ -33,18 +36,21 @@ public partial class TreeWrites
         return fact.Id;
     }
 
-    public async Task UpdateFactAsync(Guid factId, string? value, string? date, Guid? place, string? notes, CancellationToken ct)
+    public async Task UpdateFactAsync(Guid factId, string? value, FactTypeFields? fields, string? date, Guid? place, string? notes, CancellationToken ct)
     {
         RequireRun();
         CheckText(value, TextLimits.Long);
+        CheckFieldTexts(fields);
         CheckDate(date);
         CheckText(notes, TextLimits.Notes);
 
         Fact fact = await LoadAsync<Fact>(factId, ct);
         CheckFactValue(fact.Type, value);
+        CheckFactFields(fact.Type, fields);
 
         Guid? placeId = place is { } placeReference ? await ResolveAsync<Place>(placeReference, ct) : null;
         fact.Value = value;
+        fact.Fields = fields;
         fact.PlaceId = placeId;
         fact.Notes = notes;
         SetDate(fact, date);
@@ -100,12 +106,11 @@ public partial class TreeWrites
     {
         FactTypeDefinition? definition = Vocabulary.FactTypeDefinitionOf(type);
         string name = type.Replace('_', ' ');
-        string withArticle = Vocabulary.FactTypeWithArticle(type);
         if (definition is { TakesValue: false })
         {
             if (!string.IsNullOrEmpty(value))
             {
-                throw new WriteRejectedException("invalid_value", $"{char.ToUpperInvariant(withArticle[0])}{withArticle[1..]} fact takes no value.");
+                throw TakesNo(type, "value");
             }
 
             return;
@@ -115,5 +120,32 @@ public partial class TreeWrites
         {
             CheckMember(value!, terms, "invalid_value", $"The {name}");
         }
+    }
+
+    private static void CheckFieldTexts(FactTypeFields? fields)
+    {
+        foreach ((_, _, string text) in fields?.Given() ?? [])
+        {
+            CheckText(text, TextLimits.Long);
+        }
+    }
+
+    // A field is taken only by a type that has its box.
+    private static void CheckFactFields(string type, FactTypeFields? fields)
+    {
+        IReadOnlyList<string> boxes = Vocabulary.FactTypeDefinitionOf(type)?.Boxes ?? [];
+        foreach ((string box, string name, _) in fields?.Given() ?? [])
+        {
+            if (!boxes.Contains(box))
+            {
+                throw TakesNo(type, name);
+            }
+        }
+    }
+
+    private static WriteRejectedException TakesNo(string type, string what)
+    {
+        string withArticle = Vocabulary.FactTypeWithArticle(type);
+        return new WriteRejectedException("invalid_value", $"{char.ToUpperInvariant(withArticle[0])}{withArticle[1..]} fact takes no {what}.");
     }
 }

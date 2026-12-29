@@ -662,6 +662,69 @@ public class SourceBundleTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_load_states_a_military_service_and_a_later_one_fills_only_its_blanks()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid laur = await McpTestClient.CreatePlaceAsync(client, "Laur", null, ct);
+
+        JsonElement first = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            CitationBundle(
+                "1",
+                """[{"ref": "ana", "person": {"nameAsWritten": "Ana"}}]""",
+                $$$"""
+                [{"type": "military_service", "militaryForce": "Luzon Guerrilla Army Forces", "unit": "Squadron 203",
+                  "date": "bet 1 Nov 1943 and 15 Jan 1945", "placeId": "{{{laur}}}", "participants": [{"name": "ana", "role": "subject"}]}]
+                """),
+            ct);
+        Guid factId = first.GetProperty("facts")[0].GetProperty("factId").GetGuid();
+        Guid ana = first.GetProperty("names")[0].GetProperty("personId").GetGuid();
+
+        async Task AssertReadAsync(Guid citationId, string? rank)
+        {
+            JsonElement fact = Assert.Single((await McpTestClient.GetPersonAsync(client, ana, ct)).GetProperty("facts").EnumerateArray());
+            JsonElement citation = await McpTestClient.CallOkAsync(client, "get_citation", $$$"""{"citationId": "{{{citationId}}}"}""", ct);
+            JsonElement cited = Assert.Single(citation.GetProperty("cites").EnumerateArray()).GetProperty("fact");
+            foreach (JsonElement read in new[] { fact, cited })
+            {
+                Assert.Equal("Luzon Guerrilla Army Forces", TestReads.UntrustedText(read, "militaryForce"));
+                Assert.Equal("Squadron 203", TestReads.UntrustedText(read, "unit"));
+                Assert.Equal(rank, TestReads.UntrustedText(read, "rank"));
+                Assert.Equal("bet 1 Nov 1943 and 15 Jan 1945", read.GetProperty("date").GetProperty("normalized").GetString());
+                Assert.Equal(laur, read.GetProperty("place").GetProperty("id").GetGuid());
+            }
+        }
+
+        await AssertReadAsync(first.GetProperty("citationId").GetGuid(), null);
+
+        JsonElement second = await McpTestClient.CallOkAsync(
+            client,
+            "add_citation",
+            CitationBundle(
+                "2",
+                $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}]""",
+                $$$"""[{"factId": "{{{factId}}}", "unit": "Squadron 200", "rank": "Private"}]"""),
+            ct);
+        Assert.Equal(["rank"], second.GetProperty("facts")[0].GetProperty("filled").EnumerateArray().Select(f => f.GetString()));
+        await AssertReadAsync(second.GetProperty("citationId").GetGuid(), "Private");
+        JsonElement service = Assert.Single((await McpTestClient.GetPersonAsync(client, ana, ct)).GetProperty("facts").EnumerateArray());
+        Assert.Equal(2, service.GetProperty("citations").GetArrayLength());
+
+        Guid birth = await McpTestClient.AddFactAsync(client, "birth", "child", ana, "1920", ct);
+        await McpTestClient.AssertRefusedAsync(
+            client,
+            "add_citation",
+            CitationBundle("3", $$$"""[{"ref": "ana", "personId": "{{{ana}}}"}]""", $$$"""[{"factId": "{{{birth}}}", "rank": "Private"}]"""),
+            "invalid_value",
+            ct);
+    }
+
+    [Fact]
     public async Task A_fact_that_points_at_an_existing_one_adds_a_citation_and_fills_only_its_blanks()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

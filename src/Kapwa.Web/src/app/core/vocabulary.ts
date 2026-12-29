@@ -41,6 +41,7 @@ export const factTypes: readonly string[] = [
   'residence',
   'partnership',
   'occupation',
+  'military_service',
   'death',
   'burial',
 ];
@@ -66,7 +67,24 @@ export const parentChildStatuses: readonly string[] = ['challenged', 'disproven'
 export const memoStates: readonly string[] = ['open', 'closed'];
 
 /** The boxes of a fact that a type uses. */
-export type FactBox = 'value' | 'date' | 'place';
+export type FactBox = 'value' | 'militaryForce' | 'unit' | 'rank' | 'date' | 'place';
+
+/** The boxes that hold a free-text field only some types of fact take. */
+export type FactDetailBox = 'militaryForce' | 'unit' | 'rank';
+
+/** One detail box: which it is, its label and its hint. */
+export interface FactDetailBoxDefinition {
+  box: FactDetailBox;
+  label: string;
+  hint: string | null;
+}
+
+/** The boxes a military service takes instead of a value, in the order they are shown. */
+export const factDetailBoxes: readonly FactDetailBoxDefinition[] = [
+  { box: 'militaryForce', label: 'Military force', hint: 'Such as Royal Navy or Union Army.' },
+  { box: 'unit', label: 'Unit', hint: null },
+  { box: 'rank', label: 'Rank', hint: null },
+];
 
 /**
  * One fact type: its kind, the boxes it uses, what its value is called, whether it is about each person or a pair,
@@ -98,6 +116,7 @@ export const factTypeDefinitions: readonly FactTypeDefinition[] = [
   { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'partnership', kind: 'state', boxes: ['value', 'place', 'date'], valueLabel: 'Kind', people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'begins' },
   { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
+  { type: 'military_service', kind: 'state', boxes: ['militaryForce', 'unit', 'rank', 'place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },
 ];

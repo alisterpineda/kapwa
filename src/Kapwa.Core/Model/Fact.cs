@@ -6,6 +6,8 @@ public class Fact : TreeRecord, IDated
 
     public string? Value { get; set; }
 
+    public FactTypeFields? Fields { get; set; }
+
     public string? Date { get; set; }
 
     public DateOnly? SortDate { get; set; }

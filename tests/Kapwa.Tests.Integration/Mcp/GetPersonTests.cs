@@ -16,7 +16,7 @@ namespace Kapwa.Tests.Integration.Mcp;
 public class GetPersonTests(PostgresFixture postgres)
 {
     private static readonly string[] RecordTextNames =
-        ["nameAsWritten", "roleAsWritten", "dateAsWritten", "value", "informant", "sourceTitle", "notes"];
+        ["nameAsWritten", "roleAsWritten", "dateAsWritten", "value", "informant", "sourceTitle", "notes", "militaryForce", "unit", "rank"];
 
     private static async Task<JsonElement> GetPersonAsync(McpClient client, Guid personId, CancellationToken ct) =>
         await McpTestClient.GetPersonAsync(client, personId, ct);

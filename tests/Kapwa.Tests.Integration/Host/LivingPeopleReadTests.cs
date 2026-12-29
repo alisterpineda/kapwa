@@ -210,7 +210,7 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
                 actor,
                 async (writes, token) =>
                 {
-                    childBirthFact = await writes.CreateFactAsync("birth", null, "1962", town, 0, null, token);
+                    childBirthFact = await writes.CreateFactAsync("birth", null, null, "1962", town, 0, null, token);
                     await writes.CreateFactParticipantAsync(childBirthFact, child, "child", null, token);
                     await writes.CreateFactParticipantAsync(childBirthFact, husband, "parent", null, token);
                     await writes.CreateFactParticipantAsync(childBirthFact, wife, "parent", null, token);
@@ -308,6 +308,94 @@ public class LivingPeopleReadTests(PostgresFixture postgres)
         Assert.NotEqual(JsonValueKind.Null, full.GetProperty("date").ValueKind);
         Assert.Equal("Married in church", full.GetProperty("untrusted").GetProperty("notes").GetString());
         Assert.Equal(2, full.GetProperty("participants").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_military_service_is_withheld_with_the_living_person_it_is_about()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        // Ana is living, born 1975, and Juan died in 1990. She has a service of her own and one the two share.
+        Guid ana;
+        Guid juan;
+        Guid own = Guid.Empty;
+        Guid shared = Guid.Empty;
+        Guid ownCitation = Guid.Empty;
+        Guid sharedCitation = Guid.Empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            IServiceProvider services = scope.ServiceProvider;
+            Actor actor = new(editor.Id, editor.UserName!, "test");
+            TestCreates creates = new(services);
+            ana = (await creates.PersonAsync(actor, new NewPerson("Ana Reyes", "female"), ct)).PersonId;
+            juan = (await creates.PersonAsync(actor, new NewPerson("Juan Cruz", "male"), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(ana, "child")], Date: "1975"), ct);
+            await creates.FactAsync(actor, new NewFact("death", [new NewFactParticipant(juan, "subject")], Date: "1990"), ct);
+
+            // Only a direct write gives a service two subjects.
+            await TestWrites.RunAsync(
+                services,
+                actor,
+                async (writes, token) =>
+                {
+                    own = await writes.CreateFactAsync("military_service", null, new FactTypeFields(Unit: "Her Unit"), null, null, 0, null, token);
+                    await writes.CreateFactParticipantAsync(own, ana, "subject", null, token);
+                    shared = await writes.CreateFactAsync(
+                        "military_service", null, new FactTypeFields("Test Force", "Test Unit", "Test Rank"), null, null, 1, null, token);
+                    await writes.CreateFactParticipantAsync(shared, ana, "subject", null, token);
+                    await writes.CreateFactParticipantAsync(shared, juan, "subject", null, token);
+                    Guid source = await writes.CreateSourceAsync(new("Service roster"), token);
+                    ownCitation = await writes.CreateCitationAsync(source, new CitationValues("p. 1", null, null, null), token);
+                    await writes.CreateCitationLinkAsync(ownCitation, 0, own, null, false, token);
+                    sharedCitation = await writes.CreateCitationAsync(source, new CitationValues("p. 2", null, null, null), token);
+                    await writes.CreateCitationLinkAsync(sharedCitation, 0, shared, null, false, token);
+                },
+                ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+
+        static (string? Force, string? Unit, string? Rank) Texts(JsonElement fact)
+        {
+            JsonElement untrusted = fact.GetProperty("untrusted");
+            return (
+                untrusted.GetProperty("militaryForce").GetString(),
+                untrusted.GetProperty("unit").GetString(),
+                untrusted.GetProperty("rank").GetString());
+        }
+
+        static JsonElement CitedFactOf(JsonElement citation) => Assert.Single(citation.GetProperty("cites").EnumerateArray()).GetProperty("fact");
+
+        Task<JsonElement> ReadAsync(HttpClient web, string url) => WebTestClient.GetOkAsync(web, url, ct);
+
+        // An editor reads every text.
+        Assert.Equal(("Test Force", "Test Unit", "Test Rank"), Texts(FactOf(await ReadAsync(editorWeb, $"/api/persons/{juan}"), shared)));
+        Assert.Equal(("Test Force", "Test Unit", "Test Rank"), Texts(CitedFactOf(await ReadAsync(editorWeb, $"/api/citations/{sharedCitation}"))));
+        Assert.Equal((null, "Her Unit", null), Texts(FactOf(await ReadAsync(editorWeb, $"/api/persons/{ana}"), own)));
+        Assert.Equal((null, "Her Unit", null), Texts(CitedFactOf(await ReadAsync(editorWeb, $"/api/citations/{ownCitation}"))));
+
+        // The public reads the shared service without them.
+        JsonElement juanPage = await ReadAsync(anonymous, $"/api/persons/{juan}");
+        JsonElement sharedRead = await ReadAsync(anonymous, $"/api/citations/{sharedCitation}");
+        Assert.Equal((null, null, null), Texts(FactOf(juanPage, shared)));
+        Assert.Equal((null, null, null), Texts(CitedFactOf(sharedRead)));
+        Assert.DoesNotContain("Test Unit", juanPage.GetRawText());
+        Assert.DoesNotContain("Test Unit", sharedRead.GetRawText());
+
+        // Her own service is left out altogether.
+        foreach (string url in new[] { $"/api/persons/{ana}", $"/api/citations/{ownCitation}" })
+        {
+            string body = (await ReadAsync(anonymous, url)).GetRawText();
+            Assert.DoesNotContain(own.ToString(), body);
+            Assert.DoesNotContain("Her Unit", body);
+        }
     }
 
     [Fact]

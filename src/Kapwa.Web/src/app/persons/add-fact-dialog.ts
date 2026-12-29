@@ -85,7 +85,7 @@ export class AddFactDialog implements EditDialog {
     this.typeControl.valueChanges.subscribe((type) => {
       this.type.set(type);
       this.boxes.set(factBoxes(type));
-      this.form.controls.value.setValue('');
+      this.form.patchValue({ value: '', militaryForce: '', unit: '', rank: '' });
     });
   }
 

@@ -32,6 +32,8 @@ public static class Vocabulary
 
     public const string Occupation = "occupation";
 
+    public const string MilitaryService = "military_service";
+
     public const string Death = "death";
 
     public const string Burial = "burial";
@@ -122,6 +124,12 @@ public static class Vocabulary
     // The boxes a fact type uses, named as the web app names them.
     public const string ValueBox = "value";
 
+    public const string MilitaryForceBox = "militaryForce";
+
+    public const string UnitBox = "unit";
+
+    public const string RankBox = "rank";
+
     // Whether a fact type is about each person on its own, or about a pair of people together.
     public const string Each = "each";
 
@@ -149,6 +157,7 @@ public static class Vocabulary
         new(Residence, State, ["place", "date"], null, null, Each, false, Subject, CoupleNone),
         new(Partnership, State, [ValueBox, "place", "date"], "Kind", null, Pair, false, Partner, CoupleBegins),
         new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, false, Subject, CoupleNone),
+        new(MilitaryService, State, [MilitaryForceBox, UnitBox, RankBox, "place", "date"], null, null, Each, false, Subject, CoupleNone),
         new(Death, Event, KindEventBoxes, "Cause", null, Each, true, Subject, CoupleNone),
         new(Burial, Event, EventBoxes, null, null, Each, true, Subject, CoupleNone),
     ];
@@ -163,11 +172,11 @@ public static class Vocabulary
     public static IReadOnlyList<string> CoupleFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Couple != CoupleNone).Select(d => d.Type)];
 
     // The type lists above written out for the MCP tool descriptions, which take only constants. A test holds them to the definitions.
-    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Residence}, {Partnership}, {Occupation}, {Death}, {Burial}";
+    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Residence}, {Partnership}, {Occupation}, {MilitaryService}, {Death}, {Burial}";
 
     public const string EventFactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Death}, {Burial}";
 
-    public const string StateFactTypeTerms = $"{Residence}, {Partnership}, {Occupation}";
+    public const string StateFactTypeTerms = $"{Residence}, {Partnership}, {Occupation}, {MilitaryService}";
 
     public const string SpouseFactTypeTerms = $"{Marriage}, {Separation}, {Divorce}, {Annulment}";
 

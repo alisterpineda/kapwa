@@ -119,14 +119,17 @@ function fact(
     /** The name of the fact's place record, whose ID is made from it. */
     placeName?: string;
     notes?: string | null;
+    militaryForce?: string;
+    unit?: string;
+    rank?: string;
   } = {},
 ): PersonView['facts'][number] {
-  const { value = null, placeName, notes = null, ...rest } = overrides;
+  const { value = null, placeName, notes = null, militaryForce, unit, rank, ...rest } = overrides;
   return {
     id,
     type,
     kind,
-    untrusted: { value, notes },
+    untrusted: { value, notes, militaryForce, unit, rank },
     ...(placeName ? { place: { id: `pl-${placeName}`, parentPlaceId: null, untrusted: { name: placeName } } } : {}),
     participants: [],
     order: 0,
@@ -1663,6 +1666,29 @@ describe('PersonPage', () => {
     expect(order).toEqual(['fact-r1', 'fact-o1', 'fact-b1', 'fact-u1']);
   });
 
+  it('words a military service by its rank, unit and force, each service on its own row by date', async () => {
+    const facts = [
+      fact('m1', 'military_service', 'state', { unit: 'Company K', date: dated('1950', '1950-01-01') }),
+      fact('m2', 'military_service', 'state', {
+        militaryForce: 'Luzon Guerrilla Army Forces',
+        unit: 'Squadron 203',
+        rank: 'Private',
+        placeName: 'Laur',
+        date: dated('bet 1 Nov 1943 and 15 Jan 1945', '1943-11-01'),
+        order: 1,
+      }),
+      fact('m3', 'military_service', 'state', { order: 2, unsourced: false }),
+    ];
+    const el = await open(person({ facts }));
+    const line = (id: string) => textOf(el.querySelector(`#fact-${id} .life-line`)!);
+
+    expect(line('m2')).toContain('Military service: Private, Squadron 203, Luzon Guerrilla Army Forces, Laur, as of between 1 November 1943 and 15 January 1945');
+    expect(line('m1')).toContain('Military service: Company K, as of 1950');
+    expect(line('m3')).toBe('Military service');
+    expect(Array.from(el.querySelectorAll('.life-row')).map((row) => row.id)).toEqual(['fact-m2', 'fact-m1', 'fact-m3']);
+    expect(el.querySelector('button.versions-toggle')).toBeNull();
+  });
+
   it('gives every state fact its own line', async () => {
     const citation = (id: string, citationId: string) => link(id, citationId);
     const facts = [
@@ -2525,6 +2551,31 @@ describe('PersonPage', () => {
       expect(http.expectOne('/api/facts/m1').request.body.value).toBe('religious');
     });
 
+      it("edits a military service's force, unit and rank", async () => {
+        const service = fact('f1', 'military_service', 'state', { militaryForce: 'Union Army', unit: 'Company K', rank: 'Private' });
+        const el = await open(person({ facts: [service] }));
+        rowAction(el.querySelector('#fact-f1')!).click();
+        await settle(el);
+        expect(['fact-militaryForce', 'fact-unit', 'fact-rank'].map((id) => inDialog(id)!.value)).toEqual(['Union Army', 'Company K', 'Private']);
+        expect(inDialog('fact-value')).toBeNull();
+
+        type('#fact-rank', 'Corporal');
+        type('#fact-unit', '');
+        saveIn('app-fact-dialog').click();
+
+        expect(http.expectOne('/api/facts/f1').request.body).toEqual({
+          value: null,
+          militaryForce: 'Union Army',
+          unit: null,
+          rank: 'Corporal',
+          date: null,
+          placeId: null,
+          notes: null,
+          addCitations: [],
+          removeCitationLinkIds: [],
+        });
+      });
+
       it('shows a box the fact holds something in, so it can be cleared', async () => {
         const el = await open(person({ facts: [fact('f1', 'birth', 'event', { value: 'x' })] }));
         rowAction(el.querySelector('#fact-f1')!).click();
@@ -2550,7 +2601,7 @@ describe('PersonPage', () => {
       it('opens Add fact on the type chosen in its menu', async () => {
         const el = await open(person());
         const items = openMenuFrom(buttonIn(el, 'Add fact'));
-        expect(items.map(textOf)).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Death', 'Burial']);
+        expect(items.map(textOf)).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Military service', 'Death', 'Burial']);
         items[3].click();
         await settle(el);
         expect(document.body.querySelector<HTMLSelectElement>('app-add-fact-dialog #add-fact-type')!.value).toBe('occupation');
@@ -2573,7 +2624,7 @@ describe('PersonPage', () => {
         await addFact(el, 'Baptism');
         expect(addFactIn('h2')!.textContent!.trim()).toBe('Add fact to Juan Cruz');
         const options = Array.from(document.body.querySelectorAll('app-add-fact-dialog #add-fact-type option')).map((o) => o.textContent!.trim());
-        expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Death', 'Burial']);
+        expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Military service', 'Death', 'Burial']);
       });
 
       it('shows the boxes of the chosen type', async () => {
@@ -2618,6 +2669,56 @@ describe('PersonPage', () => {
         expect(post.request.body).toEqual({ type: 'burial', value: null, date: '1950', placeId: null, notes: 'from the parish book' });
         post.flush({ factId: 'f9', citationLinkIds: [] });
         (await pendingRequest(http, url)).flush(person());
+      });
+
+      /** Waits until the Add fact dialog has drawn the boxes of a military service, or drawn none of them. */
+      async function serviceBoxes(shown: boolean): Promise<void> {
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(['#fact-militaryForce', '#fact-unit', '#fact-rank'].map((id) => addFactIn(id) !== null)).toEqual([shown, shown, shown]);
+        });
+      }
+
+      it('adds a military service with its force, unit and rank', async () => {
+        const el = await open(person());
+        await addFact(el, 'Military service');
+        await serviceBoxes(true);
+        const labels = Array.from(document.body.querySelectorAll('app-add-fact-dialog app-fact-fields label')).map(textOf);
+        expect(labels.slice(0, 4)).toEqual(['Military force', 'Unit', 'Rank', 'Date']);
+        expect(addFactIn('app-fact-fields')!.textContent).toContain('Such as Royal Navy or Union Army.');
+        expect(addFactIn('app-place-picker')).not.toBeNull();
+        expect(addFactIn('#fact-value')).toBeNull();
+
+        type('#fact-militaryForce', ' Luzon Guerrilla Army Forces ');
+        type('#fact-unit', 'Squadron 203');
+        type('#fact-rank', 'Private');
+        saveIn('app-add-fact-dialog').click();
+
+        const post = http.expectOne('/api/persons/p1/facts');
+        expect(post.request.body).toEqual({
+          type: 'military_service',
+          value: null,
+          militaryForce: 'Luzon Guerrilla Army Forces',
+          unit: 'Squadron 203',
+          rank: 'Private',
+          date: null,
+          placeId: null,
+          notes: null,
+        });
+        post.flush({ factId: 'f9', citationLinkIds: [] });
+        (await pendingRequest(http, url)).flush(person());
+      });
+
+      it('forgets a force, unit and rank when the type changes', async () => {
+        const el = await open(person());
+        await addFact(el, 'Military service');
+        await serviceBoxes(true);
+        type('#fact-rank', 'Private');
+        choose('#add-fact-type', 'residence');
+        await serviceBoxes(false);
+        choose('#add-fact-type', 'military_service');
+        await serviceBoxes(true);
+        expect((addFactIn('#fact-rank') as HTMLInputElement).value).toBe('');
       });
 
       it("keeps the Add fact dialog open with the server's message when the save is refused", async () => {

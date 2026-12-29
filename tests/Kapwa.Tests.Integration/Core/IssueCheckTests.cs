@@ -52,7 +52,7 @@ public class IssueCheckTests(PostgresFixture postgres)
         {
             await using AsyncServiceScope write = provider.CreateAsyncScope();
             await TestWrites.RunAsync(
-                write.ServiceProvider, actor, (writes, token) => writes.UpdateFactAsync(firstBaptism, null, date, null, null, token), ct);
+                write.ServiceProvider, actor, (writes, token) => writes.UpdateFactAsync(firstBaptism, null, null, date, null, null, token), ct);
         }
 
         Assert.True(await CheckAsync());

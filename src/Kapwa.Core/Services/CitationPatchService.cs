@@ -257,7 +257,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
             if (fact.FactId is { } factId)
             {
                 if (fact.Type is not null || fact.Participants is { Count: > 0 } || fact.Value is not null || fact.Date is not null
-                    || fact.PlaceId is not null || fact.Notes is not null)
+                    || fact.PlaceId is not null || fact.Notes is not null || fact.MilitaryForce is not null || fact.Unit is not null || fact.Rank is not null)
                 {
                     throw new WriteRejectedException(
                         "invalid_value", $"Fact {index} cites a fact by factId, which takes nothing else; change the fact itself with update_fact.");
@@ -272,7 +272,7 @@ public class CitationPatchService(TreeWriter writer, CitationSaveService saves, 
                     ? throw new WriteRejectedException("invalid_value", $"A participant of fact {index} must not be null.")
                     : new CitationSaveParticipant(NameRef(p.Name, p.CitationNameId, $"A participant of fact {index}", stored, nameRows), p.Role))
                 .ToList();
-            rows.Add(new CitationSaveFact(null, fact.Type, participants, null, fact.Value, fact.Date, fact.PlaceId, fact.Notes));
+            rows.Add(new CitationSaveFact(null, fact.Type, participants, null, fact.Value, fact.Date, fact.PlaceId, fact.Notes, fact.MilitaryForce, fact.Unit, fact.Rank));
         }
 
         return rows;

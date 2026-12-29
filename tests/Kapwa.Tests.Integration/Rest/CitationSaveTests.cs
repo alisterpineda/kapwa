@@ -490,6 +490,73 @@ public class CitationSaveTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_citation_saved_in_the_browser_states_a_military_service()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User user) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+        Guid person = await McpTestClient.CreatePersonAsync(client, "Vicente Alagon", ct);
+
+        HttpResponseMessage saved = await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/citations", new
+        {
+            source = new { title = "Guerrilla roster" },
+            citation = new { locator = "p. 3" },
+            names = new object[] { new { @ref = "a", nameAsWritten = "Vicente", personId = person } },
+            facts = new object[]
+            {
+                new
+                {
+                    type = "military_service",
+                    participants = new[] { new { name = "a", role = "subject" } },
+                    militaryForce = "Luzon Guerrilla Army Forces",
+                    unit = "Squadron 203",
+                    rank = "Private",
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Guid citationId = (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("citationId").GetGuid();
+
+        async Task<(JsonElement Line, Guid NameId)> ReadAsync()
+        {
+            JsonElement read = await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct);
+            return (Assert.Single(read.GetProperty("cites").EnumerateArray()), Assert.Single(read.GetProperty("names").EnumerateArray()).GetProperty("id").GetGuid());
+        }
+
+        static void AssertService(JsonElement line, string rank)
+        {
+            JsonElement untrusted = line.GetProperty("fact").GetProperty("untrusted");
+            Assert.Equal("Luzon Guerrilla Army Forces", untrusted.GetProperty("militaryForce").GetString());
+            Assert.Equal("Squadron 203", untrusted.GetProperty("unit").GetString());
+            Assert.Equal(rank, untrusted.GetProperty("rank").GetString());
+        }
+
+        (JsonElement line, Guid nameId) = await ReadAsync();
+        AssertService(line, "Private");
+
+        HttpResponseMessage put = await PutAsync(web, citationId, new
+        {
+            citation = Locators("p. 3"),
+            names = new object[] { new { @ref = "a", id = nameId, nameAsWritten = "Vicente", personId = person } },
+            facts = new object[]
+            {
+                new
+                {
+                    citationLinkId = line.GetProperty("citationLinkId").GetGuid(),
+                    militaryForce = "Luzon Guerrilla Army Forces",
+                    unit = "Squadron 203",
+                    rank = "Corporal",
+                },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+        AssertService((await ReadAsync()).Line, "Corporal");
+    }
+
+    [Fact]
     public async Task A_save_that_changes_the_citation_writes_its_place_in_the_source_and_notes()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -1166,9 +1233,9 @@ public class CitationSaveTests(PostgresFixture postgres)
                     a = await writes.CreatePersonAsync("male", null, token);
                     b = await writes.CreatePersonAsync("female", null, token);
                     c = await writes.CreatePersonAsync("male", null, token);
-                    Guid orderThree = await writes.CreateFactAsync("marriage", null, null, null, 3, null, token);
+                    Guid orderThree = await writes.CreateFactAsync("marriage", null, null, null, null, 3, null, token);
                     await writes.CreateFactParticipantAsync(orderThree, a, "spouse", null, token);
-                    Guid orderZero = await writes.CreateFactAsync("marriage", null, null, null, 0, null, token);
+                    Guid orderZero = await writes.CreateFactAsync("marriage", null, null, null, null, 0, null, token);
                     await writes.CreateFactParticipantAsync(orderZero, b, "spouse", null, token);
                 },
                 ct);

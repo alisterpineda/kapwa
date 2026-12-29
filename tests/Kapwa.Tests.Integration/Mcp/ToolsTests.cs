@@ -198,6 +198,30 @@ public class ToolsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_fact_tools_name_the_type_that_takes_a_force_unit_and_rank()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
+
+        string types = string.Join(", ", Vocabulary.FactTypeDefinitions.Where(d => d.Boxes.Contains(Vocabulary.MilitaryForceBox)).Select(d => d.Type));
+        string sentence = $"Only a fact of type {types} takes militaryForce (the army, navy, militia or other force the person served in), unit (the part of it they served in, such as a company, regiment or ship) and rank (the rank they held)";
+        foreach (string name in new[] { "create_fact", "update_fact", "add_citation", "update_citation" })
+        {
+            McpClientTool tool = Assert.Single(tools, t => t.Name == name);
+            Assert.Contains(sentence, tool.Description + JsonSerializer.Serialize(tool.ProtocolTool.InputSchema), StringComparison.Ordinal);
+        }
+
+        Match states = Regex.Match(client.ServerInstructions ?? string.Empty, @"a state, something that held for a while \(([^)]*)\)");
+        Assert.True(states.Success);
+        Assert.Contains("military_service", states.Groups[1].Value.Split(", "));
+    }
+
+    [Fact]
     public async Task The_create_fact_tool_says_a_couple_may_have_several_marriages()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

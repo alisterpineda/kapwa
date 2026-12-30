@@ -30,7 +30,7 @@ import { backingOf, relatedName, yearOf } from './person-lines';
         <header class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-semibold">Associations</h2>
           @if (session.canEdit()) {
-            <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground" (click)="add.emit()">
+            <button hlmBtn type="button" variant="ghost" size="xs" (click)="add.emit()">
               <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
               <span>Add association</span>
             </button>

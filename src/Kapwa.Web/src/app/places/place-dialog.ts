@@ -45,7 +45,7 @@ export interface PlaceContext {
       <div class="grid gap-3" role="group" aria-labelledby="place-other-names-label">
         <div class="flex items-center justify-between gap-2">
           <span hlmFieldTitle id="place-other-names-label">Other names</span>
-          <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addOther()">
+          <button hlmBtn type="button" variant="ghost" size="xs" class="gap-1" (click)="addOther()">
             <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
             <span>Add another name</span>
           </button>
@@ -55,8 +55,8 @@ export interface PlaceContext {
             @for (other of others.controls; track other; let i = $index) {
               <div class="flex items-center gap-1.5">
                 <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Other name" [formControlName]="i" />
-                <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-foreground shrink-0" (click)="makeMain(i)">Make main</button>
-                <button hlmBtn type="button" variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive shrink-0" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
+                <button hlmBtn type="button" variant="ghost" size="sm" class="shrink-0" (click)="makeMain(i)">Make main</button>
+                <button hlmBtn type="button" variant="ghost" size="sm" class="hover:text-destructive shrink-0" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
               </div>
             }
           </div>

@@ -182,7 +182,7 @@ const linksShown = 3;
           }
         </div>
         @if (session.canEdit()) {
-          <button hlmBtn type="button" variant="ghost" size="xs" class="row-action -my-1 text-muted-foreground hover:text-foreground" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
+          <button hlmBtn type="button" variant="ghost" size="xs" class="row-action -my-1" [attr.aria-label]="editLabel(row)" (click)="edit.emit(row.fact)">Edit</button>
         }
       </div>
       @if (row.fact.citations.length > 0) {

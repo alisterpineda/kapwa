@@ -139,9 +139,9 @@ type ViewerItem =
             <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" [hlmTooltip]="'Zoom in, or ' + modifier + ' + scroll'" (click)="zoom(zoomStep)">
               <ng-icon name="lucidePlus" />
             </button>
-            <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground" (click)="reset()">Fit</button>
+            <button hlmBtn variant="ghost" size="sm" type="button" (click)="reset()">Fit</button>
             <div class="bg-border mx-1 h-4 w-px" aria-hidden="true"></div>
-            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Rotate" hlmTooltip="Rotate 90°" class="text-muted-foreground hover:text-foreground" (click)="rotate()">
+            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Rotate" hlmTooltip="Rotate 90°" (click)="rotate()">
               <ng-icon name="lucideRotateCw" />
             </button>
           </div>
@@ -231,7 +231,7 @@ type ViewerItem =
                   variant="ghost"
                   size="sm"
                   data-image-download
-                  class="text-muted-foreground hover:text-foreground gap-1.5"
+                  class="gap-1.5"
                   [href]="mediaUrl(stored.mediaId)"
                   [attr.download]="downloadName(stored)"
                 >

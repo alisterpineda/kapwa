@@ -50,7 +50,7 @@ const pageSize = 200;
               type="button"
               variant="ghost"
               size="xs"
-              class="text-muted-foreground hover:text-foreground -mr-2 gap-1"
+              class="-mr-2 gap-1"
               aria-label="Add memo"
               (click)="add()"
             >

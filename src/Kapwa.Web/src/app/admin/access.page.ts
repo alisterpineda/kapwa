@@ -162,7 +162,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      class="text-muted-foreground hover:text-foreground gap-1.5"
+                      class="gap-1.5"
                       (click)="resetToDefaults()"
                     >
                       <ng-icon name="lucideRotateCcw" class="text-xs" aria-hidden="true" />

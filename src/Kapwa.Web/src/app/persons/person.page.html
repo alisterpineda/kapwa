@@ -115,7 +115,7 @@
             <header class="flex items-center justify-between gap-2">
               <h2 class="text-sm font-semibold">Names</h2>
               @if (session.canEdit()) {
-                <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground" (click)="addName(person)">
+                <button hlmBtn type="button" variant="ghost" size="xs" (click)="addName(person)">
                   <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
                   <span>Add name</span>
                 </button>
@@ -149,7 +149,7 @@
               <header class="flex items-center justify-between gap-2">
                 <h2 class="text-sm font-semibold">External IDs</h2>
                 @if (session.canEdit()) {
-                  <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground" (click)="addExternalId(person)">
+                  <button hlmBtn type="button" variant="ghost" size="xs" (click)="addExternalId(person)">
                     <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
                     <span>Add ID</span>
                   </button>

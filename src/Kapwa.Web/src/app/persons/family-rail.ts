@@ -31,7 +31,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
       <header class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-sm font-semibold">Family</h2>
         @if (session.canEdit()) {
-          <button hlmBtn type="button" variant="ghost" size="xs" class="add-relative text-muted-foreground hover:text-foreground" [hlmDropdownMenuTrigger]="addMenu" align="end">
+          <button hlmBtn type="button" variant="ghost" size="xs" class="add-relative" [hlmDropdownMenuTrigger]="addMenu" align="end">
             <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
             <span>Add relative</span>
           </button>
@@ -134,7 +134,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
             </div>
           </div>
           @if (session.canEdit()) {
-            <button hlmBtn type="button" variant="ghost" size="xs" class="row-action text-muted-foreground hover:text-foreground" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
+            <button hlmBtn type="button" variant="ghost" size="xs" class="row-action" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
           }
         </div>
         @if (isOpen(rel.id)) {

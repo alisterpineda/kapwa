@@ -221,7 +221,7 @@
 <ng-template #recordButtons>
   <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
   @if (!hasRecord()) {
-    <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1.5" data-start-text (click)="startText()">
+    <button hlmBtn variant="ghost" size="sm" type="button" class="gap-1.5" data-start-text (click)="startText()">
       <ng-icon name="lucideFileText" aria-hidden="true" />
       <span>Add transcription</span>
     </button>
@@ -361,7 +361,7 @@
   } @else {
     <hlm-collapsible class="block" [expanded]="repositoriesOpen()" (expandedChange)="repositoriesOpen.set($event)">
       <div class="flex flex-wrap items-center gap-1">
-        <button hlmCollapsibleTrigger hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1.5">
+        <button hlmCollapsibleTrigger hlmBtn variant="ghost" size="sm" type="button" class="gap-1.5">
           <span>Repositories and notes</span>
           <ng-icon name="lucideChevronDown" class="text-sm transition-transform" [class.rotate-180]="repositoriesOpen()" aria-hidden="true" />
         </button>
@@ -392,7 +392,7 @@
     <div class="flex items-center justify-between gap-2">
       <span hlmLabel>Repositories</span>
       @if (session.canEdit()) {
-        <button hlmBtn type="button" variant="ghost" size="xs" class="text-muted-foreground hover:text-foreground gap-1" (click)="addRepository()">
+        <button hlmBtn type="button" variant="ghost" size="xs" class="gap-1" (click)="addRepository()">
           <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
           <span>Add repository</span>
         </button>
@@ -425,7 +425,7 @@
                   type="button"
                   variant="ghost"
                   [size]="row.id !== null ? 'xs' : 'default'"
-                  class="text-muted-foreground hover:text-foreground shrink-0"
+                  class="shrink-0"
                   [attr.aria-label]="'Remove ' + (row.repositoryName || 'repository')"
                   (click)="removeRepository(row)"
                 >

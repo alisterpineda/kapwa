@@ -78,7 +78,7 @@ import { Problems, TextForm, emptyTranslation, isBlank, nextKey, openingTab, tab
               <hlm-field-error forceShow>{{ message }}</hlm-field-error>
             }
             <div>
-              <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1" (click)="remove(row.key)">
+              <button hlmBtn variant="ghost" size="sm" type="button" class="gap-1" (click)="remove(row.key)">
                 <ng-icon name="lucideTrash2" aria-hidden="true" />Remove translation
               </button>
             </div>

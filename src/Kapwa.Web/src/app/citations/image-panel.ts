@@ -68,7 +68,7 @@ import { MediaView } from '../core/models';
         </app-image-viewer>
       } @else if (compact()) {
         @if (canEdit()) {
-          <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground gap-1.5" [disabled]="busy()" (click)="picker.click()">
+          <button hlmBtn variant="ghost" size="sm" type="button" class="gap-1.5" [disabled]="busy()" (click)="picker.click()">
             <ng-icon name="lucideImage" aria-hidden="true" />
             <span>Add image</span>
           </button>

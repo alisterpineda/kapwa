@@ -63,7 +63,7 @@ export type PlaceScope = 'here' | 'within';
             type="button"
             variant="ghost"
             size="xs"
-            class="sort-date text-muted-foreground hover:text-foreground shrink-0 gap-1"
+            class="sort-date shrink-0 gap-1"
             [attr.aria-label]="ascending() ? 'Date, oldest first. Switch to newest first' : 'Date, newest first. Switch to oldest first'"
             (click)="flipOrder()"
           >

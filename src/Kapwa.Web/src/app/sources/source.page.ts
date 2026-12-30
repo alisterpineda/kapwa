@@ -132,7 +132,7 @@ import { IssueNotice } from '../issues/issue-notice';
                           type="button"
                           variant="ghost"
                           size="xs"
-                          class="add-holding text-muted-foreground hover:text-foreground -mr-2 gap-1"
+                          class="add-holding -mr-2 gap-1"
                           (click)="addHolding(source)"
                         >
                           <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />

@@ -7,11 +7,12 @@
   }
   @case ('ready') {
 <!-- When the split is open on wide screens the page fills the window under the app's header and the image and form scroll
-     independently. When no image is attached (or the image pane is hidden) the form uses a centered editorial column. A
+     independently. A citation with no image or text uses a centered editorial column; hiding the record pane on one that
+     has a record keeps the header and save bar full-width so toggling never shifts them out from under the pointer. A
      problem scrolled to stays clear of the app's header and the save bar. -->
 <form novalidate class="flex min-h-[calc(100svh-3.5rem)] flex-col [&_hlm-field-error]:scroll-mt-64 [&_hlm-field-error]:scroll-mb-20" [class.lg:h-[calc(100svh-3.5rem)]]="showSplit()" (dragover)="onFormDragOver($event)" (drop)="onFormDrop($event)" (submit)="save($event)">
   <div class="border-b border-border px-4 py-3.5 md:px-6" data-citation-header>
-    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1.5" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
+    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1.5" [class.mx-auto]="!hasRecord()" [class.max-w-4xl]="!hasRecord()">
       @if (existing()) {
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
           <h1 class="min-w-0 text-2xl font-semibold tracking-tight leading-tight">{{ heading() }}</h1>
@@ -19,7 +20,7 @@
             <span hlmBadge variant="secondary">Private</span>
           }
         </div>
-        <!-- A row of its own, so that the buttons that come with unsaved changes do not squeeze it. -->
+        <!-- On its own full-width row below the title and header actions. -->
         <dl class="text-muted-foreground order-last flex basis-full flex-wrap gap-x-5 gap-y-1 text-xs" data-citation-details>
           <div class="flex gap-x-1.5">
             <dt class="shrink-0">Source</dt>
@@ -57,18 +58,16 @@
       }
       <!-- On a phone a new citation's Cancel stays beside the title, and its saves take a row of their own. -->
       <div class="ml-auto flex flex-wrap items-center gap-2" [class.max-sm:contents]="!existing()">
-        <span class="flex items-center gap-1.5 text-xs" role="status">
+        <!-- The bottom save bar shows this to the eye; this announces it to a screen reader. -->
+        <span class="sr-only" role="status">
           @if (unsaved()) {
-            <!-- Where the save bar shows, it is what the eye sees; this still tells a screen reader. -->
-            <span class="flex items-center gap-1.5" [class]="showSplit() ? 'max-lg:sr-only' : 'sr-only'">
-              <ng-container [ngTemplateOutlet]="unsavedMark" />
-            </span>
+            <ng-container [ngTemplateOutlet]="unsavedMark" />
           }
         </span>
         @if (hasRecord()) {
           <button
             hlmBtn
-            variant="outline"
+            variant="ghost"
             size="sm"
             type="button"
             class="gap-1.5 lg:inline-flex"
@@ -90,16 +89,31 @@
         }
         @if (!existing()) {
           <a hlmBtn variant="ghost" size="sm" routerLink="/" (click)="forgetDraft()">Cancel</a>
+          <!-- A new citation with nothing unsaved, which may be prefilled and ready to save, has no bottom bar and saves
+               from here. Its buttons keep their room once the bar takes over, so that the form does not move. -->
+          <div class="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:justify-end" [class.invisible]="unsaved()" data-header-saves>
+            <ng-container [ngTemplateOutlet]="saveButtons" />
+          </div>
         }
-        <!-- The wide split never scrolls its header away, so it saves from here. Every other layout saves from the bar below the
-             form, except that a new citation with nothing unsaved, which may be prefilled and ready to save, has no bar and
-             saves from here too. Its buttons keep their room once the bar takes over, so that the form does not move. -->
-        <div class="flex-wrap items-center gap-2 max-sm:basis-full max-sm:justify-end" [class]="headerSaves()" data-header-saves>
-          <ng-container [ngTemplateOutlet]="saveButtons" />
-        </div>
         @if (existing() && session.canEdit()) {
-          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="detailsOpen()" (click)="editDetails()">Edit details</button>
-          <app-row-menu label="More for this citation" [menu]="citationMenu" [data]="{}" />
+          <div hlmButtonGroup class="shrink-0">
+            <button hlmBtn variant="outline" size="sm" type="button" class="gap-1.5" [disabled]="detailsOpen()" (click)="editDetails()">
+              <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
+              <span>Edit details</span>
+            </button>
+            <button
+              hlmBtn
+              variant="outline"
+              size="icon-sm"
+              type="button"
+              class="row-menu"
+              aria-label="More for this citation"
+              [hlmDropdownMenuTrigger]="citationMenu"
+              align="end"
+            >
+              <ng-icon name="lucideEllipsis" />
+            </button>
+          </div>
         }
       </div>
     </div>
@@ -141,12 +155,12 @@
     <hlm-resizable-handle class="max-lg:hidden" [class.hidden]="!showSplit()" withHandle />
     <hlm-resizable-panel
       #formPanel
-      class="max-lg:flex-none! max-lg:overflow-visible!"
-      [class]="showSplit() ? 'grid content-start gap-4 overflow-y-auto! p-4 md:px-6 md:py-4' : 'overflow-visible! px-4 py-5 md:px-6'"
+      class="p-4 max-lg:flex-none! max-lg:overflow-visible! md:px-6 md:py-4"
+      [class]="showSplit() ? 'grid content-start gap-4 overflow-y-auto!' : 'overflow-visible!'"
       [defaultSize]="split[1]"
       [minSize]="30"
     >
-      <div [class]="showSplit() ? 'contents' : 'mx-auto grid w-full max-w-4xl min-w-0 content-start gap-4'">
+      <div [class]="showSplit() ? 'contents' : 'grid w-full max-w-4xl min-w-0 content-start gap-4'" [class.mx-auto]="!hasRecord()">
         @if (!showSplit() && !offersRecord() && uploadMessage(); as text) {
           <div hlmAlert variant="destructive">{{ text }}</div>
         }
@@ -157,8 +171,8 @@
 
   <!-- At the bottom, so that coming and going never moves the form being typed in. -->
   @if (unsaved()) {
-    <div class="bg-background sticky bottom-0 z-10 border-t border-border px-4 py-2.5 md:px-6" [class.lg:hidden]="showSplit()" data-save-bar>
-      <div class="flex flex-wrap items-center justify-end gap-2" [class.mx-auto]="!showSplit()" [class.max-w-4xl]="!showSplit()">
+    <div class="bg-background sticky bottom-0 z-10 shrink-0 border-t border-border px-4 py-2.5 md:px-6" data-save-bar>
+      <div class="flex flex-wrap items-center justify-end gap-2" [class.mx-auto]="!hasRecord()" [class.max-w-4xl]="!hasRecord()">
         <span class="mr-auto flex items-center gap-1.5 text-xs max-sm:hidden" aria-hidden="true">
           <ng-container [ngTemplateOutlet]="unsavedMark" />
         </span>

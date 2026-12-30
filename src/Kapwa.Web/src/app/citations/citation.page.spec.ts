@@ -1716,7 +1716,7 @@ describe('CitationPage on an existing citation', () => {
     harness.detectChanges();
   }
 
-  const saveChanges = () => findButton(root, 'Save changes')!;
+  const saveChanges = () => findButton(root, 'Save changes');
 
   const nameRows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-name-row]'));
   const nameRow = (index: number) => nameRows()[index];
@@ -2109,19 +2109,27 @@ describe('CitationPage on an existing citation', () => {
     expect(shown).toHaveBeenCalledExactlyOnceWith('Saved');
   });
 
-  it('saves from the header instead of the bar in the wide split', async () => {
+  it('keeps the header free of save buttons on a stored citation, and uses the bottom save bar in both split and single-column layouts', async () => {
     await open();
+    const header = root.querySelector<HTMLElement>('[data-citation-header]')!;
+    expect(header.querySelector('[data-header-saves]')).toBeNull();
+    expect(header.querySelector('[hlmButtonGroup]')).not.toBeNull();
+    expect(root.querySelector('[data-save-bar]')).toBeNull();
+
     editDetails();
-    const headerSaves = root.querySelector<HTMLElement>('[data-header-saves]')!;
     type('#citation-locator', 'f. 85, no. 461');
-    const split = !root.querySelector('[data-image-pane]')!.classList.contains('hidden');
-    expect(headerSaves.classList.contains('lg:flex')).toBe(split);
-    expect(root.querySelector('[data-save-bar]')!.classList.contains('lg:hidden')).toBe(split);
+    const bar = () => root.querySelector<HTMLElement>('[data-save-bar]')!;
+    expect(header.querySelector('[data-header-saves]')).toBeNull();
+    expect(bar().classList).not.toContain('lg:hidden');
+    expect(findButton(bar(), 'Save changes')!.disabled).toBe(false);
 
     root.querySelector<HTMLButtonElement>('[data-toggle-image-pane]')!.click();
     await settle();
-    expect(headerSaves.classList.contains('lg:flex')).toBe(!split);
-    expect(root.querySelector('[data-save-bar]')!.classList.contains('lg:hidden')).toBe(!split);
+    expect(bar().classList).not.toContain('lg:hidden');
+    expect(findButton(bar(), 'Save changes')!.disabled).toBe(false);
+    // Toggling the record pane keeps the header and save bar full-width so the controls stay put under the pointer.
+    expect(header.firstElementChild!.classList).not.toContain('max-w-4xl');
+    expect(bar().firstElementChild!.classList).not.toContain('max-w-4xl');
   });
 
   it("sets a name's role and sends it with the citation", async () => {
@@ -2715,11 +2723,11 @@ describe('CitationPage on an existing citation', () => {
     expect(nameRow(1).textContent).toContain('Vicente Pantillana');
     const baptism = root.querySelector<HTMLElement>('#link-l1')!;
     expect(baptism.textContent).toContain('14 October 1917');
-    expect(saveChanges().disabled).toBe(true);
+    expect(saveChanges()).toBeUndefined();
 
     editDetails();
     type('#citation-locator', 'f. 85, no. 461');
-    expect(saveChanges().disabled).toBe(false);
+    expect(saveChanges()!.disabled).toBe(false);
 
     press('Save changes');
     const put = http.expectOne((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
@@ -2735,12 +2743,12 @@ describe('CitationPage on an existing citation', () => {
     const reload = await pendingRequest(http, '/api/citations/c1');
     // Until the citation is read again the form still differs from what was loaded, and a second press must not save it twice.
     harness.detectChanges();
-    expect(saveChanges().disabled).toBe(true);
+    expect(saveChanges()!.disabled).toBe(true);
     root.querySelector('form')!.dispatchEvent(new Event('submit'));
     http.expectNone((r) => r.url === '/api/citations/c1' && r.method === 'PUT');
     reload.flush(stored({ untrusted: { ...stored().untrusted, locator: 'f. 85, no. 461' } }));
     await settle();
-    expect(saveChanges().disabled).toBe(true);
+    expect(saveChanges()).toBeUndefined();
 
     editDetails();
     type('#citation-locator', 'f. 86, no. 461');
@@ -2942,10 +2950,10 @@ describe('CitationPage on an existing citation', () => {
   it('returns what was loaded when changes are discarded', async () => {
     await open();
     rename(1, 'Someone else');
-    expect(saveChanges().disabled).toBe(false);
+    expect(saveChanges()!.disabled).toBe(false);
     press('Discard changes');
     expect(nameRow(1).textContent).toContain('Vicente Pantillana');
-    expect(saveChanges().disabled).toBe(true);
+    expect(saveChanges()).toBeUndefined();
     http.expectNone(() => true);
   });
 
@@ -3446,7 +3454,7 @@ describe('CitationPage on an existing citation', () => {
       await settle();
       expect(root.querySelector('#link-l4')!.textContent).toContain('Child of Antonio Alagon, challenged');
       expect(nameRow(1).textContent).toContain('Vicente P. Pantillana');
-      expect(saveChanges().disabled).toBe(false);
+      expect(saveChanges()!.disabled).toBe(false);
     });
 
     it('takes the citation as it is now stored when nothing on the page is unsaved', async () => {
@@ -3461,7 +3469,7 @@ describe('CitationPage on an existing citation', () => {
       await settle();
       expect(nameRows().length).toBe(3);
       expect(nameRow(2).textContent).toContain('Rosa Cruz');
-      expect(saveChanges().disabled).toBe(true);
+      expect(saveChanges()).toBeUndefined();
     });
 
     it('keeps what a save stored when a read started before it answers last', async () => {
@@ -3483,7 +3491,7 @@ describe('CitationPage on an existing citation', () => {
       await settle();
       expect(root.querySelector('#link-l1')!.textContent).toContain('Baptism, 20 October 1917, Jandig');
       expect(nameRow(1).textContent).toContain('Vicente P. Pantillana');
-      expect(saveChanges().disabled).toBe(true);
+      expect(saveChanges()).toBeUndefined();
     });
 
     it('says when what was clicked is no longer in the tree, and reads the citation again', async () => {
@@ -3699,7 +3707,7 @@ describe('CitationPage on an existing citation', () => {
       items[0].click();
       harness.detectChanges();
       expect(line()).toBeUndefined();
-      expect(saveChanges().disabled).toBe(true);
+      expect(saveChanges()).toBeUndefined();
       await openPanel(0);
       expect(offered().length).toBe(3);
 
@@ -3804,7 +3812,7 @@ describe('CitationPage on an existing citation', () => {
 
       press('Undo', nameRow(1));
       expect(marked(nameRow(1))).toBe(false);
-      expect(saveChanges().disabled).toBe(true);
+      expect(saveChanges()).toBeUndefined();
     });
 
     it('sends a removed name by its ID and leaves it out of the names', async () => {
@@ -3868,7 +3876,7 @@ describe('CitationPage on an existing citation', () => {
       expect(lineText('l1')).toContain('unlinked, still in the tree with no citation');
       press('Discard changes');
       expect(lineText('l1')).not.toContain('unlinked');
-      expect(saveChanges().disabled).toBe(true);
+      expect(saveChanges()).toBeUndefined();
     });
 
     it('does not save while a new line still uses a removed name', async () => {

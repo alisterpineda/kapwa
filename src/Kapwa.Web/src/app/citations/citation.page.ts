@@ -3,9 +3,10 @@ import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed,
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideEllipsis, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePencil, lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -38,7 +39,6 @@ import { askToConfirm, confirmThen, openEditDialog, openReloadingDialog } from '
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { factTitle, joinKnown, personName } from '../persons/person-lines';
 import { LinkedMemos } from '../memos/linked-memos';
-import { RowMenu } from '../edit/row-menu';
 import {
   CitationForm,
   FactLine,
@@ -115,9 +115,9 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
 
 /**
  * The screen that enters a register citation, or changes a stored one: a header with the citation's name, and under it
- * the image on the left and one form on the right, with a handle between them that moves the split. The save buttons are
- * in the header in the wide split, and otherwise in a bar pinned to the bottom while anything is unsaved. A new citation
- * with nothing unsaved has them in its header too.
+ * the image on the left and one form on the right, with a handle between them that moves the split. Save buttons appear
+ * in a full-width bar pinned to the bottom whenever anything is unsaved; a new citation with nothing unsaved keeps them
+ * in its header so a prefilled form can be saved at once.
  */
 @Component({
   imports: [IssueNotice, HlmItemImports, HlmAlertImports, 
@@ -131,10 +131,10 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     CitationPeople,
     NgIcon,
     NgTemplateOutlet,
-    RowMenu,
     Typeahead,
     HlmBadge,
     HlmButton,
+    HlmButtonGroup,
     HlmCollapsibleImports,
     HlmDropdownMenuImports,
     HlmFieldImports,
@@ -147,7 +147,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     WebLink,
     LinkedMemos,
   ],
-  providers: [CitationPersons, provideIcons({ lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
+  providers: [CitationPersons, provideIcons({ lucideChevronDown, lucideEllipsis, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePencil, lucidePlus })],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -237,16 +237,6 @@ export class CitationPage {
   protected readonly recordDateDisplay = computed(() => formatDate(this.loaded().locator.date.trim()));
   /** Whether leaving now would lose anything: a change to the form, or a new citation's staged images. */
   protected readonly unsaved = computed(() => this.changed() || this.pendingImages().length > 0);
-  /** Where the header's save buttons show: always in the wide split, and elsewhere on a new citation while no save bar does. */
-  protected readonly headerSaves = computed(() => {
-    if (this.existing()) {
-      return this.showSplit() ? 'hidden lg:flex' : 'hidden';
-    }
-    if (!this.unsaved()) {
-      return 'flex';
-    }
-    return this.showSplit() ? 'flex max-lg:invisible' : 'flex invisible';
-  });
   /** The copies the From choice lists: the stored citation's, as loaded, since a copy must exist to be named. */
   protected readonly imageCopies = computed<ImageCopy[]>(() =>
     this.copies().map((copy) => ({ id: copy.id, name: copy.untrusted.repositoryName })),

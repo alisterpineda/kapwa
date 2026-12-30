@@ -10,7 +10,7 @@ import { emptyFact, emptyForm, emptyName, emptyRepositoryRow, formFromCitation }
 import { CitationView, IssueView, LifeStatusView, SearchHit } from '../core/models';
 import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
-import { commandItems, confirmDialog, dialogDrawn, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu } from '../testing/dialog';
+import { commandItems, confirmDialog, dialogDrawn, dialogGone, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu, typeInto } from '../testing/dialog';
 import { loadOnTryAgain } from '../testing/failed-load';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
 import { answerLinkedMemos } from '../testing/memo';
@@ -85,6 +85,7 @@ describe('CitationPage', () => {
     await TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     }).compileComponents();
+    hostConfirmations();
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl('/citations/new');
@@ -364,12 +365,54 @@ describe('CitationPage', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
     drop(file);
     expect(root.querySelector<HTMLImageElement>('img')!.getAttribute('src')).toContain('blob:');
-    expect(findButton(root, 'Choose a different image')!.disabled).toBe(false);
+    expect(findButton(root, 'Add image')!.disabled).toBe(false);
     press('Save citation');
     http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
     const upload = http.expectOne('/api/citations/c9/media?fileName=page.png');
     expect(upload.request.body).toBe(file);
     upload.flush({ id: 'm1', created: true });
+    await opened('c9');
+  });
+
+  it('stages multiple pending images, lets them be renamed and removed, and sends custom names on save', async () => {
+    await chooseFoundSource();
+    typeLocators();
+    const first = new File([new Uint8Array([1, 2])], 'front.png', { type: 'image/png' });
+    const second = new File([new Uint8Array([3, 4])], 'back.png', { type: 'image/png' });
+    const extra = new File([new Uint8Array([5, 6])], 'wrong.png', { type: 'image/png' });
+    drop(first);
+    drop(second);
+    drop(extra);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(root.textContent).toContain('3 of 3');
+
+    // Remove the third staged image.
+    menuItem(root.querySelector('[data-image-bar]')!, 'Remove image')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(root.textContent).toContain('2 of 2');
+
+    // Rename the second staged image via the details dialog.
+    root.querySelector<HTMLButtonElement>('[data-image-caption]')!.click();
+    await dialogDrawn('app-citation-image-dialog');
+    typeInto('#citation-image-name', 'Back cover');
+    findButton(document.body.querySelector('app-citation-image-dialog')!, 'Save')!.click();
+    await dialogGone('app-citation-image-dialog');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(root.querySelector('[data-image-caption]')!.textContent!.trim()).toBe('Back cover');
+
+    press('Save citation');
+    http.expectOne('/api/citations').flush({ citationId: 'c9', sourceId: 's1' });
+    const upload1 = http.expectOne('/api/citations/c9/media?fileName=front.png');
+    expect(upload1.request.body).toBe(first);
+    upload1.flush({ id: 'm1', created: true });
+    const upload2 = http.expectOne('/api/citations/c9/media?name=Back%20cover&fileName=back.png');
+    expect(upload2.request.body).toBe(second);
+    upload2.flush({ id: 'm2', created: true });
     await opened('c9');
   });
 
@@ -410,7 +453,8 @@ describe('CitationPage', () => {
     drop(new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' }), '#citation-locator');
     expect(root.querySelector('[data-image-pane]')!.classList).not.toContain('hidden');
     expect(root.querySelector('[data-image-pane] img')!.getAttribute('src')).toContain('blob:');
-    expect(findButton(root, 'Add image')).toBeUndefined();
+    expect(findButton(line, 'Add image')).toBeUndefined();
+    expect(findButton(root.querySelector('[data-image-pane]')!, 'Add image')).toBeDefined();
   });
 
   it('does not save without a source, and asks for no place in it', () => {
@@ -2181,7 +2225,7 @@ describe('CitationPage on an existing citation', () => {
     const hideButton = findButton(toolbar, 'Hide image')!;
     // One row of controls: the panel's buttons sit in the viewer's toolbar, above the image.
     expect(hideButton).toBeDefined();
-    expect(findButton(toolbar, 'Add an image')).toBeDefined();
+    expect(findButton(toolbar, 'Add image')).toBeDefined();
     expect(hideButton.compareDocumentPosition(figure()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hideButton.classList).toContain('lg:hidden');
     expect(figure().classList).toContain('lg:flex-1');
@@ -2926,7 +2970,49 @@ describe('CitationPage on an existing citation', () => {
       expect(root.textContent).not.toContain(sentence);
     });
     expect(root.querySelector<HTMLInputElement>('#name-1')!.value).toBe('Someone else');
-    expect(root.textContent).toContain('1 of 2');
+    expect(root.textContent).toContain('2 of 2');
+  });
+
+  it('keeps the unsupported-file warning when a mixed drop on the form uploads the valid image', async () => {
+    await open('', stored({ media: [] }));
+    const valid = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+    const invalid = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    const form = root.querySelector('form')!;
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [valid, invalid] } });
+    form.dispatchEvent(drop);
+    harness.detectChanges();
+    expect(root.textContent).toContain('Use a JPEG, PNG or WebP image.');
+    const upload = http.expectOne('/api/citations/c1/media?fileName=page.png');
+    upload.flush({ id: 'm2', created: true });
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored());
+    await settle();
+    expect(root.textContent).toContain('Use a JPEG, PNG or WebP image.');
+  });
+
+  it('ignores an in-flight image upload that finishes after navigating to another citation', async () => {
+    await open('', stored());
+    const file = new File([new Uint8Array([1, 2, 3])], 'page.png', { type: 'image/png' });
+    const area = root.querySelector<HTMLElement>('[data-drop-area]')!;
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+    area.dispatchEvent(drop);
+    const upload = http.expectOne('/api/citations/c1/media?fileName=page.png');
+
+    // Navigate to another citation before the upload completes.
+    const nav = harness.navigateByUrl('/citations/c2');
+    (await pendingRequest(http, '/api/citations/c2')).flush(stored({ id: 'c2', media: [] }));
+    await nav;
+    await settle();
+    await answerLinkedMemos(http);
+    await answerRecordIssues(http);
+    await settle();
+
+    // The earlier upload failing must not overwrite c2's UI or re-read c1.
+    upload.flush({ message: 'Failed on c1.' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(root.textContent).not.toContain('Failed on c1.');
+    http.expectNone('/api/citations/c1');
   });
 
   it('uploads an image dropped on a stored citation with no repositories at once', async () => {
@@ -2949,57 +3035,108 @@ describe('CitationPage on an existing citation', () => {
 
   it('shows a viewer the copy an image was taken from, without a way to change it', async () => {
     const copy = { id: 'h1', holdingId: 'hd-h1', repositoryId: 'r-h1', untrusted: { repositoryName: 'FamilySearch', locator: null, url: null, holdingUrl: null } };
-    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } };
+    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: 'Register page', originalFileName: 'page.png', notes: null } };
     await open('', stored({ repositories: [copy], media: [image] }), 'viewer');
-    const select = root.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
-    expect(select.selectedOptions[0].textContent!.trim()).toBe('FamilySearch');
-    expect(select.disabled).toBe(true);
+    expect(root.querySelector('[data-image-copy-label]')!.textContent!.trim()).toBe('From FamilySearch');
+    expect(root.querySelector('[data-image-bar] button.row-menu')).toBeNull();
+    expect(root.querySelector('[data-image-download]')!.getAttribute('href')).toBe('/api/media/m1');
   });
 
-  it('changes the copy an image was taken from at once', async () => {
+  it('edits an image name and repository copy in the Image details dialog', async () => {
     const copy = (id: string, name: string) => ({
       id,
       holdingId: 'hd-' + id,
       repositoryId: 'r-' + id,
       untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
     });
-    const image = (holding: string | null) => ({ mediaId: 'm1', citationId: 'c1', citationHoldingId: holding, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } });
+    const image = (name: string | null, holding: string | null) => ({
+      mediaId: 'm1',
+      citationId: 'c1',
+      citationHoldingId: holding,
+      sourceId: null,
+      holdingIds: [],
+      contentType: 'image/png',
+      byteSize: 3,
+      sha256: 'x',
+      untrusted: { name, originalFileName: 'page.png', notes: null },
+    });
     const copies = [copy('h1', 'FamilySearch'), copy('h2', 'Parish B')];
-    await open('', stored({ repositories: copies, media: [image('h1')] }));
-    const select = root.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
-    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['FamilySearch', 'Parish B', 'Not said']);
+    await open('', stored({ repositories: copies, media: [image('page.png', 'h1')] }));
+    expect(root.querySelector('[data-image-copy-label]')!.textContent!.trim()).toBe('From FamilySearch');
+
+    menuItem(root.querySelector('[data-image-bar]')!, 'Edit details')!.click();
+    await dialogDrawn('app-citation-image-dialog');
+    const dialog = document.body.querySelector('app-citation-image-dialog')!;
+    const select = dialog.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['Not said', 'FamilySearch', 'Parish B']);
     expect(select.value).toBe('h1');
+
+    typeInto('#citation-image-name', 'Register page');
     select.value = 'h2';
     select.dispatchEvent(new Event('change'));
+    findButton(dialog, 'Save')!.click();
+
     const put = http.expectOne('/api/media/m1');
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ name: null, citationHoldingId: 'h2' });
+    expect(put.request.body).toEqual({ name: 'Register page', citationHoldingId: 'h2' });
     put.flush(null, noContent);
-    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: copies, media: [image('h2')] }));
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: copies, media: [image('Register page', 'h2')] }));
+    await dialogGone('app-citation-image-dialog');
     await settle();
-    expect(root.querySelector<HTMLSelectElement>('[data-image-copy] select')!.value).toBe('h2');
+    expect(root.querySelector('[data-image-caption]')!.textContent!.trim()).toBe('Register page');
+    expect(root.querySelector('[data-image-copy-label]')!.textContent!.trim()).toBe('From Parish B');
   });
 
-  it('shows the stored copy again when a change of copy is refused', async () => {
+  it('shows the refusal in the Image details dialog when saving fails', async () => {
     const copy = (id: string, name: string) => ({
       id,
       holdingId: 'hd-' + id,
       repositoryId: 'r-' + id,
       untrusted: { repositoryName: name, locator: null, url: null, holdingUrl: null },
     });
-    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: null, originalFileName: null, notes: null } };
+    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: 'h1', sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: 'page.png', originalFileName: 'page.png', notes: null } };
     const copies = [copy('h1', 'FamilySearch'), copy('h2', 'Parish B')];
     await open('', stored({ repositories: copies, media: [image] }));
-    const select = root.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
+
+    root.querySelector<HTMLButtonElement>('[data-image-caption]')!.click();
+    await dialogDrawn('app-citation-image-dialog');
+    const dialog = document.body.querySelector('app-citation-image-dialog')!;
+    const select = dialog.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
     select.value = 'h2';
     select.dispatchEvent(new Event('change'));
+    findButton(dialog, 'Save')!.click();
     await settle();
+
     http
       .expectOne('/api/media/m1')
       .flush({ code: 'record_not_found', message: 'No such copy.' }, { status: 404, statusText: 'Not Found' });
-    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ repositories: copies, media: [{ ...image }] }));
     await settle();
-    expect(root.querySelector<HTMLSelectElement>('[data-image-copy] select')!.value).toBe('h1');
+    expect(dialog.querySelector('[role="alert"]')!.textContent).toContain('No such copy.');
+  });
+
+  it('removes a stored citation image after confirmation, and shows a refusal when it is in use', async () => {
+    const image = { mediaId: 'm1', citationId: 'c1', citationHoldingId: null, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 3, sha256: 'x', untrusted: { name: 'Register page', originalFileName: 'page.png', notes: null } };
+    await open('', stored({ media: [image] }), 'editor', hostConfirmations);
+
+    // First attempt refused (e.g. used as a person's photo).
+    menuItem(root.querySelector('[data-image-bar]')!, 'Remove image')!.click();
+    await dialogDrawn(confirmDialog);
+    expect(document.body.querySelector(confirmDialog)!.textContent).toContain('Remove Register page from this citation?');
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
+    const failedDel = await pendingRequest(http, '/api/media/m1');
+    expect(failedDel.request.method).toBe('DELETE');
+    failedDel.flush({ code: 'media_in_use', message: 'A person uses it as a photo.' }, { status: 400, statusText: 'Bad Request' });
+    await settle();
+    expect(root.textContent).toContain('A person uses it as a photo.');
+
+    // Second attempt succeeds and reloads the citation's media.
+    menuItem(root.querySelector('[data-image-bar]')!, 'Remove image')!.click();
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Remove')!.click();
+    (await pendingRequest(http, '/api/media/m1')).flush(null, noContent);
+    (await pendingRequest(http, '/api/citations/c1')).flush(stored({ media: [] }));
+    await settle();
+    expect(root.querySelector('[data-image-pane]')!.classList).toContain('hidden');
   });
 
   it('takes no image on a copy removed after it took an image since the citation was read', async () => {
@@ -3028,8 +3165,8 @@ describe('CitationPage on an existing citation', () => {
     harness.detectChanges();
     expect(root.querySelectorAll('[data-repository-row]').length).toBe(0);
 
-    // Until the save, the image still names its copy in the From choice, and a drop still uploads with no copy.
-    expect(root.querySelector<HTMLSelectElement>('[data-image-copy] select')!.value).toBe('h1');
+    // Until the save, the image still names its copy in the bar, and a drop still uploads with no copy.
+    expect(root.querySelector('[data-image-copy-label]')!.textContent!.trim()).toBe('From FamilySearch');
     expect(root.textContent).not.toContain('Add a repository to attach an image');
     dropped();
     http.expectOne('/api/citations/c1/media?fileName=page.png');

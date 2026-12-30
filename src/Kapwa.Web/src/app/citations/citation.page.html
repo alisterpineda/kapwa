@@ -80,8 +80,8 @@
             <span>
               @if (!hasImage()) {
                 {{ imageHidden() ? 'Show text' : 'Hide text' }}
-              } @else if (media().length > 1) {
-                {{ imageHidden() ? 'Show images (' + media().length + ')' : 'Hide images (' + media().length + ')' }}
+              } @else if (imageCount() > 1) {
+                {{ imageHidden() ? 'Show images (' + imageCount() + ')' : 'Hide images (' + imageCount() + ')' }}
               } @else {
                 {{ imageHidden() ? 'Show image' : 'Hide image' }}
               }
@@ -189,13 +189,14 @@
   <app-image-panel
     [class]="compact ? '' : 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col'"
     [compact]="compact"
-    [localUrl]="previewUrl()"
+    [pending]="pendingImages()"
     [media]="media()"
     [copies]="imageCopies()"
     [busy]="uploading()"
     [canEdit]="session.canEdit()"
-    (chosen)="imageChosen($event)"
-    (copyChosen)="imageCopyChosen($event)"
+    (chosen)="imagesChosen($event)"
+    (editRequested)="editImage($event)"
+    (removeRequested)="removeImage($event)"
   />
   @if (uploadMessage(); as text) {
     <div hlmAlert variant="destructive" class="mt-2 basis-full">{{ text }}</div>

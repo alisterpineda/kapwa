@@ -6,27 +6,56 @@ export const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 /** What to tell the user when a file taken as an image is none of `imageTypes`. */
 export const notAnImageMessage = 'Use a JPEG, PNG or WebP image.';
 
+/** Keeps the files whose type is in `imageTypes`, and returns `notAnImageMessage` when any were left out. */
+export function filterImageFiles(files: File[]): { valid: File[]; message: string | null } {
+  const valid = files.filter((file) => imageTypes.includes(file.type));
+  return { valid, message: valid.length < files.length ? notAnImageMessage : null };
+}
+
+/** Starts a browser download of `url` under `fileName`. */
+export function downloadFile(url: string, fileName: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+}
+
 /** The file chosen in a file input, which is then emptied so the same file can be chosen again. */
 export function chosenFile(event: Event): File | null {
+  return chosenFiles(event)[0] ?? null;
+}
+
+/** Every file chosen in a file input, which is then emptied so the same files can be chosen again. */
+export function chosenFiles(event: Event): File[] {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.item(0) ?? null;
+  const files = Array.from(input.files ?? []);
   input.value = '';
-  return file;
+  return files;
 }
 
 /** The first file dropped, stopping the browser from opening it. */
 export function droppedFile(event: Event): File | null {
+  return droppedFiles(event)[0] ?? null;
+}
+
+/** Every file dropped, stopping the browser from opening it. */
+export function droppedFiles(event: Event): File[] {
   event.preventDefault();
-  return (event as DragEvent).dataTransfer?.files?.[0] ?? null;
+  return Array.from((event as DragEvent).dataTransfer?.files ?? []);
 }
 
 /** The first file pasted, stopping the paste going anywhere else when there is one. */
 export function pastedFile(event: ClipboardEvent): File | null {
-  const file = event.clipboardData?.files?.[0] ?? null;
-  if (file) {
+  return pastedFiles(event)[0] ?? null;
+}
+
+/** Every file pasted, stopping the paste going anywhere else when there is at least one. */
+export function pastedFiles(event: ClipboardEvent): File[] {
+  const files = Array.from(event.clipboardData?.files ?? []);
+  if (files.length > 0) {
     event.preventDefault();
   }
-  return file;
+  return files;
 }
 
 const sizeUnits = ['B', 'KB', 'MB', 'GB'];

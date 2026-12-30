@@ -1,28 +1,62 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ImageViewer } from './image-viewer';
+import { ImageActionTarget, ImageViewer, PendingImage, rotationFitScale } from './image-viewer';
 import { Keyboard } from '../core/keyboard';
 import { MediaView } from '../core/models';
+import { clearOverlays, openRowMenu } from '../testing/dialog';
 
-function media(id: string, name: string | null = null, citationHoldingId = 'h1', originalFileName: string | null = null): MediaView {
-  return { mediaId: id, citationId: 'cit1', citationHoldingId, sourceId: null, holdingIds: [], contentType: 'image/png', byteSize: 10, sha256: 'x', untrusted: { name, originalFileName, notes: null } };
+function media(id: string, name: string | null = null, citationHoldingId: string | null = 'h1', originalFileName: string | null = null): MediaView {
+  return {
+    mediaId: id,
+    citationId: 'cit1',
+    citationHoldingId,
+    sourceId: null,
+    holdingIds: [],
+    contentType: 'image/png',
+    byteSize: 10,
+    sha256: 'x',
+    untrusted: { name, originalFileName, notes: null },
+  };
+}
+
+function pending(id: string, fileName: string, name: string | null = null): PendingImage {
+  return { id, file: new File(['x'], fileName, { type: 'image/png' }), url: `blob:${id}`, name };
 }
 
 @Component({
   imports: [ImageViewer],
-  template: '<app-image-viewer [media]="media" [copies]="copies" (copyChosen)="chosen.push($event)" />',
+  template: `
+    <app-image-viewer
+      [media]="media()"
+      [pending]="pending"
+      [copies]="copies"
+      [canEdit]="canEdit"
+      (editRequested)="edits.push($event)"
+      (removeRequested)="removals.push($event)"
+    />
+  `,
 })
 class Host {
-  media: MediaView[] = [];
+  media = signal<MediaView[]>([]);
+  pending: PendingImage[] = [];
   copies: { id: string; name: string }[] = [];
-  chosen: { mediaId: string; citationHoldingId: string | null }[] = [];
+  canEdit = true;
+  edits: ImageActionTarget[] = [];
+  removals: ImageActionTarget[] = [];
 }
 
 describe('ImageViewer', () => {
-  async function render(items: MediaView[], copies: { id: string; name: string }[] = []) {
+  afterEach(() => clearOverlays());
+
+  async function render(
+    items: MediaView[],
+    options: { copies?: { id: string; name: string }[]; canEdit?: boolean; pending?: PendingImage[] } = {},
+  ) {
     const fixture = TestBed.createComponent(Host);
-    fixture.componentInstance.media = items;
-    fixture.componentInstance.copies = copies;
+    fixture.componentInstance.media.set(items);
+    fixture.componentInstance.pending = options.pending ?? [];
+    fixture.componentInstance.copies = options.copies ?? [];
+    fixture.componentInstance.canEdit = options.canEdit ?? true;
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const settle = async () => {
@@ -57,37 +91,83 @@ describe('ImageViewer', () => {
     expect(v.button('Previous').disabled).toBe(false);
   });
 
-  it('shows no caption for an image still named by the file it came as', async () => {
+  it('shows muted original file name for an unnamed image and keeps generic alt text', async () => {
     const v = await render([media('m1', 'page.png', 'h1', 'page.png')]);
-    expect(v.el.querySelector('figcaption')).toBeNull();
+    const caption = v.el.querySelector('[data-image-caption]')!;
+    expect(caption.textContent!.trim()).toBe('page.png');
+    expect(caption.querySelector('span')!.classList).toContain('text-muted-foreground');
     expect(v.img()!.getAttribute('alt')).toBe('Citation image');
   });
 
-  it('shows the copy each image was taken from in a From choice and reports a change', async () => {
-    const onCopy = (id: string, holding: string | null): MediaView => ({ ...media(id), citationHoldingId: holding });
-    const v = await render([onCopy('m1', 'h1'), onCopy('m2', null)], [
-      { id: 'h1', name: 'FamilySearch' },
-      { id: 'h2', name: 'Parish B' },
-    ]);
-    const select = () => v.el.querySelector<HTMLSelectElement>('[data-image-copy] select')!;
-    const shown = () => select().selectedOptions[0].textContent!.trim();
-    expect(v.el.textContent).toContain('From');
-    expect(shown()).toBe('FamilySearch');
+  it('shows the repository copy label in the current-image bar rather than a toolbar select', async () => {
+    const v = await render([media('m1', 'Register page', 'h1', 'page.png'), media('m2', null, null)], {
+      copies: [
+        { id: 'h1', name: 'FamilySearch' },
+        { id: 'h2', name: 'Parish B' },
+      ],
+    });
+    expect(v.el.querySelector('[data-image-copy] select')).toBeNull();
+    expect(v.el.querySelector('[data-image-copy-label]')!.textContent!.trim()).toBe('From FamilySearch');
     await v.click('Next');
-    expect(shown()).toBe('Not said');
-    select().value = 'h2';
-    select().dispatchEvent(new Event('change'));
-    expect(v.fixture.componentInstance.chosen).toEqual([{ mediaId: 'm2', citationHoldingId: 'h2' }]);
+    expect(v.el.querySelector('[data-image-copy-label]')).toBeNull();
   });
 
-  it('offers no From choice without copies', async () => {
-    const v = await render([media('m1')]);
-    expect(v.el.querySelector('[data-image-copy] select')).toBeNull();
+  it('opens edit details from the caption or actions menu, and remove from the actions menu', async () => {
+    const v = await render([media('m1', 'Register page', 'h1', 'page.png')]);
+    v.el.querySelector<HTMLButtonElement>('[data-image-caption]')!.click();
+    expect(v.fixture.componentInstance.edits.length).toBe(1);
+    expect(v.fixture.componentInstance.edits[0]).toMatchObject({ kind: 'stored', media: { mediaId: 'm1' } });
+
+    const items = openRowMenu(v.el.querySelector('[data-image-bar]')!);
+    expect(items.map((item) => item.textContent!.trim())).toEqual(['Edit details', 'Download', 'Open in new tab', 'Remove image']);
+    items[0].click();
+    expect(v.fixture.componentInstance.edits.length).toBe(2);
+
+    const itemsAgain = openRowMenu(v.el.querySelector('[data-image-bar]')!);
+    itemsAgain[3].click();
+    expect(v.fixture.componentInstance.removals.length).toBe(1);
+    expect(v.fixture.componentInstance.removals[0]).toMatchObject({ kind: 'stored', media: { mediaId: 'm1' } });
+  });
+
+  it('shows a read-only viewer the caption, copy label and Download link without edit actions', async () => {
+    const v = await render([media('m1', 'Register page', 'h1', 'page.png')], {
+      copies: [{ id: 'h1', name: 'FamilySearch' }],
+      canEdit: false,
+    });
+    expect(v.el.querySelector('button[data-image-caption]')).toBeNull();
+    expect(v.el.querySelector('[data-image-caption]')!.textContent!.trim()).toBe('Register page');
+    expect(v.el.querySelector('[data-image-copy-label]')!.textContent!.trim()).toBe('From FamilySearch');
+    expect(v.el.querySelector('button.row-menu')).toBeNull();
+    const download = v.el.querySelector<HTMLAnchorElement>('[data-image-download]')!;
+    expect(download.getAttribute('href')).toBe('/api/media/m1');
+    expect(download.getAttribute('download')).toBe('Register page');
+  });
+
+  it('supports multiple staged pending images with badge, stepping, and pending actions', async () => {
+    const v = await render([], {
+      pending: [pending('p1', 'front.png', 'Front page'), pending('p2', 'back.png')],
+    });
+    const badge = v.el.querySelector('[data-pending-badge]')!;
+    expect(badge.textContent!.trim()).toBe('Saves with citation');
+    expect(badge.hasAttribute('hlmBadge')).toBe(true);
+    expect(v.img()!.getAttribute('src')).toBe('blob:p1');
+    expect(v.el.textContent).toContain('1 of 2');
+    expect(v.el.querySelector('[data-image-caption]')!.textContent!.trim()).toBe('Front page');
+    // Left caption container expands so negative-margin caption buttons do not truncate when no copy label sits beside them.
+    expect(v.el.querySelector('[data-image-bar] > div:first-child')!.classList).toContain('flex-1');
+
+    // Staged images are not uploaded yet, so Download and Open in new tab are omitted.
+    const items = openRowMenu(v.el.querySelector('[data-image-bar]')!);
+    expect(items.map((item) => item.textContent!.trim())).toEqual(['Edit details', 'Remove image']);
+
+    await v.click('Next');
+    expect(v.img()!.getAttribute('src')).toBe('blob:p2');
+    expect(v.el.querySelector('[data-image-caption]')!.textContent!.trim()).toBe('back.png');
   });
 
   it('draws its controls as SpartanNG buttons', async () => {
     const v = await render([media('m1'), media('m2')]);
-    for (const label of ['Previous', 'Next', 'Zoom in', 'Zoom out', 'Fit']) {
+    for (const label of ['Previous', 'Next', 'Zoom in', 'Zoom out', 'Fit', 'Rotate']) {
       expect(v.button(label).hasAttribute('hlmBtn')).toBe(true);
     }
   });
@@ -96,6 +176,61 @@ describe('ImageViewer', () => {
     const v = await render([media('m1')]);
     expect(v.button('Next')).toBeUndefined();
     expect(v.button('Previous')).toBeUndefined();
+  });
+
+  it('rotates 90 degrees at a time and resets on Fit or image switch', async () => {
+    const v = await render([media('m1'), media('m2')]);
+    await v.click('Rotate');
+    expect(v.transform()).toContain('rotate(90deg)');
+    await v.click('Rotate');
+    expect(v.transform()).toContain('rotate(180deg)');
+    await v.click('Fit');
+    expect(v.transform()).not.toContain('rotate(');
+    await v.click('Rotate');
+    expect(v.transform()).toContain('rotate(90deg)');
+    await v.click('Next');
+    expect(v.transform()).not.toContain('rotate(');
+  });
+
+  it('resets rotation, zoom and pan when the shown image is removed at index 0', async () => {
+    const v = await render([media('m1'), media('m2')]);
+    const frame = v.img()!.parentElement!;
+    await v.click('Rotate');
+    await v.click('Zoom in');
+    frame.dispatchEvent(new MouseEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }));
+    frame.dispatchEvent(new MouseEvent('pointermove', { clientX: 40, clientY: 25, bubbles: true }));
+    frame.dispatchEvent(new MouseEvent('pointerup', { clientX: 40, clientY: 25, bubbles: true }));
+    await v.settle();
+    expect(v.transform()).toContain('rotate(90deg)');
+    expect(v.transform()).toContain('scale(1.25)');
+    expect(v.transform()).toContain('translate(30px, 15px)');
+
+    // Removing the first image keeps index at 0 while switching to m2; transform must reset.
+    v.fixture.componentInstance.media.set([media('m2')]);
+    await v.settle();
+    expect(v.img()!.getAttribute('src')).toBe('/api/media/m2');
+    expect(v.transform()).toMatch(/^translate\(0px(, 0px)?\) scale\(1\)$/);
+  });
+
+  it('scales a 90-degree rotated landscape image to fit inside its frame without clipping', async () => {
+    expect(rotationFitScale({ width: 460, height: 220 }, { width: 340, height: 220 }, { width: 400, height: 260 }, 0)).toBe(1);
+    expect(rotationFitScale({ width: 460, height: 220 }, { width: 340, height: 220 }, { width: 400, height: 260 }, 90)).toBeCloseTo(220 / 340, 4);
+    expect(rotationFitScale({ width: 460, height: 220 }, { width: 120, height: 90 }, { width: 120, height: 90 }, 90)).toBe(1);
+
+    const v = await render([media('m1')]);
+    const frame = v.img()!.parentElement!;
+    const img = v.img()!;
+    Object.defineProperty(frame, 'clientWidth', { value: 460, configurable: true });
+    Object.defineProperty(frame, 'clientHeight', { value: 220, configurable: true });
+    Object.defineProperty(img, 'clientWidth', { value: 340, configurable: true });
+    Object.defineProperty(img, 'clientHeight', { value: 220, configurable: true });
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 260, configurable: true });
+    img.dispatchEvent(new Event('load'));
+    await v.click('Rotate');
+    const match = /scale\(([^)]+)\)/.exec(v.transform())!;
+    expect(Number(match[1])).toBeCloseTo(220 / 340, 4);
+    expect(v.transform()).toContain('rotate(90deg)');
   });
 
   it('zooms in steps, stops at the limits and resets', async () => {
@@ -282,11 +417,17 @@ describe('ImageViewer', () => {
     expect(v.transform()).toContain('scale(1)');
   });
 
-  it('shows a thumbnail strip for multiple images and jumps to the clicked one', async () => {
+  it('shows a thumbnail strip using small thumbnails with fallback and jumps to the clicked one', async () => {
     const v = await render([media('m1'), media('m2'), media('m3')]);
     const strip = v.el.querySelector('ul[data-image-strip]')!;
     const thumbs = Array.from(strip.querySelectorAll<HTMLButtonElement>('li > button'));
+    const thumbImgs = Array.from(strip.querySelectorAll<HTMLImageElement>('li > button > img'));
     expect(thumbs.length).toBe(3);
+    expect(thumbImgs[0].getAttribute('src')).toBe('/api/media/m1/thumbnail/small');
+    thumbImgs[0].dispatchEvent(new Event('error'));
+    await v.settle();
+    expect(thumbImgs[0].getAttribute('src')).toBe('/api/media/m1');
+
     expect(thumbs[0].getAttribute('role')).toBeNull();
     expect(thumbs[0].getAttribute('aria-current')).toBe('true');
     await v.click('Zoom in');

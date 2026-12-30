@@ -246,13 +246,21 @@ export class EditService {
   }
 
   /**
-   * Sends the image itself as the request body, with its own type, and the copy it is of in the query string; the
-   * server takes the citation's only copy when none is named. The image is named by its file name.
+   * Sends the image itself as the request body, with its own type, and optional name or copy in the query string; the
+   * server takes the citation's only copy when none is named, and names the image by its file name when no name is given.
    */
-  uploadMedia(citationId: string, file: Blob, citationHoldingId?: string): Observable<{ id: string; created: boolean }> {
+  uploadMedia(
+    citationId: string,
+    file: Blob,
+    options?: { citationHoldingId?: string; name?: string | null },
+  ): Observable<{ id: string; created: boolean }> {
     const params: Record<string, string> = {};
-    if (citationHoldingId) {
-      params['citationHoldingId'] = citationHoldingId;
+    if (options?.citationHoldingId) {
+      params['citationHoldingId'] = options.citationHoldingId;
+    }
+    const name = options?.name?.trim();
+    if (name) {
+      params['name'] = name;
     }
     if (file instanceof File && file.name) {
       params['fileName'] = file.name;

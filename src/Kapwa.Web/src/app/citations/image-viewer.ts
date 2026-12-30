@@ -1,12 +1,25 @@
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
-import { HlmTooltip } from '@spartan-ng/helm/tooltip';
-import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronLeft, lucideChevronRight, lucideMinus, lucidePlus } from '@ng-icons/lucide';
-import { mediaUrl } from '../core/api.service';
+import {
+  lucideChevronLeft,
+  lucideChevronRight,
+  lucideDownload,
+  lucideExternalLink,
+  lucideMinus,
+  lucidePencil,
+  lucidePlus,
+  lucideRotateCw,
+  lucideTrash2,
+} from '@ng-icons/lucide';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmTooltip } from '@spartan-ng/helm/tooltip';
+import { mediaUrl, thumbnailUrl } from '../core/api.service';
+import { downloadFile } from '../core/files';
 import { Keyboard } from '../core/keyboard';
 import { MediaView } from '../core/models';
+import { RowMenu } from '../edit/row-menu';
 
 const zoomStep = 1.25;
 const minScale = 0.25;
@@ -36,23 +49,72 @@ export interface ImageCopy {
   name: string;
 }
 
-/** A stored image's new copy: its ID and the copy's ID, or null for no copy named. */
-export interface ImageCopyChoice {
-  mediaId: string;
-  citationHoldingId: string | null;
+/** An image staged in the browser for a new citation, not yet uploaded to the server. */
+export interface PendingImage {
+  id: string;
+  file: File;
+  url: string;
+  /** Custom name given before saving, or null to use the file's own name. */
+  name: string | null;
+}
+
+/** Natural pixel dimensions of the image currently loaded in the viewer. */
+export interface ImageDimensions {
+  width: number;
+  height: number;
 }
 
 /**
- * One image at a time from a citation's media, with zoom, pan and stepping. Its toolbar is one row, and what is put
- * inside the element goes at the row's end, so the page's own buttons for the image share it.
+ * Scale factor that fits an image rotated 90° or 270° inside its frame without clipping, capped so small images are not
+ * upscaled beyond their natural pixel size. Returns 1 when unrotated or when layout dimensions are unavailable.
+ */
+export function rotationFitScale(
+  frame: ImageDimensions | null,
+  rendered: ImageDimensions | null,
+  natural: ImageDimensions | null,
+  rotation: number,
+): number {
+  if (rotation % 180 === 0 || !frame || !rendered || frame.width <= 0 || frame.height <= 0 || rendered.width <= 0 || rendered.height <= 0) {
+    return 1;
+  }
+  const fit = Math.min(frame.width / rendered.height, frame.height / rendered.width);
+  const maxUpscale = natural && natural.width > 0 ? Math.max(1, natural.width / rendered.width) : 1;
+  return Math.min(fit, maxUpscale);
+}
+
+/** The image an editor asked to edit or remove from the viewer. */
+export type ImageActionTarget =
+  | { kind: 'stored'; media: MediaView; dimensions: ImageDimensions | null }
+  | { kind: 'pending'; pending: PendingImage; dimensions: ImageDimensions | null };
+
+type ViewerItem =
+  | { kind: 'stored'; id: string; url: string; media: MediaView }
+  | { kind: 'pending'; id: string; url: string; pending: PendingImage };
+
+/**
+ * One image at a time from a citation's media (or staged pending images on a new citation), with zoom, pan, rotate and
+ * stepping. Its top toolbar holds viewer controls on the left and projected collection buttons on the right; below the
+ * frame sits a bar scoped to the current image with its caption, repository copy, and actions menu.
  */
 @Component({
   selector: 'app-image-viewer',
-  imports: [HlmButton, HlmNativeSelectImports, HlmTooltip, NgIcon],
+  imports: [HlmBadge, HlmButton, HlmDropdownMenuImports, HlmTooltip, NgIcon, RowMenu],
   // From the wide layout the viewer fills the height its column leaves it, so a toolbar that wraps shrinks the frame
   // rather than pushing it below the window.
   host: { class: 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' },
-  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideMinus, lucidePlus })],
+  providers: [
+    provideIcons({
+      lucideChevronLeft,
+      lucideChevronRight,
+      lucideDownload,
+      lucideExternalLink,
+      lucideMinus,
+      lucidePencil,
+      lucidePlus,
+      lucideRotateCw,
+      lucideTrash2,
+    }),
+  ],
   template: `
     @if (!hasImage()) {
       <p class="text-muted-foreground">No images attached.</p>
@@ -60,12 +122,12 @@ export interface ImageCopyChoice {
       <div class="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
           <div class="flex flex-wrap items-center gap-0.5" [class]="collapsed() ? 'max-lg:hidden' : ''">
-            @if (media().length > 1 && !localUrl()) {
-              <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Previous" hlmTooltip="Previous image" (click)="step(-1)" [disabled]="index() === 0">
+            @if (items().length > 1) {
+              <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Previous" hlmTooltip="Previous image" (click)="step(-1)" [disabled]="activeIndex() === 0">
                 <ng-icon name="lucideChevronLeft" />
               </button>
-              <span class="text-muted-foreground px-1 text-xs tabular-nums">{{ index() + 1 }} of {{ media().length }}</span>
-              <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Next" hlmTooltip="Next image" (click)="step(1)" [disabled]="index() === media().length - 1">
+              <span class="text-muted-foreground px-1 text-xs tabular-nums">{{ activeIndex() + 1 }} of {{ items().length }}</span>
+              <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Next" hlmTooltip="Next image" (click)="step(1)" [disabled]="activeIndex() === items().length - 1">
                 <ng-icon name="lucideChevronRight" />
               </button>
               <div class="bg-border mx-1.5 h-4 w-px" aria-hidden="true"></div>
@@ -78,129 +140,264 @@ export interface ImageCopyChoice {
               <ng-icon name="lucidePlus" />
             </button>
             <button hlmBtn variant="ghost" size="sm" type="button" class="text-muted-foreground hover:text-foreground" (click)="reset()">Fit</button>
+            <div class="bg-border mx-1 h-4 w-px" aria-hidden="true"></div>
+            <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Rotate" hlmTooltip="Rotate 90°" class="text-muted-foreground hover:text-foreground" (click)="rotate()">
+              <ng-icon name="lucideRotateCw" />
+            </button>
           </div>
           <div class="ml-auto flex flex-wrap items-center gap-2">
-            @if (copies().length > 0 && !localUrl() && current(); as image) {
-              <label class="text-muted-foreground flex items-center gap-1.5 text-xs">
-                From
-                <hlm-native-select size="sm" data-image-copy [disabled]="!canEdit()" [value]="copyShown()" (valueChange)="onCopy($event ?? '', image.mediaId)">
-                  @for (copy of copies(); track copy.id) {
-                    <option hlmNativeSelectOption [value]="copy.id" [selected]="copy.id === copyShown()">{{ copy.name }}</option>
-                  }
-                  <option hlmNativeSelectOption value="" [selected]="copyShown() === ''">Not said</option>
-                </hlm-native-select>
-              </label>
-            }
             <ng-content />
           </div>
         </div>
-        @if (hasImage()) {
-          <figure class="relative m-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [class]="collapsed() ? 'max-lg:hidden' : ''">
-            <div
-              aria-label="Citation image"
-              tabindex="0"
-              [class]="scale() > 1 ? 'touch-none' : 'touch-pan-y'"
-              class="flex h-[40vh] lg:h-auto lg:min-h-0 lg:flex-1 cursor-grab items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40"
-              (wheel)="onWheel($event)"
-              (pointerdown)="dragStart($event)"
-              (pointermove)="dragMove($event)"
-              (pointerup)="dragEnd($event)"
-              (pointercancel)="dragEnd($event)"
-              (keydown)="onKey($event)"
-              (gesturestart)="gestureStart($event)"
-              (gesturechange)="gestureChange($event)"
-              (gestureend)="gestureEnd($event)"
-            >
-              <img
-                class="max-h-full max-w-full origin-center select-none"
-                [src]="src()"
-                [alt]="givenName() ?? 'Citation image'"
-                [style.transform]="transform()"
-                draggable="false"
-              />
-            </div>
-            @if (hint()) {
-              <p
-                role="status"
-                class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-xs text-background"
+        <figure class="relative m-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col" [class]="collapsed() ? 'max-lg:hidden' : ''">
+          <div
+            #frame
+            aria-label="Citation image"
+            tabindex="0"
+            [class]="scale() > 1 ? 'touch-none' : 'touch-pan-y'"
+            class="relative flex h-[40vh] lg:h-auto lg:min-h-0 lg:flex-1 cursor-grab items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40"
+            (wheel)="onWheel($event)"
+            (pointerdown)="dragStart($event)"
+            (pointermove)="dragMove($event)"
+            (pointerup)="dragEnd($event)"
+            (pointercancel)="dragEnd($event)"
+            (keydown)="onKey($event)"
+            (gesturestart)="gestureStart($event)"
+            (gesturechange)="gestureChange($event)"
+            (gestureend)="gestureEnd($event)"
+          >
+            <img
+              #imageEl
+              class="max-h-full max-w-full origin-center select-none"
+              [src]="src()"
+              [alt]="altText()"
+              [style.transform]="transform()"
+              draggable="false"
+              (load)="onImageLoad($event)"
+            />
+            @if (isPending()) {
+              <span
+                hlmBadge
+                variant="outline"
+                data-pending-badge
+                class="pointer-events-none absolute top-2 left-2 bg-background/90 text-muted-foreground backdrop-blur-xs"
               >
-                Hold {{ modifier }} and scroll to zoom
-              </p>
+                Saves with citation
+              </span>
             }
-            @if (givenName(); as name) {
-              <figcaption class="mt-1.5 text-xs text-muted-foreground">{{ name }}</figcaption>
-            }
-          </figure>
-          @if (media().length > 1 && !localUrl()) {
-            <ul
-              class="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
-              [class]="collapsed() ? 'max-lg:hidden' : ''"
-              data-image-strip
-              aria-label="Citation images"
+          </div>
+          @if (hint()) {
+            <p
+              role="status"
+              class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-xs text-background"
             >
-              @for (item of media(); track item.mediaId; let i = $index) {
-                <li class="shrink-0">
-                  <button
-                    type="button"
-                    class="bg-muted relative block size-11 cursor-pointer overflow-hidden rounded-md border transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    [class]="i === index() ? 'border-foreground ring-1 ring-foreground opacity-100' : 'border-border opacity-65 hover:opacity-100'"
-                    [attr.aria-label]="'Image ' + (i + 1) + ' of ' + media().length"
-                    [attr.aria-current]="i === index() ? 'true' : null"
-                    (click)="select(i)"
-                  >
-                    <img class="size-full object-cover" [src]="thumbUrl(item.mediaId)" alt="" draggable="false" />
-                  </button>
-                </li>
-              }
-            </ul>
+              Hold {{ modifier }} and scroll to zoom
+            </p>
           }
+          <figcaption class="mt-1.5 flex min-h-7 items-center justify-between gap-2 text-xs" data-image-bar>
+            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+              @if (canEdit()) {
+                <button
+                  type="button"
+                  data-image-caption
+                  class="group -mx-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  (click)="requestEdit()"
+                >
+                  <span class="truncate" [class]="hasCustomName() ? 'font-medium text-foreground' : 'text-muted-foreground'">
+                    {{ displayName() ?? 'Add name' }}
+                  </span>
+                  <ng-icon
+                    name="lucidePencil"
+                    class="text-muted-foreground shrink-0 text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    aria-hidden="true"
+                  />
+                </button>
+              } @else if (displayName(); as name) {
+                <span data-image-caption class="truncate" [class]="hasCustomName() ? 'font-medium text-foreground' : 'text-muted-foreground'">{{ name }}</span>
+              }
+              @if (copyName(); as repo) {
+                @if (canEdit() || displayName()) {
+                  <span class="text-muted-foreground" aria-hidden="true">·</span>
+                }
+                <span data-image-copy-label class="text-muted-foreground truncate">From {{ repo }}</span>
+              }
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              @if (canEdit()) {
+                <app-row-menu label="Actions for this image" [menu]="imageMenu" [data]="{}" />
+              } @else if (currentStored(); as stored) {
+                <a
+                  hlmBtn
+                  variant="ghost"
+                  size="sm"
+                  data-image-download
+                  class="text-muted-foreground hover:text-foreground gap-1.5"
+                  [href]="mediaUrl(stored.mediaId)"
+                  [attr.download]="downloadName(stored)"
+                >
+                  <ng-icon name="lucideDownload" class="text-xs" aria-hidden="true" />
+                  <span>Download</span>
+                </a>
+              }
+            </div>
+          </figcaption>
+        </figure>
+        @if (items().length > 1) {
+          <ul
+            class="mt-1 -mx-1 flex items-center gap-1.5 overflow-x-auto p-1"
+            [class]="collapsed() ? 'max-lg:hidden' : ''"
+            data-image-strip
+            aria-label="Citation images"
+          >
+            @for (item of items(); track item.id; let i = $index) {
+              <li class="shrink-0">
+                <button
+                  type="button"
+                  class="bg-muted relative block size-11 cursor-pointer overflow-hidden rounded-md border transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  [class]="i === activeIndex() ? 'border-foreground ring-1 ring-foreground opacity-100' : 'border-border opacity-65 hover:opacity-100'"
+                  [attr.aria-label]="'Image ' + (i + 1) + ' of ' + items().length"
+                  [attr.aria-current]="i === activeIndex() ? 'true' : null"
+                  (click)="select(i)"
+                >
+                  <img
+                    class="size-full object-cover"
+                    [src]="thumbSrc(item)"
+                    alt=""
+                    loading="lazy"
+                    draggable="false"
+                    (error)="onThumbError(item)"
+                  />
+                </button>
+              </li>
+            }
+          </ul>
         }
       </div>
     }
+
+    <ng-template #imageMenu>
+      <hlm-dropdown-menu class="min-w-44">
+        <button hlmDropdownMenuItem type="button" (triggered)="requestEdit()">
+          <ng-icon name="lucidePencil" aria-hidden="true" />
+          <span>Edit details</span>
+        </button>
+        @if (currentStored(); as stored) {
+          <button hlmDropdownMenuItem type="button" (triggered)="download(stored)">
+            <ng-icon name="lucideDownload" aria-hidden="true" />
+            <span>Download</span>
+          </button>
+          <button hlmDropdownMenuItem type="button" (triggered)="openInNewTab(stored)">
+            <ng-icon name="lucideExternalLink" aria-hidden="true" />
+            <span>Open in new tab</span>
+          </button>
+        }
+        <div hlmDropdownMenuSeparator></div>
+        <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="requestRemove()">
+          <ng-icon name="lucideTrash2" aria-hidden="true" />
+          <span>Remove image</span>
+        </button>
+      </hlm-dropdown-menu>
+    </ng-template>
   `,
 })
 export class ImageViewer {
   readonly media = input<MediaView[]>([]);
+  /** Images staged in the browser on a new citation, shown in place of stored media. */
+  readonly pending = input<PendingImage[]>([]);
   /** The citation's copies, which a stored image can be said to be taken from. */
   readonly copies = input<ImageCopy[]>([]);
-  /** Whether the user may change the copy an image was taken from: without it the From choice only shows it. */
+  /** Whether the user may edit or remove the image: without it the bar only shows details and Download. */
   readonly canEdit = input(true);
-  /** An image held in the browser and not yet saved, shown in place of the stored ones. */
-  readonly localUrl = input<string | null>(null);
   /** Whether, below the wide layout, the image and its controls are folded away, leaving only what was put inside. */
   readonly collapsed = input(false);
 
-  /** The copy the user chose for a stored image, or null for none. */
-  readonly copyChosen = output<ImageCopyChoice>();
+  /** Emits when the user asks to edit the current image's details. */
+  readonly editRequested = output<ImageActionTarget>();
+  /** Emits when the user asks to remove the current image. */
+  readonly removeRequested = output<ImageActionTarget>();
 
   protected readonly zoomStep = zoomStep;
+  protected readonly mediaUrl = mediaUrl;
   protected readonly index = signal(0);
   protected readonly scale = signal(1);
+  protected readonly rotation = signal(0);
   protected readonly x = signal(0);
   protected readonly y = signal(0);
-  protected readonly current = computed(() => this.media()[this.index()] ?? null);
-  /** The image's name when someone gave it one, rather than the file name it came with; a bare file name says nothing under the image. */
-  protected readonly givenName = computed(() => {
-    const text = this.current()?.untrusted;
-    return text?.name && text.name !== text.originalFileName ? text.name : null;
-  });
-  /**
-   * The copy the From choice shows: the one picked, until the media are read again, when it is the stored one, so a
-   * refused change goes back to what is stored.
-   */
-  protected readonly copyShown = linkedSignal(() => this.current()?.citationHoldingId ?? '');
-  protected readonly hasImage = computed(() => this.localUrl() !== null || this.media().length > 0);
-  protected readonly src = computed(() => {
-    const local = this.localUrl();
-    if (local !== null) {
-      return local;
+  private readonly dimensions = signal<ImageDimensions | null>(null);
+  private readonly frameSize = signal<ImageDimensions | null>(null);
+  private readonly renderedSize = signal<ImageDimensions | null>(null);
+  private readonly failedThumbnails = signal<readonly string[]>([]);
+  private readonly frameEl = viewChild<ElementRef<HTMLElement>>('frame');
+  private readonly imageEl = viewChild<ElementRef<HTMLImageElement>>('imageEl');
+  private readonly destroyed = inject(DestroyRef);
+  /** The image URL last seen after a reset, so external item changes reset without undoing a zoom right after select(). */
+  private shownSrc: string | null | undefined;
+
+  protected readonly items = computed<ViewerItem[]>(() => {
+    const staged = this.pending();
+    if (staged.length > 0) {
+      return staged.map((pending) => ({ kind: 'pending', id: pending.id, url: pending.url, pending }));
     }
-    const item = this.current();
-    return item ? mediaUrl(item.mediaId) : null;
+    return this.media().map((item) => ({ kind: 'stored', id: item.mediaId, url: mediaUrl(item.mediaId), media: item }));
   });
-  protected readonly transform = computed(
-    () => `translate(${this.x()}px, ${this.y()}px) scale(${this.scale()})`,
+
+  protected readonly activeIndex = computed(() => Math.min(this.index(), Math.max(0, this.items().length - 1)));
+  protected readonly current = computed(() => this.items()[this.activeIndex()] ?? null);
+  protected readonly currentStored = computed(() => {
+    const item = this.current();
+    return item?.kind === 'stored' ? item.media : null;
+  });
+  protected readonly isPending = computed(() => this.current()?.kind === 'pending');
+  protected readonly hasImage = computed(() => this.items().length > 0);
+  protected readonly src = computed(() => this.current()?.url ?? null);
+
+  /** Whether the current image has a custom name distinct from its original file name. */
+  protected readonly hasCustomName = computed(() => {
+    const item = this.current();
+    if (!item) {
+      return false;
+    }
+    if (item.kind === 'pending') {
+      return Boolean(item.pending.name && item.pending.name !== item.pending.file.name);
+    }
+    const { name, originalFileName } = item.media.untrusted;
+    return Boolean(name && name !== originalFileName);
+  });
+
+  /** The name shown in the current-image bar: the custom name if given, else the original file name. */
+  protected readonly displayName = computed(() => {
+    const item = this.current();
+    if (!item) {
+      return null;
+    }
+    if (item.kind === 'pending') {
+      return item.pending.name ?? (item.pending.file.name || null);
+    }
+    const { name, originalFileName } = item.media.untrusted;
+    return name || originalFileName || null;
+  });
+
+  protected readonly altText = computed(() => (this.hasCustomName() ? (this.displayName() ?? 'Citation image') : 'Citation image'));
+
+  /** The name of the repository copy the current stored image came from, or null when unset. */
+  protected readonly copyName = computed(() => {
+    const stored = this.currentStored();
+    if (!stored?.citationHoldingId) {
+      return null;
+    }
+    return this.copies().find((copy) => copy.id === stored.citationHoldingId)?.name ?? null;
+  });
+
+  protected readonly fitScale = computed(() =>
+    rotationFitScale(this.frameSize(), this.renderedSize(), this.dimensions(), this.rotation()),
   );
+
+  protected readonly transform = computed(() => {
+    const effective = this.scale() * this.fitScale();
+    const base = `translate(${this.x()}px, ${this.y()}px) scale(${effective})`;
+    const deg = this.rotation();
+    return deg === 0 ? base : `${base} rotate(${deg}deg)`;
+  });
 
   protected readonly hint = signal(false);
   /** The key the zoom labels say to hold with the wheel. Either Cmd or Ctrl zooms; this names the user's. */
@@ -215,30 +412,153 @@ export class ImageViewer {
   /** The scale when Safari's pinch gesture began, while one is under way. */
   private gestureFrom: number | null = null;
 
-  protected onCopy(value: string, mediaId: string): void {
-    this.copyShown.set(value);
-    this.copyChosen.emit({ mediaId, citationHoldingId: value || null });
+  constructor() {
+    let observer: ResizeObserver | null = null;
+    this.destroyed.onDestroy(() => observer?.disconnect());
+
+    // Keep index inside bounds when images are removed.
+    effect(() => {
+      const count = this.items().length;
+      untracked(() => {
+        if (count > 0 && this.index() >= count) {
+          this.index.set(count - 1);
+        } else if (count === 0 && this.index() !== 0) {
+          this.index.set(0);
+        }
+      });
+    });
+
+    // Every external switch to a different image (removal or route reuse) resets view transform and stale dimensions.
+    effect(() => {
+      const currentSrc = this.src();
+      untracked(() => {
+        if (this.shownSrc !== undefined && currentSrc !== this.shownSrc) {
+          this.reset();
+          this.dimensions.set(null);
+          this.renderedSize.set(null);
+        }
+        this.shownSrc = currentSrc;
+      });
+    });
+
+    // Keep frame and image layout dimensions up to date when the split pane resizes so 90°/270° rotation stays fitted.
+    effect(() => {
+      const frame = this.frameEl()?.nativeElement;
+      observer?.disconnect();
+      observer = null;
+      if (!frame) {
+        return;
+      }
+      this.measure();
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => this.measure());
+        observer.observe(frame);
+      }
+    });
   }
 
-  protected readonly thumbUrl = mediaUrl;
+  private measure(): void {
+    const frame = this.frameEl()?.nativeElement;
+    if (frame && frame.clientWidth > 0 && frame.clientHeight > 0) {
+      this.frameSize.set({ width: frame.clientWidth, height: frame.clientHeight });
+    }
+    const img = this.imageEl()?.nativeElement;
+    if (img && img.clientWidth > 0 && img.clientHeight > 0) {
+      this.renderedSize.set({ width: img.clientWidth, height: img.clientHeight });
+    }
+  }
+
+  /** Moves to the last image in the list, e.g. right after uploading or staging a new image. */
+  selectLast(): void {
+    const last = this.items().length - 1;
+    if (last >= 0 && last !== this.activeIndex()) {
+      this.select(last);
+    }
+  }
+
+  protected thumbSrc(item: ViewerItem): string {
+    if (item.kind === 'pending') {
+      return item.url;
+    }
+    return this.failedThumbnails().includes(item.id) ? mediaUrl(item.id) : thumbnailUrl(item.id);
+  }
+
+  protected onThumbError(item: ViewerItem): void {
+    if (item.kind === 'stored' && !this.failedThumbnails().includes(item.id)) {
+      this.failedThumbnails.update((ids) => [...ids, item.id]);
+    }
+  }
+
+  protected onImageLoad(event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      this.dimensions.set({ width: img.naturalWidth, height: img.naturalHeight });
+    }
+    this.measure();
+  }
+
+  protected downloadName(stored: MediaView): string {
+    return stored.untrusted.name ?? stored.untrusted.originalFileName ?? '';
+  }
+
+  protected download(stored: MediaView): void {
+    downloadFile(mediaUrl(stored.mediaId), this.downloadName(stored));
+  }
+
+  protected openInNewTab(stored: MediaView): void {
+    window.open(mediaUrl(stored.mediaId), '_blank', 'noopener');
+  }
+
+  protected requestEdit(): void {
+    const target = this.actionTarget();
+    if (target) {
+      this.editRequested.emit(target);
+    }
+  }
+
+  protected requestRemove(): void {
+    const target = this.actionTarget();
+    if (target) {
+      this.removeRequested.emit(target);
+    }
+  }
+
+  private actionTarget(): ImageActionTarget | null {
+    const item = this.current();
+    if (!item) {
+      return null;
+    }
+    return item.kind === 'stored'
+      ? { kind: 'stored', media: item.media, dimensions: this.dimensions() }
+      : { kind: 'pending', pending: item.pending, dimensions: this.dimensions() };
+  }
 
   protected select(next: number): void {
-    if (next >= 0 && next < this.media().length && next !== this.index()) {
+    if (next >= 0 && next < this.items().length && next !== this.activeIndex()) {
       this.index.set(next);
+      this.shownSrc = this.src();
       this.reset();
+      this.dimensions.set(null);
+      this.renderedSize.set(null);
     }
   }
 
   protected step(by: number): void {
-    this.select(this.index() + by);
+    this.select(this.activeIndex() + by);
   }
 
   protected zoom(factor: number): void {
     this.scale.update((s) => clampScale(s * factor));
   }
 
+  protected rotate(): void {
+    this.measure();
+    this.rotation.update((deg) => (deg + 90) % 360);
+  }
+
   protected reset(): void {
     this.scale.set(1);
+    this.rotation.set(0);
     this.x.set(0);
     this.y.set(0);
   }

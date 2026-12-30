@@ -9,7 +9,7 @@ import { Subscription } from 'rxjs';
 import { mediaUrl, thumbnailUrl } from '../core/api.service';
 import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
-import { fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, sameIds, shownFileName } from '../core/files';
+import { downloadFile, fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, sameIds, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -839,10 +839,7 @@ export class SourceFiles {
   // Other actions
 
   protected download(file: MediaView): void {
-    const link = document.createElement('a');
-    link.href = this.url(file);
-    link.download = file.untrusted.name ?? '';
-    link.click();
+    downloadFile(this.url(file), file.untrusted.name ?? '');
   }
 
   protected remove(file: MediaView): void {

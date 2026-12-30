@@ -1,5 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -16,13 +16,13 @@ import { HlmResizableImports } from '@spartan-ng/helm/resizable';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Observable, Subject, catchError, filter, finalize, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, concatMap, filter, finalize, from, map, of, switchMap, toArray } from 'rxjs';
 import { DateInput } from '../edit/date-input';
 import { SourceDate, sourceDateOf } from '../citations/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { formatDate } from '../core/dates';
-import { imageTypes, notAnImageMessage } from '../core/files';
+import { filterImageFiles, shownFileName } from '../core/files';
 import { label } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { citationLocator } from '../core/locator';
@@ -32,8 +32,9 @@ import { isNotFound, loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady 
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { WebLink } from '../core/web-link';
+import { Confirmations } from '../edit/confirm-dialog';
 import { FactDialog, factContext } from '../edit/fact-dialog';
-import { openEditDialog, openReloadingDialog } from '../edit/open-dialog';
+import { askToConfirm, confirmThen, openEditDialog, openReloadingDialog } from '../edit/open-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { factTitle, joinKnown, personName } from '../persons/person-lines';
 import { LinkedMemos } from '../memos/linked-memos';
@@ -68,11 +69,12 @@ import {
 import { CitationPeople } from './citation-people';
 import { CitationText } from './citation-text';
 import { CitationDraft, clearDraft, draftKey, readDraft, saveDraft } from './citation-draft';
+import { CitationImageDialog, CitationImageDialogContext, CitationImageDialogResult } from './citation-image-dialog';
 import { DeleteCitationDialog } from './delete-citation-dialog';
 import { CitationPersons } from './citation-persons';
 import { scrollToDrawn } from './scroll-to-drawn';
 import { ImagePanel } from './image-panel';
-import { ImageCopy, ImageCopyChoice } from './image-viewer';
+import { ImageActionTarget, ImageCopy, PendingImage } from './image-viewer';
 import { SupportLine } from './supports';
 import { isDetailsProblem, isTextProblem } from './problem-places';
 import { Typeahead } from './typeahead';
@@ -157,8 +159,10 @@ export class CitationPage {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialogs = inject(HlmDialogService);
+  private readonly confirmations = inject(Confirmations);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly imagePanel = viewChild(ImagePanel);
 
   /** The ID of the stored citation the address names, or null at `/citations/new`. */
   protected readonly citationId = toSignal(this.route.paramMap.pipe(map((params) => params.get('citationId'))), {
@@ -207,12 +211,13 @@ export class CitationPage {
   /** Whether a new citation's repositories and notes are unfolded. Nothing but the user folds them again. */
   protected readonly repositoriesOpen = signal(false);
   private readonly attempted = signal(false);
-  /** A new citation's chosen image, held until the citation is saved. */
-  private readonly file = signal<File | null>(null);
-  /** Object URL for a new citation's held image, kept on the page so layout switches preserve the preview. */
-  protected readonly previewUrl = signal<string | null>(null);
+  /** A new citation's staged images, held in the browser until the citation is saved. */
+  protected readonly pendingImages = signal<PendingImage[]>([]);
+  private nextPendingId = 0;
+  /** How many stored or staged images the citation currently holds. */
+  protected readonly imageCount = computed(() => (this.pendingImages().length > 0 ? this.pendingImages().length : this.media().length));
   /** Whether the citation currently holds at least one stored or pending image. */
-  protected readonly hasImage = computed(() => this.media().length > 0 || this.file() !== null);
+  protected readonly hasImage = computed(() => this.imageCount() > 0);
   /** Whether the user collapsed the desktop image pane to give the form full width. */
   protected readonly imageHidden = signal(false);
   /** Whether the citation has a transcription or a translation, in the form or as stored. */
@@ -230,8 +235,8 @@ export class CitationPage {
   protected readonly offersRecord = computed(() => !this.hasImage() && !this.showSplit() && this.session.canEdit());
   /** Formatted record date shown in the header metadata line. */
   protected readonly recordDateDisplay = computed(() => formatDate(this.loaded().locator.date.trim()));
-  /** Whether leaving now would lose anything: a change to the form, or a new citation's chosen image. */
-  protected readonly unsaved = computed(() => this.changed() || this.file() !== null);
+  /** Whether leaving now would lose anything: a change to the form, or a new citation's staged images. */
+  protected readonly unsaved = computed(() => this.changed() || this.pendingImages().length > 0);
   /** Where the header's save buttons show: always in the wide split, and elsewhere on a new citation while no save bar does. */
   protected readonly headerSaves = computed(() => {
     if (this.existing()) {
@@ -285,7 +290,7 @@ export class CitationPage {
   constructor() {
     this.destroyed.onDestroy(() => {
       this.keepWaiting();
-      this.revokePreview();
+      this.clearPendingImages();
     });
     scrollToFragmentWhenReady(this.state);
     // Citations of one source share its title, so the tab puts where in the source before it.
@@ -295,10 +300,14 @@ export class CitationPage {
       (citation) => citation?.source.untrusted.title ?? '',
       (citation) => (citation ? joinKnown([citationLocator(citation), citation.source.untrusted.title], ', ') : ''),
     );
-    // Another citation opens with its image showing; the same one read again keeps it hidden.
+    // Another citation opens with its image showing and any earlier upload state cleared; the same one read again keeps it hidden.
     effect(() => {
       this.citationId();
-      untracked(() => this.imageHidden.set(false));
+      untracked(() => {
+        this.imageHidden.set(false);
+        this.uploading.set(false);
+        this.uploadMessage.set(null);
+      });
     });
     // A load of the stored citation, by a route change or after a save, replaces the form and the copy it is compared with.
     effect(() => {
@@ -463,64 +472,135 @@ export class CitationPage {
     if ((event.target as HTMLElement | null)?.closest('[data-drop-area]')) {
       return;
     }
-    const file = (event as DragEvent).dataTransfer?.files?.[0] ?? null;
-    if (!file) {
+    const files = Array.from((event as DragEvent).dataTransfer?.files ?? []);
+    if (files.length === 0) {
       return;
     }
     event.preventDefault();
     if (!this.session.canEdit() || this.uploading()) {
       return;
     }
-    if (!imageTypes.includes(file.type)) {
-      this.uploadMessage.set(notAnImageMessage);
+    const { valid, message } = filterImageFiles(files);
+    if (valid.length === 0) {
+      this.uploadMessage.set(message);
       return;
     }
-    this.uploadMessage.set(null);
-    this.imageChosen(file);
+    this.imagesChosen(valid, message);
   }
 
-  /** Holds a new citation's image until it is saved; a stored citation's goes up at once. */
-  protected imageChosen(file: File): void {
+  /** Stages a new citation's images until it is saved; a stored citation's upload at once, one after another. */
+  protected imagesChosen(files: File[], warning: string | null = null): void {
+    if (files.length === 0) {
+      return;
+    }
     const id = this.citationId();
     if (id === null) {
-      this.revokePreview();
-      this.file.set(file);
-      this.previewUrl.set(URL.createObjectURL(file));
+      this.uploadMessage.set(warning);
+      const hadImages = this.pendingImages().length > 0;
+      const added: PendingImage[] = files.map((file) => ({
+        id: `pending-${++this.nextPendingId}`,
+        file,
+        url: URL.createObjectURL(file),
+        name: null,
+      }));
+      this.pendingImages.update((current) => [...current, ...added]);
       this.imageHidden.set(false);
+      if (hadImages) {
+        afterNextRender(() => this.imagePanel()?.showLast(), { injector: this.injector });
+      }
       return;
     }
-    this.uploadMessage.set(null);
+    const hadImages = this.media().length > 0;
+    this.uploadMessage.set(warning);
     this.uploading.set(true);
-    this.edits.uploadMedia(id, file).subscribe({
-      next: () => {
+    from(files)
+      .pipe(
+        concatMap((file) =>
+          this.edits.uploadMedia(id, file).pipe(
+            map(() => ({ ok: true as const })),
+            catchError((error: unknown) => of({ ok: false as const, error })),
+          ),
+        ),
+        toArray(),
+        takeUntilDestroyed(this.destroyed),
+        filter(() => this.citationId() === id),
+      )
+      .subscribe((results) => {
         this.uploading.set(false);
-        this.imageHidden.set(false);
-        if (this.imageFailed()) {
-          // The citation has its image now, so the address stops saying it has none.
-          void this.router.navigate([], { relativeTo: this.route, queryParams: { imageFailed: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        const anySaved = results.some((r) => r.ok);
+        const failed = results.find((r) => !r.ok);
+        if (failed && !failed.ok) {
+          this.uploadMessage.set(writeMessage(failed.error));
         }
-        // Only the images are read again, so what is typed stays as it is.
-        this.readAgain((view) => this.media.set(view.media));
-      },
-      error: (error: unknown) => {
-        this.uploading.set(false);
-        this.uploadMessage.set(writeMessage(error));
-      },
+        if (anySaved) {
+          this.imageHidden.set(false);
+          if (this.imageFailed()) {
+            // The citation has its image now, so the address stops saying it has none.
+            void this.router.navigate([], { relativeTo: this.route, queryParams: { imageFailed: null }, queryParamsHandling: 'merge', replaceUrl: true });
+          }
+          // Only the images are read again, so what is typed stays as it is.
+          this.readAgain((view) => {
+            this.media.set(view.media);
+            if (hadImages) {
+              afterNextRender(() => this.imagePanel()?.showLast(), { injector: this.injector });
+            }
+          });
+        }
+      });
+  }
+
+  /** Opens the details dialog to rename an image or, on a stored citation, change the repository copy it came from. */
+  protected editImage(target: ImageActionTarget): void {
+    this.uploadMessage.set(null);
+    if (target.kind === 'pending') {
+      const context: CitationImageDialogContext = { kind: 'pending', pending: target.pending, dimensions: target.dimensions };
+      openEditDialog<CitationImageDialogResult>(this.dialogs, CitationImageDialog, context, (result) => {
+        if (result && result !== true) {
+          this.pendingImages.update((list) =>
+            list.map((item) => (item.id === target.pending.id ? { ...item, name: result.name } : item)),
+          );
+        }
+      });
+      return;
+    }
+    const context: CitationImageDialogContext = {
+      kind: 'stored',
+      media: target.media,
+      copies: this.imageCopies(),
+      dimensions: target.dimensions,
+    };
+    openEditDialog<CitationImageDialogResult>(this.dialogs, CitationImageDialog, context, () => {
+      this.readAgain((view) => this.media.set(view.media));
+      this.toasts.success('Saved');
     });
   }
 
-  /** Names the copy a stored image was taken from, or none, keeping its name. */
-  protected imageCopyChosen(choice: ImageCopyChoice): void {
+  /** Confirms and removes the current stored or staged image. */
+  protected removeImage(target: ImageActionTarget): void {
     this.uploadMessage.set(null);
-    const name = this.media().find((item) => item.mediaId === choice.mediaId)?.untrusted?.name ?? null;
-    this.edits.updateCitationImage(choice.mediaId, name, choice.citationHoldingId).subscribe({
-      next: () => this.readAgain((view) => this.media.set(view.media)),
-      error: (error: unknown) => {
-        this.uploadMessage.set(writeMessage(error));
-        // The choice shows the stored copy again.
+    if (target.kind === 'pending') {
+      const name = shownFileName(target.pending.name ?? (target.pending.file.name || null));
+      askToConfirm(
+        this.confirmations,
+        { title: 'Remove image', text: `Remove ${name} from this unsaved citation?`, confirmLabel: 'Remove' },
+        () => {
+          URL.revokeObjectURL(target.pending.url);
+          this.pendingImages.update((list) => list.filter((item) => item.id !== target.pending.id));
+        },
+      );
+      return;
+    }
+    const name = shownFileName(target.media.untrusted.name ?? target.media.untrusted.originalFileName);
+    confirmThen(
+      this.confirmations,
+      { title: 'Remove image', text: `Remove ${name} from this citation?`, confirmLabel: 'Remove' },
+      () => this.edits.deleteMedia(target.media.mediaId),
+      () => {
         this.readAgain((view) => this.media.set(view.media));
+        this.toasts.success('Image removed');
       },
-    });
+      (text) => this.uploadMessage.set(text),
+    );
   }
 
   /**
@@ -529,7 +609,12 @@ export class CitationPage {
    */
   private readStored(citationId: string): Observable<CitationView> {
     const savesDone = this.savesDone;
-    return this.api.citation(citationId).pipe(filter(() => this.citationId() === citationId && this.savesDone === savesDone));
+    return this.api
+      .citation(citationId)
+      .pipe(
+        takeUntilDestroyed(this.destroyed),
+        filter(() => this.citationId() === citationId && this.savesDone === savesDone),
+      );
   }
 
   /** Reads the stored citation again without replacing the form, for the part of it that something other than a save changed. */
@@ -795,7 +880,7 @@ export class CitationPage {
       return;
     }
     const id = this.citationId();
-    const file = id === null ? this.file() : null;
+    const pending = id === null ? [...this.pendingImages()] : [];
     this.message.set(null);
     this.saving.set(true);
     // New places a fact line typed are created first; the form then holds them, so a save that fails does not create them twice.
@@ -816,7 +901,7 @@ export class CitationPage {
         if (id !== null) {
           this.saveChanges(id, ready);
         } else {
-          this.saveNew(ready, file, startNext);
+          this.saveNew(ready, pending, startNext);
         }
       },
       error: (error: unknown) => {
@@ -826,17 +911,23 @@ export class CitationPage {
     });
   }
 
-  private saveNew(form: CitationForm, file: File | null, startNext: boolean): void {
+  private saveNew(form: CitationForm, pending: PendingImage[], startNext: boolean): void {
     this.imageNotSaved.set(null);
     this.saving.set(true);
     this.edits
       .saveNewCitation(toSaveRequest(form))
       .pipe(
         switchMap(({ citationId, sourceId }) =>
-          file
-            ? this.edits.uploadMedia(citationId, file).pipe(
-                map(() => ({ citationId, sourceId, imageFailed: false })),
-                catchError(() => of({ citationId, sourceId, imageFailed: true })),
+          pending.length > 0
+            ? from(pending).pipe(
+                concatMap((item) =>
+                  this.edits.uploadMedia(citationId, item.file, { name: item.name }).pipe(
+                    map(() => true),
+                    catchError(() => of(false)),
+                  ),
+                ),
+                toArray(),
+                map((results) => ({ citationId, sourceId, imageFailed: results.some((ok) => !ok) })),
               )
             : of({ citationId, sourceId, imageFailed: false }),
         ),
@@ -875,20 +966,18 @@ export class CitationPage {
       });
   }
 
-  private revokePreview(): void {
-    const url = this.previewUrl();
-    if (url !== null) {
-      URL.revokeObjectURL(url);
-      this.previewUrl.set(null);
+  private clearPendingImages(): void {
+    for (const item of this.pendingImages()) {
+      URL.revokeObjectURL(item.url);
     }
+    this.pendingImages.set([]);
   }
 
   /** Replaces the form with the one for the next citation in the same register, and goes back to its top. */
   private startNext(saved: CitationForm, sourceId: string, citationId: string, imageFailed: boolean): void {
     // The save may have given the people it named new facts and relationships.
     this.persons.forget();
-    this.revokePreview();
-    this.file.set(null);
+    this.clearPendingImages();
     this.imageHidden.set(false);
     this.uploadMessage.set(null);
     this.attempted.set(false);

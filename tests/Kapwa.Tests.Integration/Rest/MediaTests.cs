@@ -31,7 +31,7 @@ public class MediaTests(PostgresFixture postgres)
         byte[] png = TestImages.Png();
         JsonElement attached = await McpTestClient.CallOkAsync(
             client,
-            "attach_media",
+            "attach_citation_image",
             JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(png) }),
             ct);
         Guid mediaId = attached.GetProperty("mediaId").GetGuid();
@@ -60,7 +60,7 @@ public class MediaTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task An_image_is_uploaded_to_a_citation_under_the_rules_of_attach_media()
+    public async Task An_image_is_uploaded_to_a_citation_under_the_rules_of_attach_citation_image()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();

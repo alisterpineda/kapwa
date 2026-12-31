@@ -31,7 +31,7 @@ public class WriteToolTests(PostgresFixture postgres)
             ("add_citation", () => BundleJson("Register A")),
             ("create_person", () => """{"nameAsWritten": "Ana"}"""),
             ("create_person", () => """{"nameAsWritten": "Ana", "externalId": {"system": "familysearch", "value": "PJJW-YBJ"}}"""),
-            ("attach_media", () => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
+            ("attach_citation_image", () => $$$"""{"citationId": "{{{citationId}}}", "data": "{{{pngData}}}"}"""),
         ];
 
         List<Guid> batchIds = [];

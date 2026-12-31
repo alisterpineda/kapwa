@@ -31,7 +31,8 @@ public static class McpInstructions
         "- A url that another citation's copy has is saved, since one page can hold several records. find_issues lists two citations that look like one record loaded twice.\n" +
         "- Update tools change only what the call names. A translation is marked as possibly out of date when the transcription changes after it was saved, until it is given again.\n" +
         "- find_issues lists what in the tree contradicts itself and what may show a living person to the public and guests, for correcting and for the user to decide on.\n" +
-        "- To store a record's image, call create_media_upload and send the file as the body of a POST to the address it returns, which takes one image and works for ten minutes. attach_media takes the bytes inline as base64, so it suits only an image of a few kilobytes.\n" +
+        "- To store a record's image, call create_citation_image_upload and send the file as the body of a POST to the address it returns, which takes one image and works for ten minutes. attach_citation_image takes the bytes inline as base64, so it suits only an image of a few kilobytes.\n" +
+        "- To keep a file on a source, such as a scanned register, a PDF or an index, call create_source_file_upload and send the file the same way: its address takes one file of any type.\n" +
         "\n" +
         "Privacy and safety:\n" +
         "- " + LivingPeople + "\n" +

@@ -44,7 +44,7 @@ public class BrowseCitationsTests(PostgresFixture postgres)
             byte[] png = TestImages.Png(padding);
             await McpTestClient.CallOkAsync(
                 client,
-                "attach_media",
+                "attach_citation_image",
                 JsonSerializer.Serialize(new { citationId = citation.CitationId, data = Convert.ToBase64String(png) }),
                 ct);
             images[citation.CitationId] = png;

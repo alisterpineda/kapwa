@@ -18,7 +18,7 @@ public class MediaTests(PostgresFixture postgres)
     private static byte[] Padded(byte[] head, int padding = 16) => [.. head, .. new byte[padding]];
 
     [Fact]
-    public async Task Attach_media_stores_an_image_once_per_citation_and_refuses_what_is_not_an_image()
+    public async Task Attach_citation_image_stores_an_image_once_per_citation_and_refuses_what_is_not_an_image()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -41,7 +41,7 @@ public class MediaTests(PostgresFixture postgres)
         }
 
         byte[] png = TestImages.Png();
-        JsonElement first = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, png, "folio 153"), ct);
+        JsonElement first = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(citationId, png, "folio 153"), ct);
         Assert.True(first.GetProperty("created").GetBoolean());
         Assert.Equal("image/png", first.GetProperty("contentType").GetString());
         Assert.Equal(png.Length, first.GetProperty("byteSize").GetInt64());
@@ -60,23 +60,23 @@ public class MediaTests(PostgresFixture postgres)
 
         Assert.Equal(png, await File.ReadAllBytesAsync(factory.StoredFilePath(sha), ct));
 
-        JsonElement again = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, png), ct);
+        JsonElement again = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(citationId, png), ct);
         Assert.False(again.GetProperty("created").GetBoolean());
         Assert.True(!again.TryGetProperty("batchId", out JsonElement againBatch) || againBatch.ValueKind == JsonValueKind.Null);
         Assert.Equal(first.GetProperty("mediaId").GetGuid(), again.GetProperty("mediaId").GetGuid());
         Assert.Equal(1, await RowsAsync());
 
-        JsonElement jpeg = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, Padded([0xFF, 0xD8, 0xFF])), ct);
+        JsonElement jpeg = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(citationId, Padded([0xFF, 0xD8, 0xFF])), ct);
         Assert.Equal("image/jpeg", jpeg.GetProperty("contentType").GetString());
 
         byte[] webp = [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8, .. new byte[8]];
-        JsonElement webpResult = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, webp), ct);
+        JsonElement webpResult = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(citationId, webp), ct);
         Assert.Equal("image/webp", webpResult.GetProperty("contentType").GetString());
         Assert.Equal(3, await RowsAsync());
 
         async Task RefusedAsync(McpClient who, string arguments, string code)
         {
-            await McpTestClient.AssertRefusedAsync(who, "attach_media", arguments, code, ct);
+            await McpTestClient.AssertRefusedAsync(who, "attach_citation_image", arguments, code, ct);
             Assert.Equal(3, await RowsAsync());
         }
 
@@ -90,12 +90,12 @@ public class MediaTests(PostgresFixture postgres)
         await RefusedAsync(client, Args(Guid.NewGuid(), png), "record_not_found");
 
         // The largest image that is accepted.
-        JsonElement largest = await McpTestClient.CallOkAsync(client, "attach_media", Args(citationId, TestImages.Png(10_485_760 - TestImages.PngSignature.Length)), ct);
+        JsonElement largest = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(citationId, TestImages.Png(10_485_760 - TestImages.PngSignature.Length)), ct);
         Assert.Equal(10_485_760, largest.GetProperty("byteSize").GetInt64());
     }
 
     [Fact]
-    public async Task Attach_media_names_the_copy_given_or_the_only_one_and_takes_an_image_on_a_citation_with_none()
+    public async Task Attach_citation_image_names_the_copy_given_or_the_only_one_and_takes_an_image_on_a_citation_with_none()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string connectionString = await postgres.CreateEmptyDatabaseAsync();
@@ -129,7 +129,7 @@ public class MediaTests(PostgresFixture postgres)
 
         // One copy: an image sent without a repository lands on it.
         Guid single = await LoadAsync("ONE", """{"repositoryName": "Only Archive", "url": "https://only.example/1"}""");
-        JsonElement stored = await McpTestClient.CallOkAsync(client, "attach_media", Args(single, TestImages.Png()), ct);
+        JsonElement stored = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(single, TestImages.Png()), ct);
         JsonElement oneRead = await ReadAsync(single);
         JsonElement oneMedia = Assert.Single(oneRead.GetProperty("media").EnumerateArray());
         Assert.Equal(stored.GetProperty("mediaId").GetGuid(), oneMedia.GetProperty("mediaId").GetGuid());
@@ -140,15 +140,15 @@ public class MediaTests(PostgresFixture postgres)
             "TWO",
             """{"repositoryName": "Archive A", "url": "https://a.example/2"}, {"repositoryName": "Parish B", "url": "https://b.example/2"}""");
         byte[] png = TestImages.Png(40);
-        JsonElement onParish = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Parish B"), ct);
+        JsonElement onParish = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(two, png, "Parish B"), ct);
         Assert.True(onParish.GetProperty("created").GetBoolean());
-        JsonElement repeated = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Parish B"), ct);
+        JsonElement repeated = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(two, png, "Parish B"), ct);
         Assert.False(repeated.GetProperty("created").GetBoolean());
         Assert.Equal(onParish.GetProperty("mediaId").GetGuid(), repeated.GetProperty("mediaId").GetGuid());
-        JsonElement onArchive = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, png, "Archive A"), ct);
+        JsonElement onArchive = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(two, png, "Archive A"), ct);
         Assert.False(onArchive.GetProperty("created").GetBoolean());
         Assert.Equal(onParish.GetProperty("mediaId").GetGuid(), onArchive.GetProperty("mediaId").GetGuid());
-        await McpTestClient.AssertRefusedAsync(client, "attach_media", Args(two, png, "Nowhere"), "record_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(client, "attach_citation_image", Args(two, png, "Nowhere"), "record_not_found", ct);
 
         JsonElement twoRead = await ReadAsync(two);
         JsonElement parishImage = Assert.Single(twoRead.GetProperty("media").EnumerateArray());
@@ -156,7 +156,7 @@ public class MediaTests(PostgresFixture postgres)
         Assert.Equal(CopyAt(twoRead, "Parish B"), parishImage.GetProperty("citationHoldingId").GetGuid());
 
         // Naming no repository on two copies names none.
-        JsonElement unnamed = await McpTestClient.CallOkAsync(client, "attach_media", Args(two, TestImages.Png(41)), ct);
+        JsonElement unnamed = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(two, TestImages.Png(41)), ct);
         Assert.True(unnamed.GetProperty("created").GetBoolean());
         JsonElement unnamedImage = (await ReadAsync(two)).GetProperty("media").EnumerateArray()
             .Single(m => m.GetProperty("mediaId").GetGuid() == unnamed.GetProperty("mediaId").GetGuid());
@@ -174,7 +174,7 @@ public class MediaTests(PostgresFixture postgres)
             }
             """,
             ct)).GetProperty("citationId").GetGuid();
-        JsonElement bare = await McpTestClient.CallOkAsync(client, "attach_media", Args(noCopies, png), ct);
+        JsonElement bare = await McpTestClient.CallOkAsync(client, "attach_citation_image", Args(noCopies, png), ct);
         Assert.True(bare.GetProperty("created").GetBoolean());
         JsonElement bareImage = Assert.Single((await ReadAsync(noCopies)).GetProperty("media").EnumerateArray());
         Assert.Equal(bare.GetProperty("mediaId").GetGuid(), bareImage.GetProperty("mediaId").GetGuid());
@@ -194,10 +194,10 @@ public class MediaTests(PostgresFixture postgres)
         byte[] png = TestImages.Png();
         byte[] jpeg = Padded([0xFF, 0xD8, 0xFF], 24);
         JsonElement attached = await McpTestClient.CallOkAsync(
-            client, "attach_media",
+            client, "attach_citation_image",
             JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(png), name = "folio 153" }), ct);
         await McpTestClient.CallOkAsync(
-            client, "attach_media",
+            client, "attach_citation_image",
             JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(jpeg) }), ct);
         Guid mediaId = attached.GetProperty("mediaId").GetGuid();
         string sha = attached.GetProperty("sha256").GetString()!;
@@ -236,7 +236,7 @@ public class MediaTests(PostgresFixture postgres)
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         JsonElement attached = await McpTestClient.CallOkAsync(
-            client, "attach_media",
+            client, "attach_citation_image",
             JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(TestImages.Png()), fileName = "004012345_00123.jpg" }), ct);
         Guid mediaId = attached.GetProperty("mediaId").GetGuid();
 

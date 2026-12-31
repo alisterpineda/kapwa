@@ -512,7 +512,7 @@ public class UpdateCitationTests(PostgresFixture postgres)
 
         async Task<Guid> AttachAsync(Guid citation, byte[] bytes, string fileName, string? repositoryName) =>
             (await McpTestClient.CallOkAsync(
-                client, "attach_media", JsonSerializer.Serialize(new { citationId = citation, data = Convert.ToBase64String(bytes), fileName, repositoryName }), ct))
+                client, "attach_citation_image", JsonSerializer.Serialize(new { citationId = citation, data = Convert.ToBase64String(bytes), fileName, repositoryName }), ct))
             .GetProperty("mediaId").GetGuid();
 
         Guid first = await AttachAsync(citationId, TestImages.Png(16), "scan-1.png", "FamilySearch");

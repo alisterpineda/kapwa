@@ -185,8 +185,8 @@ builder.Services.AddAuthorization(o =>
         .Build();
 });
 
-// Only the upload addresses that create_media_upload hands out answer another site's script: the token in the address is the
-// whole credential, and no cookie is ever read there.
+// Only the upload addresses that create_citation_image_upload and create_source_file_upload hand out answer another site's
+// script: the token in the address is the whole credential, and no cookie is ever read there.
 builder.Services.AddCors(o => o.AddPolicy(MediaEndpoints.UploadCorsPolicy, p => p.AllowAnyOrigin().WithMethods(HttpMethods.Post).AllowAnyHeader()));
 builder.Services.AddSingleton<MediaUploadTickets>();
 builder.Services.AddHttpContextAccessor();

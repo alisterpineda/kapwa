@@ -23,12 +23,15 @@ public static class MediaEndpoints
         app.MapGet("/api/media/{mediaId:guid}/thumbnail/small", GetSmallThumbnailAsync).RequireTreeRead();
         app.MapPost("/api/citations/{citationId:guid}/media", AttachAsync).RequireTreeWrite();
 
-        // The address create_media_upload hands an agent. The token in it is the only credential: there is no session and no
-        // antiforgery token, and a script on any site may send to it, since nothing but the token lets it in.
+        // The address create_citation_image_upload or create_source_file_upload hands an agent. The token in it is the only
+        // credential: there is no session and no antiforgery token, and a script on any site may send to it, since nothing but
+        // the token lets it in. The server sets no size limit here, so the operator's cap is the only one on a source file: an
+        // image is still read only to one byte past its own limit, and the token is checked before any of the body is read.
         app.MapPost("/api/media-uploads/{token}", UploadAsync)
             .AllowAnonymous()
             .RequireCors(UploadCorsPolicy)
-            .AddEndpointFilter<RestRefusalFilter>();
+            .AddEndpointFilter<RestRefusalFilter>()
+            .WithMetadata(new DisableRequestSizeLimitAttribute());
         app.MapPost("/api/sources/{sourceId:guid}/files", AttachToSourceAsync)
             .RequireTreeWrite()
             .WithMetadata(new DisableRequestSizeLimitAttribute());
@@ -53,8 +56,9 @@ public static class MediaEndpoints
         return Results.Ok(new { id = result.MediaId, created = result.Created });
     }
 
-    // Stores the image sent to an upload address, as the user who asked for the address. The token is checked before any of the
-    // body is read. An upload that stores nothing keeps its address, so a refused request can be sent again.
+    // Stores the file sent to an upload address, as the user who asked for the address. The token is checked before any of the
+    // body is read. A file that is refused or breaks off keeps its address, so it can be sent again; an address whose user may no
+    // longer write is used up.
     private static async Task<IResult> UploadAsync(
         HttpRequest request, MediaUploadTickets tickets, MediaService media, KapwaDbContext db, string token, CancellationToken ct)
     {
@@ -62,7 +66,7 @@ public static class MediaEndpoints
         if (upload is null)
         {
             return RestResults.NotFound(
-                "upload_not_found", "No such upload: the address is wrong, has expired or has already stored its image. Ask for a new one with create_media_upload.");
+                "upload_not_found", "No such upload: the address is wrong, has expired or has already stored its file. Ask for a new one with create_citation_image_upload or create_source_file_upload.");
         }
 
         try
@@ -80,12 +84,20 @@ public static class MediaEndpoints
             // still sends the file as it is, so what the request calls its body is otherwise ignored.
             if (request.ContentType?.TrimStart().StartsWith("multipart/", StringComparison.OrdinalIgnoreCase) == true)
             {
-                throw new WriteRejectedException("invalid_media", "Send the image as the request body itself, not as a form: with curl, --data-binary @file and not -F.");
+                throw new WriteRejectedException("invalid_media", "Send the file as the request body itself, not as a form: with curl, --data-binary @file and not -F.");
             }
 
-            MediaResult result = await media.AttachBytesAsync(
-                upload.Actor, upload.CitationId, await ReadImageAsync(request, ct), upload.Name, upload.FileName, upload.RepositoryName, null, ct);
-            return Results.Ok(result);
+            switch (upload.Target)
+            {
+                case CitationImageTarget image:
+                    return Results.Ok(await media.AttachBytesAsync(
+                        upload.Actor, image.CitationId, await ReadImageAsync(request, ct), upload.Name, upload.FileName, image.RepositoryName, null, ct));
+                case SourceFileTarget file:
+                    return Results.Ok(await media.AttachToSourceAsync(
+                        upload.Actor, file.SourceId, file.HoldingId, request.Body, upload.Name, upload.FileName, ct));
+                default:
+                    throw new InvalidOperationException($"An upload cannot be stored as {upload.Target.GetType().Name}.");
+            }
         }
         catch
         {
@@ -105,7 +117,7 @@ public static class MediaEndpoints
     private static async Task<IResult> AttachToSourceAsync(
         ClaimsPrincipal user, HttpRequest request, MediaService media, Guid sourceId, Guid? holdingId, string? name, string? fileName, CancellationToken ct)
     {
-        MediaResult result = await media.AttachToSourceAsync(ActorClaims.ToWebActor(user), sourceId, holdingId, request.Body, name, fileName, ct);
+        SourceFileResult result = await media.AttachToSourceAsync(ActorClaims.ToWebActor(user), sourceId, holdingId, request.Body, name, fileName, ct);
         return Results.Ok(new { id = result.MediaId, created = result.Created });
     }
 

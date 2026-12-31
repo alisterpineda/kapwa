@@ -23,18 +23,8 @@ public class MediaUploadTests(PostgresFixture postgres)
     private static string Args(Guid citationId, string? name = null, string? fileName = null, string? repositoryName = null) =>
         JsonSerializer.Serialize(new { citationId, name, fileName, repositoryName });
 
-    private static async Task<string> UploadUrlAsync(McpClient client, string arguments, CancellationToken ct) =>
-        (await McpTestClient.CallOkAsync(client, "create_media_upload", arguments, ct)).GetProperty("uploadUrl").GetString()!;
-
-    // Sends the bytes as a script does: the file is the request body, with no session cookie, no token and no antiforgery header.
-    private static Task<HttpResponseMessage> SendAsync(HttpClient anyone, string uploadUrl, byte[] bytes, CancellationToken ct) =>
-        anyone.PostAsync(uploadUrl, new ByteArrayContent(bytes), ct);
-
-    private static async Task AssertRefusedAsync(HttpResponseMessage response, HttpStatusCode status, string code, CancellationToken ct)
-    {
-        Assert.Equal(status, response.StatusCode);
-        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
-    }
+    private static Task<string> UploadUrlAsync(McpClient client, string arguments, CancellationToken ct) =>
+        TestUploads.UrlAsync(client, "create_citation_image_upload", arguments, ct);
 
     [Fact]
     public async Task An_upload_address_stores_one_image_as_the_user_who_asked_for_it_and_then_stops_working()
@@ -49,7 +39,7 @@ public class MediaUploadTests(PostgresFixture postgres)
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         JsonElement ticket = await McpTestClient.CallOkAsync(
-            client, "create_media_upload", Args(citationId, "folio 153", "004012345_00123.jpg"), ct);
+            client, "create_citation_image_upload", Args(citationId, "folio 153", "004012345_00123.jpg"), ct);
         string uploadUrl = ticket.GetProperty("uploadUrl").GetString()!;
         Assert.StartsWith("http://localhost/api/media-uploads/", uploadUrl);
         Assert.Equal(MediaSniffer.MaxBytes, ticket.GetProperty("maxBytes").GetInt64());
@@ -60,7 +50,7 @@ public class MediaUploadTests(PostgresFixture postgres)
         Assert.Empty((await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media").EnumerateArray());
 
         byte[] png = TestImages.Png();
-        HttpResponseMessage sent = await SendAsync(anyone, uploadUrl, png, ct);
+        HttpResponseMessage sent = await TestUploads.SendAsync(anyone, uploadUrl, png, ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         JsonElement stored = await sent.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.True(stored.GetProperty("created").GetBoolean());
@@ -90,21 +80,21 @@ public class MediaUploadTests(PostgresFixture postgres)
         }
 
         // The address stored its image, so it takes no other, nor the same one again.
-        await AssertRefusedAsync(await SendAsync(anyone, uploadUrl, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
-        await AssertRefusedAsync(await SendAsync(anyone, uploadUrl, png, ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, uploadUrl, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, uploadUrl, png, ct), HttpStatusCode.NotFound, "upload_not_found", ct);
 
         // A new address sent the image the citation already holds leaves it as it is, and is used up all the same.
         string second = await UploadUrlAsync(client, Args(citationId), ct);
-        JsonElement again = await (await SendAsync(anyone, second, png, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        JsonElement again = await (await TestUploads.SendAsync(anyone, second, png, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.False(again.GetProperty("created").GetBoolean());
         Assert.Equal(mediaId, again.GetProperty("mediaId").GetGuid());
         Assert.Equal(JsonValueKind.Null, again.GetProperty("batchId").ValueKind);
-        await AssertRefusedAsync(await SendAsync(anyone, second, png, ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, second, png, ct), HttpStatusCode.NotFound, "upload_not_found", ct);
         Assert.Single((await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media").EnumerateArray());
 
         // An address nobody was given.
-        await AssertRefusedAsync(
-            await SendAsync(anyone, "http://localhost/api/media-uploads/" + new string('0', 64), png, ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(
+            await TestUploads.SendAsync(anyone, "http://localhost/api/media-uploads/" + new string('0', 64), png, ct), HttpStatusCode.NotFound, "upload_not_found", ct);
     }
 
     [Fact]
@@ -127,7 +117,7 @@ public class MediaUploadTests(PostgresFixture postgres)
 
         async Task RefusedAsync(byte[] bytes, string code)
         {
-            await AssertRefusedAsync(await SendAsync(anyone, uploadUrl, bytes, ct), HttpStatusCode.BadRequest, code, ct);
+            await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, uploadUrl, bytes, ct), HttpStatusCode.BadRequest, code, ct);
             Assert.Equal(0, await RowsAsync());
         }
 
@@ -140,7 +130,7 @@ public class MediaUploadTests(PostgresFixture postgres)
 
         // A form, as curl -F sends, is not the file itself.
         using MultipartFormDataContent form = new() { { new ByteArrayContent(TestImages.Png()), "file", "page.png" } };
-        await AssertRefusedAsync(await anyone.PostAsync(uploadUrl, form, ct), HttpStatusCode.BadRequest, "invalid_media", ct);
+        await TestUploads.AssertRefusedAsync(await anyone.PostAsync(uploadUrl, form, ct), HttpStatusCode.BadRequest, "invalid_media", ct);
         Assert.Equal(0, await RowsAsync());
 
         // The same address still takes the largest image that is accepted, called a URL-encoded form as curl --data-binary calls it.
@@ -176,13 +166,13 @@ public class MediaUploadTests(PostgresFixture postgres)
             """,
             ct)).GetProperty("citationId").GetGuid();
 
-        await McpTestClient.AssertRefusedAsync(client, "create_media_upload", Args(citationId, repositoryName: "Nowhere"), "record_not_found", ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_media_upload", Args(Guid.NewGuid()), "record_not_found", ct);
-        await McpTestClient.AssertRefusedAsync(client, "create_media_upload", Args(citationId, name: new string('n', 5000)), "invalid_text", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_citation_image_upload", Args(citationId, repositoryName: "Nowhere"), "record_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_citation_image_upload", Args(Guid.NewGuid()), "record_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_citation_image_upload", Args(citationId, name: new string('n', 5000)), "invalid_text", ct);
 
         async Task<JsonElement> StoredAsync(string arguments, byte[] bytes)
         {
-            HttpResponseMessage sent = await SendAsync(anyone, await UploadUrlAsync(client, arguments, ct), bytes, ct);
+            HttpResponseMessage sent = await TestUploads.SendAsync(anyone, await UploadUrlAsync(client, arguments, ct), bytes, ct);
             Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
             Guid mediaId = (await sent.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("mediaId").GetGuid();
             return (await WebTestClient.GetOkAsync(web, $"/api/citations/{citationId}", ct)).GetProperty("media").EnumerateArray()
@@ -213,20 +203,20 @@ public class MediaUploadTests(PostgresFixture postgres)
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
 
         DateTimeOffset asked = clock.UtcNow;
-        JsonElement ticket = await McpTestClient.CallOkAsync(client, "create_media_upload", Args(citationId), ct);
+        JsonElement ticket = await McpTestClient.CallOkAsync(client, "create_citation_image_upload", Args(citationId), ct);
         string late = ticket.GetProperty("uploadUrl").GetString()!;
         Assert.Equal(asked + MediaUploadTickets.Lifetime, ticket.GetProperty("expiresAt").GetDateTimeOffset());
         string inTime = await UploadUrlAsync(client, Args(citationId), ct);
 
         clock.UtcNow = asked + MediaUploadTickets.Lifetime - TimeSpan.FromSeconds(1);
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(anyone, inTime, TestImages.Png(), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await TestUploads.SendAsync(anyone, inTime, TestImages.Png(), ct)).StatusCode);
 
         clock.UtcNow = asked + MediaUploadTickets.Lifetime;
-        await AssertRefusedAsync(await SendAsync(anyone, late, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, late, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
 
         // Setting the clock back does not bring it back.
         clock.UtcNow = asked;
-        await AssertRefusedAsync(await SendAsync(anyone, late, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, late, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
     }
 
     [Fact]
@@ -245,15 +235,15 @@ public class MediaUploadTests(PostgresFixture postgres)
         using HttpClient anyone = factory.CreateClient();
         Guid citationId = await TestMedia.LoadCitationAsync(editorClient, ct);
 
-        await Assert.ThrowsAnyAsync<McpException>(() => McpTestClient.CallJsonAsync(viewerClient, "create_media_upload", Args(citationId), ct));
+        await Assert.ThrowsAnyAsync<McpException>(() => McpTestClient.CallJsonAsync(viewerClient, "create_citation_image_upload", Args(citationId), ct));
 
         // The address needs no sign-in, and a signed-in browser needs no antiforgery token for it.
         using HttpClient web = await WebTestClient.SignedInAsync(factory, editor.Id);
         string first = await UploadUrlAsync(editorClient, Args(citationId), ct);
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(web, first, TestImages.Png(), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await TestUploads.SendAsync(web, first, TestImages.Png(), ct)).StatusCode);
 
         // Without an address, the citation's own upload route still wants a session.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(anyone, $"/api/citations/{citationId}/media", TestImages.Png(40), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await TestUploads.SendAsync(anyone, $"/api/citations/{citationId}/media", TestImages.Png(40), ct)).StatusCode);
 
         string held = await UploadUrlAsync(editorClient, Args(citationId), ct);
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
@@ -262,8 +252,8 @@ public class MediaUploadTests(PostgresFixture postgres)
             await db.Users.Where(u => u.Id == editor.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, UserRole.Viewer), ct);
         }
 
-        await AssertRefusedAsync(await SendAsync(anyone, held, TestImages.Png(40), ct), HttpStatusCode.Forbidden, "forbidden", ct);
-        await AssertRefusedAsync(await SendAsync(anyone, held, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, held, TestImages.Png(40), ct), HttpStatusCode.Forbidden, "forbidden", ct);
+        await TestUploads.AssertRefusedAsync(await TestUploads.SendAsync(anyone, held, TestImages.Png(40), ct), HttpStatusCode.NotFound, "upload_not_found", ct);
     }
 
     [Fact]

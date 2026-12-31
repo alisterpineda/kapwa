@@ -32,4 +32,4 @@ As found on 2026-12-19:
 - `robots.txt` must not disallow `/api` while indexing is on, since Google's renderer reads each page's data from it.
 - A sitemap under `/api` can list pages outside `/api` only because `robots.txt` names it.
 - Whether a `noindex` header on a sitemap response harms it was not confirmed.
-- Absolute addresses come from the request's `Host`, as `create_media_upload` builds its address.
+- Absolute addresses come from the request's `Host`, as `create_citation_image_upload` and `create_source_file_upload` build theirs.

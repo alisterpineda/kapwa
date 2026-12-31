@@ -67,7 +67,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         await FindCitationCopyAsync(citationId, repositoryName, null, ct);
     }
 
-    // An image's name and original file name as they are kept, each refused when it is too long.
+    // A file's name and original file name as they are kept, each refused when it is too long.
     private static (string? Name, string? OriginalFileName) CleanDetails(string? name, string? fileName)
     {
         string? originalFileName = CleanFileName(fileName);
@@ -106,16 +106,11 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
 
     // Streams a file of any type onto a source, listing the holding it came from when one is given. Nothing is kept when it is
     // empty or over the operator's cap. Bytes the source already holds write no new file; a holding they do not yet list is added.
-    public async Task<MediaResult> AttachToSourceAsync(
+    public async Task<SourceFileResult> AttachToSourceAsync(
         Actor actor, Guid sourceId, Guid? holdingId, Stream content, string? name, string? fileName, CancellationToken ct)
     {
-        string? originalFileName = CleanFileName(fileName);
-        string? givenName = CleanName(name);
-
-        if (!await db.Sources.AnyAsync(s => s.Id == sourceId, ct))
-        {
-            throw new WriteRejectedException("record_not_found", "The source does not exist.");
-        }
+        (string? givenName, string? originalFileName) = CleanDetails(name, fileName);
+        await RequireSourceAsync(sourceId, ct);
 
         if (holdingId is { } named && !await db.Holdings.AnyAsync(h => h.Id == named && h.SourceId == sourceId, ct))
         {
@@ -142,7 +137,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
                 actor,
                 ct => writes.CreateSourceFileAsync(sourceId, holdingId, contentType, stored.ByteSize, stored.Sha256, givenName, originalFileName, ct),
                 ct);
-            return new MediaResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, null, contentType, stored.ByteSize, stored.Sha256, true);
+            return new SourceFileResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), mediaId, sourceId, contentType, stored.ByteSize, stored.Sha256, true);
         }
         catch (WriteRejectedException rejected) when (rejected.Code == "media_exists")
         {
@@ -152,11 +147,35 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
         }
     }
 
+    // Refuses now what a file sent later with these details would be refused for whatever its bytes are: details that are too
+    // long, an unknown source, or a repository the source has no holding at. Answers with the source's holding at the repository
+    // of exactly the name given, trimmed, and with null when none is named, even when the source has only one holding.
+    public async Task<Guid?> CheckAttachToSourceAsync(Guid sourceId, string? name, string? fileName, string? repositoryName, CancellationToken ct)
+    {
+        CleanDetails(name, fileName);
+        await RequireSourceAsync(sourceId, ct);
+        if (repositoryName is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<HoldingView> holdings = await ReadQueries.HoldingsOfAsync(db, sourceId, ct);
+        return AtRepository(holdings, h => h.Untrusted.RepositoryName, repositoryName, "The source has no holding").Id;
+    }
+
+    private async Task RequireSourceAsync(Guid sourceId, CancellationToken ct)
+    {
+        if (!await db.Sources.AnyAsync(s => s.Id == sourceId, ct))
+        {
+            throw new WriteRejectedException("record_not_found", "The source does not exist.");
+        }
+    }
+
     private Task<MediaItem?> FindFileAsync(Guid sourceId, string sha256, CancellationToken ct) =>
         db.Media.AsNoTracking().FirstOrDefaultAsync(m => m.SourceId == sourceId && m.Sha256 == sha256, ct);
 
     // Answers for a file the source already holds, adding the holding to its list when it is given and not yet listed.
-    private async Task<MediaResult> ListHoldingAsync(Actor actor, MediaItem file, Guid? holdingId, CancellationToken ct)
+    private async Task<SourceFileResult> ListHoldingAsync(Actor actor, MediaItem file, Guid? holdingId, CancellationToken ct)
     {
         Guid? batchId = null;
         if (holdingId is { } named && !await db.SourceFileHoldings.AnyAsync(l => l.MediaId == file.Id && l.HoldingId == named, ct))
@@ -164,7 +183,7 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
             batchId = await writer.RunAsync(actor, ct => writes.LinkFileHoldingAsync(file.Id, named, ct), ct);
         }
 
-        return new MediaResult(batchId, file.Id, null, file.ContentType, file.ByteSize, file.Sha256, false);
+        return new SourceFileResult(batchId, file.Id, file.SourceId, file.ContentType, file.ByteSize, file.Sha256, false);
     }
 
     // The details of any stored file, with its bytes only for an image small enough to send inline.
@@ -315,11 +334,16 @@ public class MediaService(KapwaDbContext db, TreeWriter writer, TreeWrites write
     }
 
     // The citation's copy at the repository of exactly that name, trimmed; a name none of its copies carries is refused.
-    internal static Guid CopyAt(IReadOnlyList<CitationHoldingView> copies, string repositoryName)
+    internal static Guid CopyAt(IReadOnlyList<CitationHoldingView> copies, string repositoryName) =>
+        AtRepository(copies, c => c.Untrusted.RepositoryName, repositoryName, "The citation has no copy").Id;
+
+    // The one of these at the repository of exactly the name given, trimmed; a name none of them carries is refused.
+    private static T AtRepository<T>(IReadOnlyList<T> held, Func<T, string> nameOf, string repositoryName, string refusal)
+        where T : class
     {
         string wanted = repositoryName.Trim();
-        return copies.FirstOrDefault(c => string.Equals(c.Untrusted.RepositoryName, wanted, StringComparison.Ordinal))?.Id
-            ?? throw new WriteRejectedException("record_not_found", $"The citation has no copy at the repository {wanted}.");
+        return held.FirstOrDefault(h => string.Equals(nameOf(h), wanted, StringComparison.Ordinal))
+            ?? throw new WriteRejectedException("record_not_found", $"{refusal} at the repository {wanted}.");
     }
 
     private static byte[] Decode(string data)

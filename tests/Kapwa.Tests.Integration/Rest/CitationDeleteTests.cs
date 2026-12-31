@@ -141,11 +141,11 @@ public class CitationDeleteTests(PostgresFixture postgres)
         Guid citationId = await TestMedia.LoadCitationAsync(client, ct);
         string arguments = JsonSerializer.Serialize(new { citationId, data = Convert.ToBase64String(TestImages.Png()) });
 
-        JsonElement attached = await McpTestClient.CallOkAsync(client, "attach_media", arguments, ct);
+        JsonElement attached = await McpTestClient.CallOkAsync(client, "attach_citation_image", arguments, ct);
         Guid mediaId = attached.GetProperty("mediaId").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Delete, $"/api/citations/{citationId}", null, ct)).StatusCode);
 
-        await McpTestClient.AssertRefusedAsync(client, "attach_media", arguments, "record_not_found", ct);
+        await McpTestClient.AssertRefusedAsync(client, "attach_citation_image", arguments, "record_not_found", ct);
 
         Assert.Equal(HttpStatusCode.NotFound, (await web.GetAsync($"/api/media/{mediaId}", ct)).StatusCode);
     }

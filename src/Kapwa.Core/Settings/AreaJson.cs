@@ -15,6 +15,15 @@ internal static class AreaJson
     public static string Write<T>(T value) => JsonSerializer.Serialize(value, Options);
 
     // The stored area with the change applied.
+    public static async Task<string> ChangeAsync<T>(string? json, Func<T, Task> change)
+        where T : new()
+    {
+        T value = Read<T>(json);
+        await change(value);
+        return Write(value);
+    }
+
+    // The same for a change with nothing to wait for.
     public static string Change<T>(string? json, Action<T> change)
         where T : new()
     {

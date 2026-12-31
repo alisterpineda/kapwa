@@ -1,7 +1,7 @@
 import { decomposeDate, formatDate, hasDay, normalizeText } from '../core/dates';
 import { label, listSeparator, unnamedPersonName } from '../core/labels';
 import { IssueCategory, IssueKind, IssueView } from '../core/models';
-import { recordKinds } from '../core/record-kinds';
+import { recordPages } from '../core/record-kinds';
 import { joinKnown } from '../persons/person-lines';
 
 /** What each category of issues is called, in the order the list sorts them. */
@@ -44,15 +44,6 @@ function whenWords(date: string): string {
   }
   return decomposeDate(date).qualifier === 'exact' ? `in ${words}` : words;
 }
-
-const recordPages = {
-  person: recordKinds.persons,
-  place: recordKinds.places,
-  source: recordKinds.sources,
-  citation: recordKinds.citations,
-  repository: recordKinds.repositories,
-  memo: recordKinds.memos,
-};
 
 /** A piece of an issue's sentence: text, which leads to a record's page when it names one. */
 export interface SentencePart {

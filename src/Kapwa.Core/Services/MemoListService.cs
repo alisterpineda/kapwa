@@ -24,24 +24,34 @@ public class MemoListService(KapwaDbContext db, ReadAudience audience)
 
         Guid[] memoIds = page.Select(m => m.Id).ToArray();
         List<MemoLink> links = await db.MemoLinks.AsNoTracking()
-            .Where(l => memoIds.Contains(l.MemoId) && (l.FactId != null || l.RelationshipId != null))
+            .Where(l => memoIds.Contains(l.MemoId) && (l.PersonId != null || l.FactId != null || l.RelationshipId != null))
             .OrderBy(l => l.CreatedAt)
             .ThenBy(l => l.Id)
             .ToListAsync(ct);
         ILookup<Guid, MemoLink> linksOf = links.ToLookup(l => l.MemoId);
         HashSet<Guid> dropped = await DroppedFactsAsync(rules, links, ct);
+        Dictionary<Guid, RelatedPersonView> people = await PeopleAsync(rules, links, ct);
 
         List<MemoTableItem> items = [.. page.Select(m => new MemoTableItem(
             m.Id,
             m.State,
             m.Date,
             m.CreatedAt,
+            [.. linksOf[m.Id].Where(l => l.PersonId != null).Select(l => people[l.PersonId!.Value])],
             [.. linksOf[m.Id].Where(l => l.FactId != null).Select(l => l.FactId!.Value).Where(id => !dropped.Contains(id))],
             [.. linksOf[m.Id].Where(l => l.RelationshipId != null).Select(l => l.RelationshipId!.Value)],
             new UntrustedMemoTableText(m.Title),
             m.IsPrivate))];
 
         return new MemoTableResult(items, total, query.Page, query.PageSize);
+    }
+
+    // The linked people as this audience may see them, by ID.
+    private async Task<Dictionary<Guid, RelatedPersonView>> PeopleAsync(AudienceRules rules, List<MemoLink> links, CancellationToken ct)
+    {
+        Dictionary<Guid, RelatedPersonView> people = await ReadQueries.RelatedPeopleAsync(
+            db, links.Where(l => l.PersonId != null).Select(l => l.PersonId!.Value), ct);
+        return people.ToDictionary(p => p.Key, p => MaskingReadProjection.MaskRelated(rules, p.Value));
     }
 
     // The linked facts a memo's own read leaves out for this audience.

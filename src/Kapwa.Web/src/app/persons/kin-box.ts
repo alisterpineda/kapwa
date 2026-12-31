@@ -7,7 +7,10 @@ import { KinLine } from './kinship-lines';
 import { PersonAvatar } from './person-avatar';
 import { relatedName } from './person-lines';
 
-/** A person's box on a kinship chart, drawn as one in the tree is: their photo, name and a line about them. The name links to their page. */
+/**
+ * A person's box on a chart, drawn as one in the tree is: their photo, name and a line about them, which on a kinship
+ * chart is `line` and elsewhere goes inside the box. The name links to their page.
+ */
 @Component({
   selector: 'app-kin-box',
   imports: [RouterLink, KinAbout, PersonAvatar],
@@ -18,10 +21,11 @@ import { relatedName } from './person-lines';
         <app-person-avatar [person]="person()" />
       }
       <div class="min-w-0 wrap-anywhere">
-        <a class="line-clamp-2 text-sm font-semibold leading-5 no-underline hover:underline" [attr.title]="name()" [routerLink]="['/persons', person().personId]">{{ name() }}</a>
+        <a class="line-clamp-2 text-sm font-semibold leading-5 no-underline hover:underline" [attr.title]="name()" [attr.aria-label]="label()" [routerLink]="['/persons', person().personId]">{{ name() }}</a>
         @if (line(); as line) {
           <app-kin-about class="block" [line]="line" [stacked]="true" />
         }
+        <ng-content />
         @if (tie(); as tie) {
           <span class="sr-only">{{ tie }}</span>
         }
@@ -36,6 +40,8 @@ export class KinBox {
   readonly photo = input(true);
   /** Whose child or partner they are on the chart, for a screen reader. */
   readonly tie = input<string | null>(null);
+  /** What a screen reader calls the link, when the name alone does not say who the person is on the chart. */
+  readonly label = input<string | null>(null);
   /** Whether this is one of the two people compared, which tints the box. */
   readonly compared = input(false);
 

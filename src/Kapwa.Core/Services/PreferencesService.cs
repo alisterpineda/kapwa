@@ -27,33 +27,17 @@ public sealed class PreferencesService(
         RelatedPersonView? person = null;
         if (selfPersonId is Guid personId)
         {
-            Guid[] ids = [personId];
-            person = ReadQueries.ViewRelated(
-                personId,
-                await ReadQueries.FirstNamesAsync(db, ids, ct),
-                await ReadQueries.SexesAsync(db, ids, ct),
-                await ReadQueries.PreferredLifeFactsAsync(db, ids, ct));
+            person = (await ReadQueries.RelatedPeopleAsync(db, [personId], ct))[personId];
         }
 
         SelfSuggestionView? suggestion = await suggestions.ForAsync(rules, actor.UserId, ct);
-
-        // Only an account is suggested anyone, so no preferences are read for a shared password's session. A stored person
-        // counts as an answer even once deleted.
-        bool asksOnHome = suggestion is not null
-            && await preferences.GetAsync<SelfPreferences>(actor.UserId, ct) is { HomeCardClosed: false, PersonId: null };
-        return projection.Project(rules, new PreferencesView(new SelfPreferenceView(person, suggestion, asksOnHome)))!;
+        return projection.Project(rules, new PreferencesView(new SelfPreferenceView(person, suggestion)))!;
     }
 
     // Stores who the user is, or with null that they have chosen nobody. A merged person's ID chooses the person kept.
     public async Task SetSelfAsync(Actor actor, Guid? personId, CancellationToken ct)
     {
-        Guid? person = null;
-        if (personId is { } given)
-        {
-            person = await ReadQueries.LivePersonAsync(db, given, ct)
-                ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
-        }
-
+        Guid? person = await ReadQueries.ChosenPersonAsync(db, personId, ct);
         await preferences.UpdateAsync<SelfPreferences>(
             actor.UserId,
             self =>
@@ -67,4 +51,22 @@ public sealed class PreferencesService(
     // Stores that the home page need not ask who the user is, whoever they have or have not chosen.
     public Task CloseHomeCardAsync(Actor actor, CancellationToken ct) =>
         preferences.UpdateAsync<SelfPreferences>(actor.UserId, self => self.HomeCardClosed = true, ct);
+
+    // How the user has arranged the home page, both parts null until they have.
+    public Task<HomePreferences> HomeLayoutAsync(Actor actor, CancellationToken ct) =>
+        preferences.GetAsync<HomePreferences>(actor.UserId, ct);
+
+    // Stores the whole layout in place of the one before.
+    public async Task SetHomeLayoutAsync(Actor actor, HomePreferences layout, CancellationToken ct)
+    {
+        layout.Check();
+        await preferences.UpdateAsync<HomePreferences>(
+            actor.UserId,
+            home =>
+            {
+                home.Template = layout.Template;
+                home.Widgets = layout.Widgets;
+            },
+            ct);
+    }
 }

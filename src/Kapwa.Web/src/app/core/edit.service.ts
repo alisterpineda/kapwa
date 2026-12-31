@@ -23,6 +23,7 @@ import {
   PersonMerge,
   PhotoFrameView,
   PlaceDetails,
+  RecordRef,
   RepositoryDetails,
   MemoDetails,
   MemoTarget,
@@ -31,6 +32,8 @@ import {
   SourceSave,
   UnsupportedChoice,
 } from './models';
+import type { StoredLayout } from '../home/widgets';
+import { BrowserRefusal } from './preferences';
 import { Role } from './session.service';
 import { serverMessage } from './server-message';
 
@@ -50,9 +53,12 @@ const saveWords: FailureWords = {
 /**
  * What to tell the user about a write that failed: the server's own message when it gave one, else what went wrong as
  * far as the browser can tell, whether the server could not be reached or failed on its side. A request that saves
- * nothing gives its own `words`.
+ * nothing gives its own `words`, and one kept in this browser alone fails with words of its own.
  */
 export function writeMessage(error: unknown, words = saveWords): string {
+  if (error instanceof BrowserRefusal) {
+    return error.message;
+  }
   const message = serverMessage(error);
   if (message) {
     return message;
@@ -112,6 +118,11 @@ export class EditService {
     return this.http.put<void>('/api/admin/system', { siteName });
   }
 
+  /** Sets whose family the home page starts from, or with null nobody's. An admin only. */
+  setStartingPerson(personId: string | null): Observable<void> {
+    return this.http.put<void>('/api/admin/home', { personId });
+  }
+
   /**
    * Sets whether pages show maps and the styles to draw them with, and answers how maps are drawn from now on. An admin
    * only; refused when on with no light style.
@@ -142,9 +153,29 @@ export class EditService {
     return this.http.put<void>('/api/preferences/self', { personId });
   }
 
-  /** Has the start page stop asking the signed-in user who they are. */
+  /** Has the home page stop asking the signed-in user who they are. */
   closeHomeCard(): Observable<void> {
     return this.http.post<void>('/api/preferences/self/close-home-card', null);
+  }
+
+  /** Keeps how the signed-in user has arranged the home page, in place of what was kept before. */
+  setHomeLayout(layout: StoredLayout): Observable<void> {
+    return this.http.put<void>('/api/preferences/home', layout);
+  }
+
+  /** Says that the signed-in user opened the record. */
+  openRecord({ type, id }: RecordRef): Observable<void> {
+    return this.http.post<void>('/api/preferences/recent', { type, id });
+  }
+
+  /** Adds the record to the signed-in user's pins. Refused with `too_many_pins` when they have as many as there can be. */
+  pinRecord({ type, id }: RecordRef): Observable<void> {
+    return this.http.put<void>(`/api/preferences/pins/${type}/${id}`, null);
+  }
+
+  /** Takes the record out of the signed-in user's pins. */
+  unpinRecord({ type, id }: RecordRef): Observable<void> {
+    return this.http.delete<void>(`/api/preferences/pins/${type}/${id}`);
   }
 
   createPerson(person: NewPerson): Observable<{ id: string }> {

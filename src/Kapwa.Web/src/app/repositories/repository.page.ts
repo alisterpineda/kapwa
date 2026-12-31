@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -6,6 +6,8 @@ import { Subject } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
 import { EditService } from '../core/edit.service';
+import { HeaderActions } from '../core/header-actions';
+import { rememberOpened } from '../core/kept-records';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { RailNotes } from '../core/rail-notes';
@@ -23,7 +25,7 @@ import { IssueNotice } from '../issues/issue-notice';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, HlmDropdownMenuImports, RailNotes, RecordActions, WebLink, LinkedMemos],
+  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, HlmDropdownMenuImports, RailNotes, HeaderActions, RecordActions, WebLink, LinkedMemos],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -35,7 +37,7 @@ import { IssueNotice } from '../issues/issue-notice';
       @case ('ready') {
         @if (ready(); as repository) {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="min-w-0 flex-1 basis-56 space-y-1">
               <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ repository.untrusted.name }}</h1>
               <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 @if (repository.untrusted.url; as url) {
@@ -45,14 +47,16 @@ import { IssueNotice } from '../issues/issue-notice';
                 <span>{{ countText(repository.sources.length, 'source') }}</span>
               </p>
             </div>
-            @if (session.canEdit()) {
-              <app-record-actions
-                [moreLabel]="'More actions for ' + repository.untrusted.name"
-                [menu]="repositoryMenu"
-                [menuData]="{ $implicit: repository }"
-                (edited)="edit(repository)"
-              />
-            }
+            <app-header-actions type="repository" [recordId]="repository.id" [name]="repository.untrusted.name">
+              @if (session.canEdit()) {
+                <app-record-actions
+                  [moreLabel]="'More actions for ' + repository.untrusted.name"
+                  [menu]="repositoryMenu"
+                  [menuData]="{ $implicit: repository }"
+                  (edited)="edit(repository)"
+                />
+              }
+            </app-header-actions>
           </header>
           <app-issue-notice type="repository" [recordId]="repository.id" class="mb-6 block" />
 
@@ -131,6 +135,7 @@ export class RepositoryPage {
 
   constructor() {
     namePageWhenLoaded(this.state, 'repositoryId', (repository) => repository.untrusted.name);
+    rememberOpened('repository', computed(() => this.ready()?.id ?? null));
   }
 
   protected hasRail(repository: RepositoryPageView): boolean {

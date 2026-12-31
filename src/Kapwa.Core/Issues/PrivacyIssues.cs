@@ -35,7 +35,7 @@ internal static class PrivacyIssues
 
     // One row's text that others can read, and the record whose page shows it, which may be the row itself. Values are looked
     // through together.
-    private sealed record Text(string Detail, IssueRecordView Row, IssueRecordView Record, params string?[] Values);
+    private sealed record Text(string Detail, RecordRef Row, RecordRef Record, params string?[] Values);
 
     public static async Task<List<Issue>> FindAsync(KapwaDbContext db, IQueryable<Guid> livingQuery, bool sourceFiles, CancellationToken ct)
     {
@@ -63,7 +63,7 @@ internal static class PrivacyIssues
         }
 
         // The people a record is already reported for linking to are not reported on it again for their names.
-        Dictionary<IssueRecordView, HashSet<Guid>> reported = issues
+        Dictionary<RecordRef, HashSet<Guid>> reported = issues
             .Where(i => i.Kind is IssueKinds.CitationAboutLiving or IssueKinds.MemoAboutLiving)
             .ToDictionary(i => i.Record, i => i.PersonIds.ToHashSet());
         issues.AddRange(await NamesInTextAsync(db, ties, openCitations.ToHashSet(), sourceFiles, reported, ct));
@@ -116,7 +116,7 @@ internal static class PrivacyIssues
             .Where(l => ties.Living.Contains(l.Person))
             .ToList();
         ILookup<Guid, Guid> livingBackedBy = backed.ToLookup(l => l.CitationId, l => l.Person);
-        ILookup<Guid, IssueRecordView> backedRecords = backed.ToLookup(l => l.CitationId, l => l.Record);
+        ILookup<Guid, RecordRef> backedRecords = backed.ToLookup(l => l.CitationId, l => l.Record);
 
         return openCitations
             .Where(c => livingNamedOn.Contains(c) || livingBackedBy.Contains(c))
@@ -155,10 +155,10 @@ internal static class PrivacyIssues
             .Where(l => ties.Living.Contains(l.Person))
             .Concat(cited.SelectMany(
                 l => livingNamedOn[l.CitationId],
-                (l, person) => (l.MemoId, Person: person, Record: (IssueRecordView?)new(RecordTypes.Citation, l.CitationId))))
+                (l, person) => (l.MemoId, Person: person, Record: (RecordRef?)new(RecordTypes.Citation, l.CitationId))))
             .ToList();
         ILookup<Guid, Guid> peopleOfMemo = led.ToLookup(l => l.MemoId, l => l.Person);
-        ILookup<Guid, IssueRecordView> recordsOfMemo = led
+        ILookup<Guid, RecordRef> recordsOfMemo = led
             .Where(l => l.Record is not null)
             .ToLookup(l => l.MemoId, l => l.Record!);
 
@@ -198,7 +198,7 @@ internal static class PrivacyIssues
         Ties ties,
         HashSet<Guid> openCitations,
         bool sourceFiles,
-        Dictionary<IssueRecordView, HashSet<Guid>> reported,
+        Dictionary<RecordRef, HashSet<Guid>> reported,
         CancellationToken ct)
     {
         LivingNameFinder finder = await FinderAsync(db, ties.Living, ct);
@@ -215,7 +215,7 @@ internal static class PrivacyIssues
             Guid[] people = [.. named];
             if (people.Length > 0)
             {
-                IEnumerable<IssueRecordView> row = text.Row == text.Record ? [] : [text.Row];
+                IEnumerable<RecordRef> row = text.Row == text.Record ? [] : [text.Row];
                 issues.Add(Found(IssueKinds.LivingNameInText, text.Detail, text.Record, people, row, text.Detail, text.Row.Id));
             }
         }
@@ -253,7 +253,7 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         foreach (var source in sources)
         {
-            IssueRecordView record = new(RecordTypes.Source, source.Id);
+            RecordRef record = new(RecordTypes.Source, source.Id);
             texts.Add(new Text(Title, record, record, source.Title));
             texts.Add(new Text(Notes, record, record, source.Notes));
         }
@@ -272,8 +272,8 @@ internal static class PrivacyIssues
                 .ToListAsync(ct);
             foreach (var file in files)
             {
-                IssueRecordView record = new(RecordTypes.Source, file.SourceId);
-                IssueRecordView row = new(RecordTypes.Media, file.Id);
+                RecordRef record = new(RecordTypes.Source, file.SourceId);
+                RecordRef row = new(RecordTypes.Media, file.Id);
                 texts.Add(new Text(FileName, row, record, file.Name, file.OriginalFileName));
                 texts.Add(new Text(Notes, row, record, file.Notes));
             }
@@ -357,7 +357,7 @@ internal static class PrivacyIssues
             .ToListAsync(ct);
         foreach (var memo in memos)
         {
-            IssueRecordView record = new(RecordTypes.Memo, memo.Id);
+            RecordRef record = new(RecordTypes.Memo, memo.Id);
             texts.Add(new Text(Title, record, record, memo.Title));
             texts.Add(new Text(Body, record, record, memo.Text));
         }
@@ -366,7 +366,7 @@ internal static class PrivacyIssues
     }
 
     // The fact, relationship or association a link is to, or null when it is to something else.
-    private static IssueRecordView? Target(Guid? factId, Guid? relationshipId, Guid? associationId) =>
+    private static RecordRef? Target(Guid? factId, Guid? relationshipId, Guid? associationId) =>
         factId is { } fact ? new(RecordTypes.Fact, fact)
         : relationshipId is { } relationship ? new(RecordTypes.Relationship, relationship)
         : associationId is { } association ? new(RecordTypes.Association, association)
@@ -375,7 +375,7 @@ internal static class PrivacyIssues
     // Text a record holds itself, such as its own notes.
     private static Text Own(string detail, string type, Guid id, string? value)
     {
-        IssueRecordView record = new(type, id);
+        RecordRef record = new(type, id);
         return new Text(detail, record, record, value);
     }
 
@@ -383,9 +383,9 @@ internal static class PrivacyIssues
     private static Issue Found(
         string kind,
         string? detail,
-        IssueRecordView record,
+        RecordRef record,
         IEnumerable<Guid> people,
-        IEnumerable<IssueRecordView> leads,
+        IEnumerable<RecordRef> leads,
         params object[] keyParts)
     {
         Guid[] ids = [.. people.Distinct().Order()];
@@ -396,7 +396,7 @@ internal static class PrivacyIssues
             record,
             [
                 record,
-                .. ids.Select(id => new IssueRecordView(RecordTypes.Person, id)),
+                .. ids.Select(id => new RecordRef(RecordTypes.Person, id)),
                 .. leads.Distinct().OrderBy(r => r.Type, StringComparer.Ordinal).ThenBy(r => r.Id),
             ],
             detail);

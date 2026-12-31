@@ -23,11 +23,13 @@ import { EditService, writeMessage } from '../core/edit.service';
 import { formatDate } from '../core/dates';
 import { filterImageFiles, shownFileName } from '../core/files';
 import { label } from '../core/labels';
+import { rememberOpened } from '../core/kept-records';
 import { LoadFailed } from '../core/load-failed';
 import { citationLocator } from '../core/locator';
 import { MissingRecord } from '../core/missing-record';
 import { CitationHoldingView, CitationView, MediaView, PersonView, SearchHit } from '../core/models';
-import { isNotFound, loadByRoute, namePageWhenLoaded, scrollToFragmentWhenReady } from '../core/route-load';
+import { PinButton } from '../core/pin-button';
+import { isNotFound, loadByRoute, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { WebLink } from '../core/web-link';
@@ -141,6 +143,7 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     HlmResizableImports,
     HlmSwitchImports,
     HlmTextarea,
+    PinButton,
     RecordActions,
     WebLink,
     LinkedMemos,
@@ -178,6 +181,8 @@ export class CitationPage {
     const id = params.get('citationId');
     return id ? this.api.citation(id) : of(null);
   }, this.again);
+  /** The stored citation as last read, or null while it is loading and for a new one. */
+  protected readonly stored = readyValue(this.state);
 
   protected readonly label = label;
   protected readonly formatDate = formatDate;
@@ -288,6 +293,7 @@ export class CitationPage {
       (citation) => citation?.source.untrusted.title ?? '',
       (citation) => (citation ? joinKnown([citationLocator(citation), citation.source.untrusted.title], ', ') : ''),
     );
+    rememberOpened('citation', computed(() => this.stored()?.id ?? null));
     // Another citation opens with its image showing and any earlier upload state cleared; the same one read again keeps it hidden.
     effect(() => {
       this.citationId();

@@ -19,6 +19,10 @@ public static class LivingSettings
     public static async Task SetPublicAsync(HttpClient admin, object @public, CancellationToken ct) =>
         Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(admin, @public, Audience("visible"), ct)).StatusCode);
 
+    // Sets the guests' settings, with the public at Masked, and checks the admin's save went through.
+    public static async Task SetGuestsAsync(HttpClient admin, object guests, CancellationToken ct) =>
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(admin, Audience("masked"), guests, ct)).StatusCode);
+
     // An audience, stored or read back, is its level and whether it has source files and memos, and nothing else.
     public static void AssertAudience(JsonElement audience, string level, bool sourceFiles, bool memos)
     {

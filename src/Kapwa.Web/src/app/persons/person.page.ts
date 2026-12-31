@@ -20,6 +20,7 @@ import { SessionService } from '../core/session.service';
 import { Site } from '../core/site';
 import { Toasts } from '../core/toasts';
 import { loadMergeableByRoute, loadOn, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
+import { rememberOpened } from '../core/kept-records';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { ConfirmContext, Confirmations } from '../edit/confirm-dialog';
@@ -29,6 +30,7 @@ import { FactDialog, factContext } from '../edit/fact-dialog';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { PersonDetailsDialog } from './person-details-dialog';
 import { PersonHeader } from './person-header';
+import { PinButton } from '../core/pin-button';
 import { RailNotes } from '../core/rail-notes';
 import { LinkedMemos } from '../memos/linked-memos';
 import { AssociationDialog } from './association-dialog';
@@ -49,7 +51,7 @@ import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RecordActions, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
+  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, PinButton, RecordActions, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
   providers: [provideIcons({ lucideCamera, lucideExternalLink, lucideMap, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
   templateUrl: './person.page.html',
 })
@@ -136,6 +138,7 @@ export class PersonPage {
   constructor() {
     scrollToFragmentWhenReady(this.state);
     namePageWhenLoaded(this.state, 'personId', personName);
+    rememberOpened('person', computed(() => this.readyPerson()?.id ?? null));
   }
 
   /** Shows the tab named `life` or `citations`, keeping the choice in the address and replacing the address in the history. */

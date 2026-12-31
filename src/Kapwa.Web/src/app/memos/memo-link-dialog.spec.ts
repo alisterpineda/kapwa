@@ -201,7 +201,7 @@ describe('MemoLinkDialog', () => {
     });
   }
 
-  const memoItem = { id: 'n2', state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title: 'Searched the burials' } };
+  const memoItem = { id: 'n2', state: null, date: null, addedAt: '2026-12-01T00:00:00Z', people: [], factIds: [], relationshipIds: [], untrusted: { title: 'Searched the burials' } };
   const citation = { citationId: 'c1', sourceId: 's1', createdAt: '2026-01-01T00:00:00Z', date: null, personIds: [], untrusted: { sourceTitle: 'Loay book', locator: null, names: [] } };
 
   it.each(['citationId', 'personId', 'factOrRelationship', 'sourceId', 'repositoryId', 'memoId'])(
@@ -434,7 +434,7 @@ describe('MemoLinkDialog', () => {
     TestBed.tick();
     expect(alert()).toBe('Choose a memo.');
 
-    const item = (id: string, title: string) => ({ id, state: null, date: null, addedAt: '2026-12-01T00:00:00Z', factIds: [], relationshipIds: [], untrusted: { title } });
+    const item = (id: string, title: string) => ({ id, state: null, date: null, addedAt: '2026-12-01T00:00:00Z', people: [], factIds: [], relationshipIds: [], untrusted: { title } });
     search('bur', '/api/memos/list?q=bur&pageSize=8').flush({
       results: [item('n1', 'When was Ana born?'), item('n2', 'Searched the burials')],
       total: 2,

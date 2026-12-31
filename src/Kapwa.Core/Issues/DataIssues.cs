@@ -94,7 +94,7 @@ internal static class DataIssues
                 [
                     PersonRecord(g.Key.Child),
                     PersonRecord(g.Key.Parent),
-                    .. g.Select(r => r.Id).Order().Select(id => new IssueRecordView(RecordTypes.Relationship, id)),
+                    .. g.Select(r => r.Id).Order().Select(id => new RecordRef(RecordTypes.Relationship, id)),
                 ])));
 
         // An ancestor is whoever a walk of the tree would reach, so a loop through a step, foster or guardian parent is none.
@@ -162,7 +162,7 @@ internal static class DataIssues
             IssueKinds.SharedExternalId,
             Issue.FingerprintOf([.. people.Select(id => id.ToString())]),
             PersonRecord(people[0]),
-            [.. people.Select(PersonRecord), .. externalIds.Select(id => new IssueRecordView(RecordTypes.ExternalId, id))],
+            [.. people.Select(PersonRecord), .. externalIds.Select(id => new RecordRef(RecordTypes.ExternalId, id))],
             Detail: system);
 
     // The marriages, or the partnerships, of one couple, which may be one recorded more than once when any has no date. The issue
@@ -173,7 +173,7 @@ internal static class DataIssues
             IssueKinds.DuplicateCoupleFact,
             Issue.FingerprintOf([.. facts.SelectMany(f => new[] { f.Id.ToString(), f.Date })]),
             PersonRecord(firstId),
-            [PersonRecord(firstId), PersonRecord(secondId), .. facts.Select(f => new IssueRecordView(RecordTypes.Fact, f.Id))],
+            [PersonRecord(firstId), PersonRecord(secondId), .. facts.Select(f => new RecordRef(RecordTypes.Fact, f.Id))],
             FactType: type);
 
     // People who share a name, ignoring case and accents, and a relative, and whose dates allow that they are one. Each group of
@@ -269,7 +269,7 @@ internal static class DataIssues
             return [LoadedTwice.ComparedPlace(citation.Locator), names.Length.ToString(CultureInfo.InvariantCulture), .. names];
         }
 
-        IssueRecordView record = new(RecordTypes.Citation, first.Id);
+        RecordRef record = new(RecordTypes.Citation, first.Id);
         return new Issue(
             Issue.KeyOf(IssueKinds.DuplicateCitation, first.Id, second.Id),
             IssueKinds.DuplicateCitation,
@@ -287,7 +287,7 @@ internal static class DataIssues
             PersonRecord(loop.PersonIds[0]),
             [
                 .. loop.PersonIds.Select(PersonRecord),
-                .. loop.RelationshipIds.Select(id => new IssueRecordView(RecordTypes.Relationship, id)),
+                .. loop.RelationshipIds.Select(id => new RecordRef(RecordTypes.Relationship, id)),
             ]);
 
     private static Life LifeOf(IEnumerable<Dated> facts)
@@ -342,7 +342,7 @@ internal static class DataIssues
             Date: date.Text,
             OtherDate: other.Text);
 
-    private static IssueRecordView PersonRecord(Guid personId) => new(RecordTypes.Person, personId);
+    private static RecordRef PersonRecord(Guid personId) => new(RecordTypes.Person, personId);
 
-    private static IssueRecordView FactRecord(Dated fact) => new(RecordTypes.Fact, fact.FactId);
+    private static RecordRef FactRecord(Dated fact) => new(RecordTypes.Fact, fact.FactId);
 }

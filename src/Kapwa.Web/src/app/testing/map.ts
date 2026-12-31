@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { Map as MapLibreMap, MapOptions, Popup } from 'maplibre-gl';
+import { AdminMapsView } from '../core/models';
 import { MAP_ENGINE, MapEngine, MapLibrary } from '../maps/map-engine';
 
 /** A map as a spec sees it: what was put on it, and the events MapLibre would fire, which the spec fires by hand. */
@@ -190,3 +191,12 @@ export class FakeMapEngine implements MapEngine {
 export function provideFakeMapEngine() {
   return [FakeMapEngine, { provide: MAP_ENGINE, useExisting: FakeMapEngine }];
 }
+
+/** The map styles that Admin › System offers in one click. */
+export const openFreeMap = {
+  openFreeMapLightStyleUrl: 'https://tiles.openfreemap.org/styles/positron',
+  openFreeMapDarkStyleUrl: 'https://tiles.openfreemap.org/styles/dark',
+};
+
+/** The map settings of an instance whose admin has set none, as Admin › System reads them. */
+export const noMaps: AdminMapsView = { enabled: false, lightStyleUrl: null, darkStyleUrl: null, styleUrlMax: 500, ...openFreeMap, defaults: { enabled: false, lightStyleUrl: null, darkStyleUrl: null } };

@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
+import { KeptRecords } from '../core/kept-records';
 import { FactView, PersonMergePreview, PersonView, RelationshipView } from '../core/models';
 import { findButton, noContent } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
@@ -265,7 +266,9 @@ describe('MergePersonPage', () => {
     const request = await mergeRequest();
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ intoPersonId: 'p2', fingerprint: 'abc', choices: { name: 'into', notes: 'both', personFactTypes: ['birth'] } });
+    const reread = vi.spyOn(TestBed.inject(KeptRecords), 'rereadPins');
     request.flush(null, noContent);
+    expect(reread).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(url()).toBe('/persons/p2'));
   });
 

@@ -151,7 +151,7 @@ public class MaskingReadProjection : IReadProjection
         };
 
     // A relative or participant shown by their masked name, without life dates.
-    private static RelatedPersonView MaskRelated(AudienceRules rules, RelatedPersonView person) =>
+    internal static RelatedPersonView MaskRelated(AudienceRules rules, RelatedPersonView person) =>
         rules.MaskedName(person.PersonId) is { } name
             ? person with { Untrusted = new UntrustedName(name.Display), Life = null }
             : person;

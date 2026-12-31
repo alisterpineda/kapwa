@@ -12,6 +12,8 @@ import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { EditService, writeMessage } from '../core/edit.service';
 import { kinWord, label } from '../core/labels';
+import { HeaderActions } from '../core/header-actions';
+import { rememberOpened } from '../core/kept-records';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { MemoFactView, MemoRelationshipView, MemoView } from '../core/models';
@@ -89,7 +91,7 @@ function railOf(memo: MemoView): RailSection[] {
 
 /** One memo: its text, the citations the text cites by number, and everything else it links to. */
 @Component({
-  imports: [IssueNotice, LoadFailed, MissingRecord, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, MemoText, RecordActions, RowMenu],
+  imports: [IssueNotice, LoadFailed, MissingRecord, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, MemoText, HeaderActions, RecordActions, RowMenu],
   providers: [provideIcons({ lucideLink })],
   template: `
     @switch (state().status) {
@@ -102,7 +104,7 @@ function railOf(memo: MemoView): RailSection[] {
       @case ('ready') {
         @if (ready(); as memo) {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
-            <div class="min-w-0 flex-1 space-y-1.5">
+            <div class="min-w-0 flex-1 basis-56 space-y-1.5">
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ memo.untrusted.title }}</h1>
                 @if (memo.isPrivate) {
@@ -120,18 +122,20 @@ function railOf(memo: MemoView): RailSection[] {
                 </p>
               }
             </div>
-            @if (session.canEdit()) {
-              <app-record-actions
-                [moreLabel]="'More actions for ' + memo.untrusted.title"
-                [menu]="memoMenu"
-                (edited)="edit(memo)"
-              >
-                <button hlmBtn type="button" variant="outline" size="sm" (click)="addLink(memo)">
-                  <ng-icon name="lucideLink" data-icon="inline-start" aria-hidden="true" />
-                  <span>Add link</span>
-                </button>
-              </app-record-actions>
-            }
+            <app-header-actions type="memo" [recordId]="memo.id" [name]="memo.untrusted.title">
+              @if (session.canEdit()) {
+                <app-record-actions
+                  [moreLabel]="'More actions for ' + memo.untrusted.title"
+                  [menu]="memoMenu"
+                  (edited)="edit(memo)"
+                >
+                  <button hlmBtn type="button" variant="outline" size="sm" (click)="addLink(memo)">
+                    <ng-icon name="lucideLink" data-icon="inline-start" aria-hidden="true" />
+                    <span>Add link</span>
+                  </button>
+                </app-record-actions>
+              }
+            </app-header-actions>
           </header>
           <app-issue-notice type="memo" [recordId]="memo.id" class="mb-6 block" />
 
@@ -243,6 +247,7 @@ export class MemoPage {
 
   constructor() {
     namePageWhenLoaded(this.state, 'memoId', (memo) => memo.untrusted.title);
+    rememberOpened('memo', computed(() => this.ready()?.id ?? null));
   }
 
   protected edit(memo: MemoView): void {

@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonMapResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlaceFactsResult, PlaceMapResult, PlacePathMatches, PlaceTableResult, PreferencesView, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, KinshipView, MemoTableResult, MemoView, SearchAllResult, SearchResult, SharedPasswordView, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminHomeView, AdminSystemView, AskedRecordView, ChangeView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, HomeDayView, HomeFamilyView, Language, ListOptionsResult, NamedRecordView, OpenedRecordView, PedigreeView, PersonListResult, PersonMapResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlaceFactsResult, PlaceMapResult, PlacePathMatches, PlaceTableResult, PreferencesView, RecordRef, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, KinshipView, MemoTableResult, MemoView, SearchAllResult, SearchResult, SharedPasswordView, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
+import type { StoredLayout } from '../home/widgets';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -238,6 +239,46 @@ export class ApiService {
     return this.http.get<PreferencesView>('/api/preferences', { params: personId ? { personId } : {} });
   }
 
+  /** How the signed-in user has arranged the home page. */
+  homeLayout(): Observable<StoredLayout> {
+    return this.http.get<StoredLayout>('/api/preferences/home');
+  }
+
+  /** The records the signed-in user last opened, newest first. */
+  recentRecords(): Observable<{ records: OpenedRecordView[] }> {
+    return this.http.get<{ records: OpenedRecordView[] }>('/api/preferences/recent');
+  }
+
+  /** The records the signed-in user has pinned, newest first. */
+  pinnedRecords(): Observable<{ records: NamedRecordView[] }> {
+    return this.http.get<{ records: NamedRecordView[] }>('/api/preferences/pins');
+  }
+
+  /** What these records are called, at most 50 of them, in the order given, without those the reader cannot read. */
+  namedRecords(records: RecordRef[]): Observable<{ records: AskedRecordView[] }> {
+    return this.http.get<{ records: AskedRecordView[] }>('/api/home/records', { params: { record: records.map(({ type, id }) => `${type}:${id}`) } });
+  }
+
+  /** The newest saves of the tree's records, newest first, for whoever reads everything. */
+  latestChanges(limit: number): Observable<{ changes: ChangeView[] }> {
+    return this.http.get<{ changes: ChangeView[] }>('/api/changes', { params: { limit } });
+  }
+
+  /** The family the home page shows the reader, with `personId` as for `preferences`. */
+  homeFamily(personId?: string): Observable<HomeFamilyView> {
+    return this.http.get<HomeFamilyView>('/api/home/family', { params: personId ? { personId } : {} });
+  }
+
+  /** The tree's events on the day and month of `date`, the reader's own as YYYY-MM-DD, in earlier years. */
+  homeDay(date: string): Observable<HomeDayView> {
+    return this.http.get<HomeDayView>('/api/home/on-this-day', { params: { date } });
+  }
+
+  /** The person to meet on `date`, given as for `homeDay`, with `personId` as for `preferences`; null when there is nobody. */
+  homeSomeone(date: string, personId?: string): Observable<{ personId: string | null }> {
+    return this.http.get<{ personId: string | null }>('/api/home/someone', { params: personId ? { date, personId } : { date } });
+  }
+
   /** Whether public access is on and what it gives the public, which anyone may ask. */
   access(): Observable<AccessView> {
     return this.http.get<AccessView>('/api/access');
@@ -261,6 +302,11 @@ export class ApiService {
   /** The system settings, for an admin. */
   adminSystem(): Observable<AdminSystemView> {
     return this.http.get<AdminSystemView>('/api/admin/system');
+  }
+
+  /** What is set for everyone's home page, for an admin. */
+  adminHome(): Observable<AdminHomeView> {
+    return this.http.get<AdminHomeView>('/api/admin/home');
   }
 
   /** A page of the users and their roles, for an admin, searched, filtered by role, sorted and paged as `params` say. */

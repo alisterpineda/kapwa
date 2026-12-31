@@ -185,10 +185,8 @@ public class MemoService(TreeWriter writer, TreeWrites writes, KapwaDbContext db
             .. participants.Select(p => p.PersonId),
             .. relationshipRows.SelectMany(r => new[] { r.Relationship.FromPersonId, r.Relationship.ToPersonId }),
         ];
-        Dictionary<Guid, string?> firstNames = await ReadQueries.FirstNamesAsync(db, personIds, ct);
-        Dictionary<Guid, string> sexes = await ReadQueries.SexesAsync(db, personIds, ct);
-        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await ReadQueries.PreferredLifeFactsAsync(db, personIds, ct);
-        RelatedPersonView Related(Guid id) => ReadQueries.ViewRelated(id, firstNames, sexes, lives);
+        Dictionary<Guid, RelatedPersonView> people = await ReadQueries.RelatedPeopleAsync(db, personIds, ct);
+        RelatedPersonView Related(Guid id) => people[id];
 
         var citationRows = await (
             from l in links

@@ -10,6 +10,7 @@ import { commandItems, findButton } from '../testing/dialog';
 import { openRequest, pendingRequest } from '../testing/http';
 import { personView } from '../testing/person';
 import { personHit } from '../testing/person-picker';
+import { personInSlot, personSlots, slotSearchBox } from '../testing/person-slot';
 
 const nora = personView('p1', 'Nora Ellis');
 const mabel = personView('p2', 'Mabel Whitlock');
@@ -83,33 +84,15 @@ describe('RelationshipPage', () => {
 
   const slot = (which: 'person' | 'other') => root().querySelector<HTMLElement>(`app-person-slot.${which}`)!;
   /** Who stands in a slot, or null while it asks for someone. */
-  const inSlot = (which: 'person' | 'other') => {
-    const name = slot(which).querySelector('.slot-name');
-    return name ? textOf(name) : null;
-  };
+  const inSlot = (which: 'person' | 'other') => personInSlot(slot(which));
   const swapButton = () => root().querySelector<HTMLButtonElement>('button.swap')!;
 
   /** Opens a slot's list. */
-  async function change(which: 'person' | 'other'): Promise<void> {
-    slot(which).querySelector<HTMLButtonElement>('button.slot')!.click();
-    await draw();
-  }
-
+  const change = (which: 'person' | 'other') => personSlots(http, draw).open(slot(which));
   /** Types into the open slot's search, which answers with these hits. */
-  async function search(q: string, hits: SearchHit[]): Promise<void> {
-    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
-    box.value = q;
-    box.dispatchEvent(new Event('input'));
-    const request = await openRequest(http, (r) => r.url === '/api/search' && r.params.get('q') === q);
-    request.flush({ kind: 'person', truncated: false, results: hits });
-    await draw();
-  }
-
+  const search = (q: string, hits: SearchHit[]) => personSlots(http, draw).search(q, hits);
   /** Clicks the choice with this text. */
-  async function pick(text: string): Promise<void> {
-    commandItems().find((choice) => textOf(choice) === text)!.click();
-    await draw();
-  }
+  const pick = (text: string) => personSlots(http, draw).pick(text);
 
   /** Opens `address` as a viewer, up to the read of p1. */
   async function visit(address: string, selfId: string | null = null): Promise<void> {
@@ -191,7 +174,7 @@ describe('RelationshipPage', () => {
     expect(commandItems().map(textOf)).toEqual(['Mabel Hale']);
 
     await search('Ma', []);
-    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    const box = slotSearchBox();
     box.value = '';
     box.dispatchEvent(new Event('input'));
     await draw();
@@ -203,7 +186,7 @@ describe('RelationshipPage', () => {
   it('takes the first hit on Enter, but never one for text no longer there', async () => {
     await open('/persons/p1/relationship', nora, 'p9');
     await change('other');
-    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    const box = slotSearchBox();
     const press = async (key: string, keyCode: number) => {
       box.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
       await draw();
@@ -228,7 +211,7 @@ describe('RelationshipPage', () => {
   it('moves through the hits with the arrow keys, starting from the first', async () => {
     await open();
     await change('other');
-    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container hlm-command-input input')!;
+    const box = slotSearchBox();
     const active = () => commandItems().filter((choice) => choice.getAttribute('aria-selected') === 'true').map(textOf);
     const press = async (key: string, keyCode: number) => {
       box.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));

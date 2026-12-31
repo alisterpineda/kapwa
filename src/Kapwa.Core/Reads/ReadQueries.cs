@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
+using Kapwa.Core.Writes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -376,6 +377,16 @@ internal static class ReadQueries
             new UntrustedName(firstNames.GetValueOrDefault(id)),
             lives.TryGetValue(id, out (Fact? Birth, Fact? Death) found) ? ViewLife(found.Birth, found.Death) : null);
 
+    // These people as related persons, by ID, for a read that needs nothing else of them. Whoever shows them masks them.
+    public static async Task<Dictionary<Guid, RelatedPersonView>> RelatedPeopleAsync(KapwaDbContext db, IEnumerable<Guid> personIds, CancellationToken ct)
+    {
+        Guid[] ids = personIds.Distinct().ToArray();
+        Dictionary<Guid, string?> firstNames = await FirstNamesAsync(db, ids, ct);
+        Dictionary<Guid, string> sexes = await SexesAsync(db, ids, ct);
+        Dictionary<Guid, (Fact? Birth, Fact? Death)> lives = await PreferredLifeFactsAsync(db, ids, ct);
+        return ids.ToDictionary(id => id, id => ViewRelated(id, firstNames, sexes, lives));
+    }
+
     // Where in its source a citation's record is: its place in the source and its copies.
     public static CitationLocatorView ViewLocator(Citation citation, ILookup<Guid, CitationHoldingView> copies) =>
         new(new UntrustedLocatorText(citation.Locator), copies[citation.Id].ToList());
@@ -527,20 +538,29 @@ internal static class ReadQueries
             .ToList();
 
     // The live place a merged place's ID leads to, following merges in a chain; null when the ID is of no merged place,
-    // or the chain ends at a place deleted without a merge.
-    public static Task<Guid?> MergedPlaceAsync(KapwaDbContext db, Guid placeId, CancellationToken ct) =>
-        MergedRecordAsync<Place>(db, placeId, p => p.MergedIntoPlaceId, ct);
+    // or the chain ends at a place deleted without a merge. With orDeleted such a chain leads to that place.
+    public static Task<Guid?> MergedPlaceAsync(KapwaDbContext db, Guid placeId, CancellationToken ct, bool orDeleted = false) =>
+        MergedRecordAsync<Place>(db, placeId, p => p.MergedIntoPlaceId, orDeleted, ct);
 
     // The live person a merged person's ID leads to, as for a merged place.
-    public static Task<Guid?> MergedPersonAsync(KapwaDbContext db, Guid personId, CancellationToken ct) =>
-        MergedRecordAsync<Person>(db, personId, p => p.MergedIntoPersonId, ct);
+    public static Task<Guid?> MergedPersonAsync(KapwaDbContext db, Guid personId, CancellationToken ct, bool orDeleted = false) =>
+        MergedRecordAsync<Person>(db, personId, p => p.MergedIntoPersonId, orDeleted, ct);
 
     // The person an ID stands for: itself while live, or the person kept when it was merged; null when it leads to nobody.
     public static async Task<Guid?> LivePersonAsync(KapwaDbContext db, Guid personId, CancellationToken ct) =>
         await db.Persons.AnyAsync(p => p.Id == personId, ct) ? personId : await MergedPersonAsync(db, personId, ct);
 
-    // Follows the pointer each merged record holds to the record kept, up to the first that is not deleted.
-    private static async Task<Guid?> MergedRecordAsync<T>(KapwaDbContext db, Guid recordId, Func<T, Guid?> mergedInto, CancellationToken ct)
+    // The person to store when one is chosen: null for nobody, and for a merged person's ID the person kept. Refuses an ID that
+    // leads to nobody.
+    public static async Task<Guid?> ChosenPersonAsync(KapwaDbContext db, Guid? personId, CancellationToken ct) =>
+        personId is not { } given
+            ? null
+            : await LivePersonAsync(db, given, ct) ?? throw new WriteRejectedException("record_not_found", "The person does not exist.");
+
+    // Follows the pointer each merged record holds to the record kept, up to the first that is not deleted. When the last one
+    // was deleted later, the ID leads to nothing, or with orDeleted to that one.
+    private static async Task<Guid?> MergedRecordAsync<T>(
+        KapwaDbContext db, Guid recordId, Func<T, Guid?> mergedInto, bool orDeleted, CancellationToken ct)
         where T : TreeRecord
     {
         HashSet<Guid> seen = [];
@@ -562,7 +582,7 @@ internal static class ReadQueries
 
             if (mergedInto(row) is not { } next)
             {
-                return null;
+                return orDeleted && id != recordId ? id : null;
             }
 
             id = next;

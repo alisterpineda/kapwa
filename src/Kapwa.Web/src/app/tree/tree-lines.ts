@@ -90,6 +90,11 @@ export function lifeLine(person: TreePersonView): string | null {
   return years ? `Born in ${place} · ${years}` : `Born in ${place}`;
 }
 
+/** The line under the name in a person's box. A narrow box, on a phone, has room for the life years alone. */
+export function boxLife(person: TreePersonView, narrow: boolean): string | null {
+  return narrow ? lifeYears(person.life, { birth: 'Born', death: 'Died' }) : lifeLine(person);
+}
+
 /**
  * The card's lines on the person's life, from their preferred birth and death: "Born 14 May 1912 in Ashmere" and "Died
  * 3 June 1950 in Calderwick", each with the parts that are known and left out when neither is.

@@ -72,6 +72,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<UserPreferences>();
         services.AddScoped<SelfSuggestions>();
         services.AddScoped<PreferencesService>();
+        services.AddScoped<HomeService>();
+        services.AddScoped<KeptRecordsService>();
+        services.AddScoped<ChangesService>();
         return services;
     }
 }

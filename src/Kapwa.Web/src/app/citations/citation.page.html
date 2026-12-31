@@ -64,6 +64,9 @@
             <ng-container [ngTemplateOutlet]="unsavedMark" />
           }
         </span>
+        @if (stored(); as citation) {
+          <app-pin-button type="citation" [recordId]="citation.id" [name]="heading()" />
+        }
         @if (hasRecord()) {
           <button
             hlmBtn

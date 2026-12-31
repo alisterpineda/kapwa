@@ -79,9 +79,37 @@ public static class WebTestClient
         return (body.GetProperty("citationId").GetGuid(), body.GetProperty("sourceId").GetGuid());
     }
 
+    // Merges a person into another as the page does, with what the comparison of the two answered.
+    public static async Task MergePersonAsync(HttpClient editor, Guid personId, Guid intoPersonId, CancellationToken ct)
+    {
+        JsonElement preview = await GetOkAsync(editor, $"/api/persons/{personId}/merge-preview?into={intoPersonId}", ct);
+        HttpResponseMessage merged = await SendJsonAsync(
+            editor,
+            HttpMethod.Post,
+            $"/api/persons/{personId}/merge",
+            new { intoPersonId, fingerprint = preview.GetProperty("fingerprint").GetString() },
+            ct);
+        Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
+    }
+
+    public static async Task AssertRefusedAsync(HttpResponseMessage response, HttpStatusCode status, string code, CancellationToken ct)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal(code, (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+    }
+
     // Sends a write as the page does: the antiforgery token that /api/auth/me issues goes back in the header.
     public static Task<HttpResponseMessage> SendJsonAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct) =>
         SendAsync(web, method, url, body is null ? null : JsonContent.Create(body), withToken: true, ct);
+
+    // Sends a write that must go through, and gives the answer's body when it has one.
+    public static async Task<JsonElement> SendOkAsync(HttpClient web, HttpMethod method, string url, object? body, CancellationToken ct)
+    {
+        HttpResponseMessage response = await SendJsonAsync(web, method, url, body, ct);
+        string text = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.IsSuccessStatusCode, $"{method} {url}: {(int)response.StatusCode} {text}");
+        return text.Length == 0 ? default : JsonSerializer.Deserialize<JsonElement>(text);
+    }
 
     // Sends a write with any body. Without the token it is the request of a page that never asked for one.
     public static async Task<HttpResponseMessage> SendAsync(

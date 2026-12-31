@@ -1,5 +1,5 @@
 import { formatDate, hasDay, sameText } from '../core/dates';
-import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactDetails, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView, SearchHit } from '../core/models';
+import { CitationLinkView, CitationLocatorView, CoupleView, DateView, FactDetails, FactView, FamilyEventView, LifeDatesView, NamedInCitationView, PersonView, RelatedPersonView, RelationshipView, SearchHit, TreePersonView } from '../core/models';
 import { joinedList, kinWord, label, unnamedPersonName, factWords } from '../core/labels';
 import { factKind, factOnce, factPeople } from '../core/vocabulary';
 
@@ -159,6 +159,11 @@ export function capitalized(text: string): string {
 /** A related person's name as written, or the word for an unnamed person. */
 export function relatedName(person: { untrusted: { nameAsWritten: string | null } }): string {
   return person.untrusted.nameAsWritten ?? unnamedPersonName;
+}
+
+/** A person a search found as a slot or a box shows them, with what the search said of them. */
+export function personOfHit(hit: SearchHit): TreePersonView {
+  return { personId: hit.id, sex: hit.sex ?? '', untrusted: { nameAsWritten: hit.untrusted.nameAsWritten }, life: hit.life };
 }
 
 /** The year of a date's sort date. */
@@ -547,8 +552,13 @@ export function compareInLife(a: LifeOrder, b: LifeOrder): number {
   );
 }
 
+/** The dates of the person's preferred birth and death, as a related person's `life` gives them. */
+export function lifeOf(person: PersonView): LifeDatesView {
+  return { birth: preferredFact(person, 'birth')?.date ?? null, death: preferredFact(person, 'death')?.date ?? null };
+}
+
 /** A year as the rail writes it, on one line: the qualifier word before the year, as in "about 1893". */
-function yearInLine(date: DateView): string {
+export function yearInLine(date: DateView): string {
   const { word, year } = yearText(date);
   return word ? `${word} ${year}` : year;
 }

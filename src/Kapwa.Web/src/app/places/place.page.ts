@@ -12,6 +12,8 @@ import { EditService } from '../core/edit.service';
 import { SessionService } from '../core/session.service';
 import { Site } from '../core/site';
 import { Toasts } from '../core/toasts';
+import { HeaderActions } from '../core/header-actions';
+import { KeptRecords, rememberOpened } from '../core/kept-records';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { RailNotes } from '../core/rail-notes';
@@ -37,6 +39,7 @@ import { IssueNotice } from '../issues/issue-notice';
     HlmDropdownMenuImports,
     HlmSeparator,
     HlmSkeleton,
+    HeaderActions,
     PlaceFacts,
     PlaceMiniMap,
     RailNotes,
@@ -71,14 +74,16 @@ import { IssueNotice } from '../issues/issue-notice';
               }
               <p class="counts text-xs text-muted-foreground">{{ counts() }}</p>
             </div>
-            @if (session.canEdit()) {
-              <app-record-actions
-                [moreLabel]="'More actions for ' + place.untrusted.name"
-                [menu]="placeMenu"
-                [menuData]="{ $implicit: place }"
-                (edited)="edit(place)"
-              />
-            }
+            <app-header-actions type="place" [recordId]="place.id" [name]="place.untrusted.name">
+              @if (session.canEdit()) {
+                <app-record-actions
+                  [moreLabel]="'More actions for ' + place.untrusted.name"
+                  [menu]="placeMenu"
+                  [menuData]="{ $implicit: place }"
+                  (edited)="edit(place)"
+                />
+              }
+            </app-header-actions>
           </header>
           <app-issue-notice type="place" [recordId]="place.id" class="mb-6 block" />
 
@@ -153,6 +158,7 @@ export class PlacePage {
   private readonly site = inject(Site);
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
+  private readonly kept = inject(KeptRecords);
   private readonly dialogs = inject(HlmDialogService);
   private readonly confirmations = inject(Confirmations);
   private readonly toasts = inject(Toasts);
@@ -211,6 +217,7 @@ export class PlacePage {
 
   constructor() {
     namePageWhenLoaded(this.state, 'placeId', (place) => place.untrusted.name);
+    rememberOpened('place', computed(() => this.ready()?.id ?? null));
   }
 
   protected inUse(place: PlacePageView): boolean {
@@ -241,7 +248,10 @@ export class PlacePage {
         latitude: place.latitude,
         longitude: place.longitude,
       },
-      (keptId) => void this.router.navigate(['/places', keptId]),
+      (keptId) => {
+        this.kept.rereadPins();
+        void this.router.navigate(['/places', keptId]);
+      },
     );
   }
 

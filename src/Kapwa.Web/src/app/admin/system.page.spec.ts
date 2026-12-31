@@ -9,12 +9,7 @@ import { AdminMapsView } from '../core/models';
 import { Site } from '../core/site';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
-
-const openFreeMap = {
-  openFreeMapLightStyleUrl: 'https://tiles.openfreemap.org/styles/positron',
-  openFreeMapDarkStyleUrl: 'https://tiles.openfreemap.org/styles/dark',
-};
-const noMaps: AdminMapsView = { enabled: false, lightStyleUrl: null, darkStyleUrl: null, styleUrlMax: 500, ...openFreeMap, defaults: { enabled: false, lightStyleUrl: null, darkStyleUrl: null } };
+import { noMaps, openFreeMap } from '../testing/map';
 
 describe('SystemPage', () => {
   let http: HttpTestingController;
@@ -25,6 +20,7 @@ describe('SystemPage', () => {
     const navigation = harness.navigateByUrl('/admin/system');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
     (await pendingRequest(http, '/api/admin/system')).flush({ siteName, defaultSiteName: 'Kapwa', siteNameMax: 60, maps });
+    (await pendingRequest(http, '/api/admin/home')).flush({ startingPerson: null });
     await navigation;
     harness.detectChanges();
     root = harness.routeNativeElement as HTMLElement;
@@ -196,6 +192,7 @@ describe('SystemPage', () => {
     const navigation = harness.navigateByUrl('/admin/system');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
     (await pendingRequest(http, '/api/admin/system')).flush(null, { status: 500, statusText: 'Server Error' });
+    (await pendingRequest(http, '/api/admin/home')).flush({ startingPerson: null });
     await navigation;
     harness.detectChanges();
     root = harness.routeNativeElement as HTMLElement;

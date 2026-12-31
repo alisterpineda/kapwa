@@ -156,6 +156,31 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             "/api/memos/list",
             $"/api/memos/list?personId={person}",
         ];
+
+        // What an account opened and pinned, and what a shared password's browser asks the names of. These need a session.
+        (string Type, Guid Id)[] keptRecords =
+        [
+            ("source", hiddenSource), ("citation", underHidden), ("citation", hiddenCitation), ("memo", hiddenMemo), ("citation", openCitation),
+        ];
+        string[] sessionReads =
+        [
+            "/api/preferences/recent",
+            "/api/preferences/pins",
+            "/api/home/records?" + string.Join('&', keptRecords.Select(r => $"record={r.Type}:{r.Id}")),
+        ];
+        foreach (HttpClient web in new[] { guestWeb, editorWeb })
+        {
+            foreach ((string type, Guid id) in keptRecords)
+            {
+                Assert.Equal(
+                    HttpStatusCode.NoContent,
+                    (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/preferences/recent", new { type, id }, ct)).StatusCode);
+                Assert.Equal(
+                    HttpStatusCode.NoContent,
+                    (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/preferences/pins/{type}/{id}", null, ct)).StatusCode);
+            }
+        }
+
         (string Tool, string Arguments)[] toolReads =
         [
             ("search", """{"searches": [{"kind": "citation", "query": "zebra"}, {"kind": "citation", "query": "quokka"}, {"kind": "source", "query": "zebra"}, {"kind": "file", "query": "zebra"}, {"kind": "person", "query": "quokka"}, {"kind": "person", "query": "zebrason"}, {"kind": "person", "query": "reyes"}, {"kind": "citation", "query": "folio"}]}"""),
@@ -177,7 +202,7 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
         async Task<string> EverythingAsync(HttpClient web, McpClient? mcp)
         {
             List<string> bodies = [];
-            foreach (string url in reads)
+            foreach (string url in web == anonymous ? reads : [.. reads, .. sessionReads])
             {
                 bodies.Add((await WebTestClient.GetOkAsync(web, url, ct)).GetRawText());
             }
@@ -276,6 +301,12 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             Assert.Equal(HttpStatusCode.OK, (await web.GetAsync($"/api/persons/{person}/photo/{shownPhoto.GetProperty("key").GetString()}", ct)).StatusCode);
             Assert.Equal((1, 1, 1, 1), await CountsAsync(web));
             Assert.Equal((1, 1), await PlaceCitationsAsync(web));
+        }
+
+        foreach (string url in sessionReads)
+        {
+            JsonElement left = Assert.Single((await WebTestClient.GetOkAsync(guestWeb, url, ct)).GetProperty("records").EnumerateArray());
+            Assert.Equal(openCitation, left.GetProperty("id").GetGuid());
         }
 
         foreach (string filter in new[] { $$$"""{"citationId": "{{{hiddenCitation}}}"}""", $$$"""{"sourceId": "{{{hiddenSource}}}"}""" })

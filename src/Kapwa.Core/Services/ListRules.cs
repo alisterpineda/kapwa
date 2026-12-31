@@ -31,11 +31,11 @@ public static class ListRules
         return normalized;
     }
 
-    public static void CheckLimit(int limit)
+    public static void CheckLimit(int limit, int max = MaxLimit)
     {
-        if (limit is < 1 or > MaxLimit)
+        if (limit < 1 || limit > max)
         {
-            throw new WriteRejectedException("invalid_value", $"The limit must be from 1 to {MaxLimit}.");
+            throw new WriteRejectedException("invalid_value", $"The limit must be from 1 to {max}.");
         }
     }
 }

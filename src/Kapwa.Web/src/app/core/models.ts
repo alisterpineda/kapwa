@@ -1272,6 +1272,94 @@ export interface AdminMapsView extends MapSettingsView {
   styleUrlMax: number;
 }
 
+/** The family the reader's home page shows. */
+export interface HomeFamilyView {
+  /** The reader's `own`, that of the tree's `starting` person, or `none`. */
+  kind: 'own' | 'starting' | 'none';
+  /** The starting person's surname, or null when their name has none or theirs is not the family shown. */
+  surname: string | null;
+  /** Whether to ask the reader who they are. */
+  asksWho: boolean;
+  /** The reader's person with their parents and grandparents. */
+  own: PedigreeView | null;
+  /** The starting person with their spouses, children and grandchildren. */
+  starting: DescendantsView | null;
+}
+
+/** Each kind of record that has a page of its own. */
+export type PageRecordType = 'person' | 'place' | 'source' | 'citation' | 'repository' | 'memo';
+
+/** A record with a page, by its kind and ID. */
+export interface RecordRef {
+  type: PageRecordType;
+  id: string;
+}
+
+/**
+ * A record as a list that leads to it names it: by a person's first name, a citation's source title with where in it the
+ * citation sits as `locator`, or another record's title. `life` is a person's dates and `state` a memo's state.
+ * `deleted` says that it is no longer there, which only the latest changes name.
+ */
+export interface NamedRecordView extends RecordRef {
+  life: LifeDatesView | null;
+  state: string | null;
+  deleted: boolean;
+  untrusted: { title: string | null; locator: string | null };
+}
+
+/** A record the reader opened, and when they last did. */
+export interface OpenedRecordView extends NamedRecordView {
+  openedAt: string;
+}
+
+/** A record asked for by ID. `from` is the IDs asked for that lead to it, its own and those of records merged into it. */
+export interface AskedRecordView extends NamedRecordView {
+  from: string[];
+}
+
+/** A kind of record that a change counts. */
+export type CountedRecordType = PageRecordType | 'fact' | 'relationship' | 'association' | 'media';
+
+/**
+ * One save of the tree's records. `subject` is the record with a page it is about, null when there is none, and `into` the one
+ * a merge kept. `counts` is how many records of each kind it added or removed. An app is not named, only that there was one.
+ */
+export interface ChangeView {
+  batchId: string;
+  at: string;
+  yours: boolean;
+  throughApp: boolean;
+  action: 'merged' | 'added' | 'removed' | 'changed';
+  subject: NamedRecordView | null;
+  subjectAdded: boolean;
+  subjectDeleted: boolean;
+  into: NamedRecordView | null;
+  counts: Partial<Record<CountedRecordType, number>>;
+  untrusted: { userName: string };
+}
+
+/** The tree's events that fall on one day of an earlier year: how many there are, and the first of them, oldest first. */
+export interface HomeDayView {
+  total: number;
+  events: HomeEventView[];
+}
+
+/** One event of the day. */
+export interface HomeEventView {
+  factId: string;
+  type: string;
+  date: DateView;
+  /** Whom it belongs to: at least one person, and never the parents a birth or baptism names. */
+  people: RelatedPersonView[];
+  place: { name: string } | null;
+}
+
+/** What an admin sets for everyone's home page. */
+export interface AdminHomeView {
+  /** The person whose family the home page starts from, or null while there is none. */
+  startingPerson: RelatedPersonView | null;
+}
+
 /** The system settings, for an admin. */
 export interface AdminSystemView {
   /** The site name as set, or null while it is unset and the default shows. */
@@ -1432,12 +1520,13 @@ export interface RepositoryTableResult {
   pageSize: number;
 }
 
-/** `factIds` and `relationshipIds` are the facts and relationships the memo links to. */
+/** `people`, `factIds` and `relationshipIds` are the people, facts and relationships the memo links to, in the order linked. */
 export interface MemoTableItem {
   id: string;
   state: string | null;
   date: string | null;
   addedAt: string;
+  people: RelatedPersonView[];
   factIds: string[];
   relationshipIds: string[];
   isPrivate: boolean;
@@ -1510,7 +1599,7 @@ export interface IssueView {
   kind: IssueKind;
   category: IssueCategory;
   detail: string | null;
-  record: { type: 'person' | 'place' | 'source' | 'citation' | 'repository' | 'memo'; id: string };
+  record: RecordRef;
   records: IssueRecordView[];
   personIds: string[];
   factType: string | null;
@@ -1566,8 +1655,6 @@ export interface SelfPreferenceView {
   person: RelatedPersonView | null;
   /** Who the account's name suggests the user may be, or null when nobody is suggested. */
   suggestion?: SelfSuggestionView | null;
-  /** Whether the start page is to ask who the user is: they are suggested someone and have never chosen or closed it. */
-  asksOnHome?: boolean;
 }
 
 /** How many people in the tree the user may be, and the first of them. */

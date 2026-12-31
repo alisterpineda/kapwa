@@ -19,7 +19,7 @@ import { KinBox } from './kin-box';
 import { kinReason, kinTitle, nameIn, wayLabels } from './kinship-lines';
 import { KinshipChart } from './kinship-chart';
 import { KinshipPath } from './kinship-path';
-import { personName, preferredFact } from './person-lines';
+import { lifeOf, personName, personOfHit } from './person-lines';
 import { PersonSlot, PickedPerson } from './person-slot';
 
 /** How the two are related, `none` while nobody is chosen. */
@@ -36,7 +36,7 @@ function pictured(person: PersonView): TreePersonView {
     personId: person.id,
     sex: person.sex,
     untrusted: { nameAsWritten: person.names[0]?.untrusted?.nameAsWritten ?? null },
-    life: { birth: preferredFact(person, 'birth')?.date ?? null, death: preferredFact(person, 'death')?.date ?? null },
+    life: lifeOf(person),
     photoKey: person.photo?.key ?? null,
   };
 }
@@ -279,7 +279,7 @@ export class RelationshipPage {
   /** Keeps what a search says of a person, unless more is known of them already. */
   private learnHit(hit: SearchHit | null): void {
     if (hit && !this.known()[hit.id]) {
-      this.learn([{ personId: hit.id, sex: hit.sex ?? '', untrusted: { nameAsWritten: hit.untrusted.nameAsWritten }, life: hit.life }]);
+      this.learn([personOfHit(hit)]);
     }
   }
 

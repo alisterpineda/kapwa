@@ -21,7 +21,9 @@ import {
   typeInto,
 } from '../testing/dialog';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
+import { expectKeptRecordPage, passOverKeptRecords } from '../testing/kept-records';
 import { signInAs } from '../testing/session';
+import { KeptRecords } from '../core/kept-records';
 import { SessionService } from '../core/session.service';
 import { loadOnTryAgain } from '../testing/failed-load';
 import { openRequest, pendingRequest } from '../testing/http';
@@ -316,6 +318,11 @@ describe('PlacePage', () => {
     expectRecordIssues(issuesRead, { type: 'place', id: 'pl2' }, el.querySelector('header + app-issue-notice'), 'Notes name a living person: Ana Cruz');
   });
 
+  it('says it was opened, and offers a pin before its other buttons', async () => {
+    const el = await open(place());
+    expectKeptRecordPage(http, el, { type: 'place', id: 'pl2' }, 'Maribojoc');
+  });
+
   it('shows a viewer the place with no Edit, Delete or Merge button', async () => {
     signInAs('viewer');
     const el = await open(place());
@@ -527,6 +534,7 @@ describe('PlacePage', () => {
     expect(disabledDelete.textContent).toContain('Move or remove its facts and the places in it first.');
     TestBed.inject(Router).navigateByUrl('/places');
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places'));
+    passOverKeptRecords(http);
     http.verify();
 
     TestBed.inject(Router).navigateByUrl('/places/pl2');
@@ -720,8 +728,10 @@ describe('PlacePage', () => {
     const post = http.expectOne('/api/places/pl2/merge');
     expect(post.request.method).toBe('POST');
     expect(post.request.body).toEqual({ intoPlaceId: 'pl7' });
+    const reread = vi.spyOn(TestBed.inject(KeptRecords), 'rereadPins');
     post.flush(null, noContent);
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
+    expect(reread).toHaveBeenCalledOnce();
     (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Maribojok'], notes: null } }));
   });
 

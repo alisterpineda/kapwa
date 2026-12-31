@@ -4,11 +4,10 @@ import { adminGuard, editGuard, fullReadGuard, readGuard, signInGuard, signedInG
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { NotFoundPage } from './core/not-found.page';
 import { WaitingPage } from './core/waiting.page';
-import { SearchPage } from './search/search.page';
 
-// Only the home page and the pages that say why there is nothing to see load with the app. Every other page loads when it is first
-// opened, which keeps the app within the size limits in angular.json. The citation screen is a workspace, the scan beside the
-// form, so it takes the whole width.
+// Only the pages that say why there is nothing to see load with the app. Every other page loads when it is first opened, which
+// keeps the app within the size limits in angular.json. The citation screen is a workspace, the scan beside the form, so it
+// takes the whole width.
 const citationPage = () => import('./citations/citation.page').then((m) => m.CitationPage);
 
 const pages: Routes = [
@@ -19,7 +18,13 @@ const pages: Routes = [
     canActivate: [signInGuard],
     data: { trail: { page: 'Sign in' } satisfies Trail },
   },
-  { path: '', pathMatch: 'full', component: SearchPage, canActivate: [readGuard] },
+  {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () => import('./home/home.page').then((m) => m.HomePage),
+    canActivate: [readGuard],
+    data: { wide: true },
+  },
   {
     path: 'persons',
     loadComponent: () => import('./persons/people.page').then((m) => m.PeoplePage),

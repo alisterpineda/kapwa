@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap } from '@angular/router';
 import { BehaviorSubject, EMPTY, Observable, catchError, map, merge, of, startWith, switchMap, tap } from 'rxjs';
+import { KeptRecords } from './kept-records';
 import { PageNames } from './page-names';
 
 export type Loaded<T> =
@@ -97,11 +98,13 @@ export function loadMergeableByRoute<T extends { id: string }>(
   goToKept: (keptId: string) => void,
   again?: Observable<unknown>,
 ): Signal<Loaded<T>> {
+  const kept = inject(KeptRecords);
   return loadByRoute((params) => {
     const requested = params.get(idParam) ?? '';
     return fetch(requested).pipe(
       tap((record) => {
         if (record.id !== requested) {
+          kept.rereadPins();
           goToKept(record.id);
         }
       }),

@@ -21,14 +21,26 @@ public sealed class UserPreferences(KapwaDbContext db)
     }
 
     // Reads the area and applies the change under a lock, so two changes to different parts of one area at once both stay.
-    public async Task UpdateAsync<T>(Guid userId, Action<T> change, CancellationToken ct)
+    public Task UpdateAsync<T>(Guid userId, Action<T> change, CancellationToken ct)
+        where T : IPreferencesArea, new() =>
+        UpdateAsync<T>(
+            userId,
+            (area, _) =>
+            {
+                change(area);
+                return Task.CompletedTask;
+            },
+            ct);
+
+    // The same for a change that reads the tree to be made. One that throws leaves the area as it was.
+    public async Task UpdateAsync<T>(Guid userId, Func<T, CancellationToken, Task> change, CancellationToken ct)
         where T : IPreferencesArea, new()
     {
         string key = T.Key;
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         await RecordLocks.LockPreferencesAsync(db, ct);
         UserPreference? row = await db.UserPreferenceRows.SingleOrDefaultAsync(p => p.UserId == userId && p.Key == key, ct);
-        string json = AreaJson.Change(row?.Value, change);
+        string json = await AreaJson.ChangeAsync<T>(row?.Value, area => change(area, ct));
         if (row is null)
         {
             db.UserPreferenceRows.Add(new UserPreference { UserId = userId, Key = key, Value = json });

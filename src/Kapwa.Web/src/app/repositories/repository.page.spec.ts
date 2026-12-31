@@ -11,6 +11,7 @@ import { loadOnTryAgain } from '../testing/failed-load';
 import { pendingRequest } from '../testing/http';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { answerLinkedMemos } from '../testing/memo';
+import { expectKeptRecordPage } from '../testing/kept-records';
 import { missingRecordNotice } from '../testing/missing-record';
 
 const url = '/api/repositories/r1';
@@ -76,6 +77,11 @@ describe('RepositoryPage', () => {
     const el = await open(repository(), [issue]);
 
     expectRecordIssues(issuesRead, { type: 'repository', id: 'r1' }, el.querySelector('header + app-issue-notice'), 'Notes name a living person: Ana Cruz');
+  });
+
+  it('says it was opened, and offers a pin before its other buttons', async () => {
+    const el = await open(repository());
+    expectKeptRecordPage(http, el, { type: 'repository', id: 'r1' }, 'Archivo de Bohol');
   });
 
   it('shows a repository with its notes and its sources in the order given', async () => {

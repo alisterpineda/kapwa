@@ -212,14 +212,7 @@ public class KinshipTests(PostgresFixture postgres)
 
         await RefusedAsync(tree.Guest, $"/api/persons/{child}/kinship?to={child}", HttpStatusCode.BadRequest, "invalid_value", ct);
 
-        JsonElement preview = await WebTestClient.GetOkAsync(tree.Editor, $"/api/persons/{duplicate}/merge-preview?into={child}", ct);
-        HttpResponseMessage merged = await WebTestClient.SendJsonAsync(
-            tree.Editor,
-            HttpMethod.Post,
-            $"/api/persons/{duplicate}/merge",
-            new { intoPersonId = child, fingerprint = preview.GetProperty("fingerprint").GetString() },
-            ct);
-        Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
+        await WebTestClient.MergePersonAsync(tree.Editor, duplicate, child, ct);
 
         JsonElement answer = await tree.KinshipAsync(parent, duplicate, ct);
         Assert.Equal(child, answer.GetProperty("otherPersonId").GetGuid());

@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { AccessView } from '../core/models';
-import { Role, SessionService } from '../core/session.service';
+import { Role, SessionService, SessionUser } from '../core/session.service';
 import { pendingRequest } from './http';
 
 /**
@@ -13,6 +13,9 @@ import { pendingRequest } from './http';
 export function signInAs(role: Role, personId?: string): void {
   TestBed.inject(SessionService).user.set({ userId: 'u1', userName: role, role, personId });
 }
+
+/** A session opened with a shared password, whose browser keeps what the server keeps for an account. */
+export const sharedPassword: SessionUser = { userId: null, userName: null, role: 'viewer', sharedPassword: true };
 
 /**
  * Answers one session check for someone with no session. `access` is what differs from an instance that is closed to the

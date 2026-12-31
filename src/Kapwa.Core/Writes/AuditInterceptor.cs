@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Kapwa.Core.Model;
 
 using Microsoft.EntityFrameworkCore;
@@ -123,21 +121,9 @@ internal sealed class AuditInterceptor(WriteRun run, TimeProvider clock) : SaveC
         return AuditOperationType.Update;
     }
 
-    // Every column of the row but its ID and version, under the property's camelCase name.
-    private static string Values(EntityEntry change, Func<PropertyEntry, object?> value)
-    {
-        Dictionary<string, object?> values = [];
-        foreach (PropertyEntry property in change.Properties)
-        {
-            string name = property.Metadata.Name;
-            if (name is nameof(TreeRecord.Id) or nameof(TreeRecord.Version))
-            {
-                continue;
-            }
-
-            values[JsonNamingPolicy.CamelCase.ConvertName(name)] = value(property);
-        }
-
-        return JsonSerializer.Serialize(values);
-    }
+    // Every column of the row but its ID and version.
+    private static string Values(EntityEntry change, Func<PropertyEntry, object?> value) =>
+        AuditValues.Write(change.Properties
+            .Where(p => p.Metadata.Name is not (nameof(TreeRecord.Id) or nameof(TreeRecord.Version)))
+            .Select(p => (p.Metadata.Name, value(p))));
 }

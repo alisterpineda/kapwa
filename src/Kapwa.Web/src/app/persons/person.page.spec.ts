@@ -12,6 +12,7 @@ import { loadOnTryAgain } from '../testing/failed-load';
 import { pendingRequest } from '../testing/http';
 import { PhotoImaging } from './photo-imaging';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
+import { expectKeptRecordPage, passOverKeptRecords } from '../testing/kept-records';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
 import { Site } from '../core/site';
@@ -308,6 +309,11 @@ describe('PersonPage', () => {
     const el = await open(person(), '/persons/p1', [], [issue]);
 
     expectRecordIssues(issuesRead, { type: 'person', id: 'p1' }, el.querySelector('header + app-issue-notice'), 'Ben Cruz is recorded as a parent twice');
+  });
+
+  it('says it was opened, and offers a pin before its other buttons', async () => {
+    const el = await open(person());
+    expectKeptRecordPage(http, el, { type: 'person', id: 'p1' }, person().names[0].untrusted.nameAsWritten!);
   });
 
   it('shows a viewer the person with no control that changes it', async () => {
@@ -3855,6 +3861,7 @@ describe('PersonPage', () => {
       expect(dialogText()).toContain('Use a JPEG, PNG or WebP image.');
       expect(dialogText()).not.toContain('at most 50 MiB');
       expect(hash).not.toHaveBeenCalled();
+      passOverKeptRecords(http);
       http.expectNone((r) => r.url !== '/api/persons/p1/photo-choices' || r.params.has('sha256'));
       expect(document.body.querySelector('app-photo-dialog [data-photo-frame]')).toBeNull();
     });

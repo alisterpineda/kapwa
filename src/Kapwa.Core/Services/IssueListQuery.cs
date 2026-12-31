@@ -12,7 +12,7 @@ public sealed record IssueListQuery(
     string State = IssueListQuery.Open,
     int Page = 1,
     int PageSize = ListQuery.DefaultPageSize,
-    IssueRecordView? On = null)
+    RecordRef? On = null)
 {
     public const string Open = "open";
     public const string Dismissed = "dismissed";
@@ -29,7 +29,7 @@ public sealed record IssueListQuery(
             pageSize: ListQuery.PageSize(parameters))
         with { On = RecordOf(ListQuery.One(parameters, "recordType"), ListQuery.One(parameters, "recordId")) };
 
-    private static IssueRecordView? RecordOf(string? type, string? id)
+    private static RecordRef? RecordOf(string? type, string? id)
     {
         if (type is null && id is null)
         {
@@ -47,7 +47,7 @@ public sealed record IssueListQuery(
         }
 
         return Guid.TryParse(id, out Guid recordId)
-            ? new IssueRecordView(type, recordId)
+            ? new RecordRef(type, recordId)
             : throw ListQuery.Refused("The recordId must be an ID.");
     }
 

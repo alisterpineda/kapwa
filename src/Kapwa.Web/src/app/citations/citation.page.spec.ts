@@ -13,6 +13,7 @@ import { Confirmations } from '../edit/confirm-dialog';
 import { commandItems, confirmDialog, dialogDrawn, dialogGone, hostConfirmations, findButton, menuItem, noContent, openMenuFrom, openPopoverFrom, openRowMenu, typeInto } from '../testing/dialog';
 import { loadOnTryAgain } from '../testing/failed-load';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
+import { expectKeptRecordPage, passOverKeptRecords } from '../testing/kept-records';
 import { answerLinkedMemos } from '../testing/memo';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { missingRecordNotice } from '../testing/missing-record';
@@ -1816,6 +1817,11 @@ describe('CitationPage on an existing citation', () => {
     expectRecordIssues(issuesRead, { type: 'citation', id: 'c1' }, root.querySelector('app-issue-notice'), 'Names a living person: Ana Cruz');
   });
 
+  it('says it was opened, and offers a pin before its other buttons', async () => {
+    await open();
+    expectKeptRecordPage(http, root, { type: 'citation', id: 'c1' }, stored().untrusted.locator!);
+  });
+
   it('opens the row that blocks a save', async () => {
     await open();
     press('Add person');
@@ -2876,6 +2882,7 @@ describe('CitationPage on an existing citation', () => {
     editDetails();
     expect(root.textContent).toContain('The source is dated 1903');
 
+    passOverKeptRecords(http);
     http.verify();
     TestBed.resetTestingModule();
     const own = { normalized: '1917-10-14', sortDate: '1917-10-14', qualifier: 'exact', calendar: 'gregorian' };
@@ -2989,6 +2996,7 @@ describe('CitationPage on an existing citation', () => {
     press('Discard changes');
     expect(nameRow(1).textContent).toContain('Vicente Pantillana');
     expect(saveChanges()).toBeUndefined();
+    passOverKeptRecords(http);
     http.expectNone(() => true);
   });
 
@@ -3650,6 +3658,7 @@ describe('CitationPage on an existing citation', () => {
       linkOffer('Rosa Cruz');
       expect(supportTexts(0)).toContain('Marriage with Mabel Aldren, 1940 · newly linked');
       expect(supportTexts(1)).toEqual(['Child of Eleuterio Alagon, challenged · newly linked']);
+      passOverKeptRecords(http);
       http.expectNone(() => true);
 
       const body = putBody();
@@ -3843,6 +3852,7 @@ describe('CitationPage on an existing citation', () => {
       removeName(1);
       expect(marked(nameRow(1))).toBe(true);
       expect(root.querySelector('app-citation-people h2')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('People 1');
+      passOverKeptRecords(http);
       http.expectNone(() => true);
 
       press('Undo', nameRow(1));
@@ -3880,6 +3890,7 @@ describe('CitationPage on an existing citation', () => {
       expect(root.querySelector('#link-l1 button.row-menu')).toBeNull();
       expect(findButton(root.querySelector('#link-l1')!, 'Baptism, 14 October 1917, Jandig')).toBeUndefined();
       expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+      passOverKeptRecords(http);
       http.expectNone(() => true);
 
       press('Undo', root.querySelector('#link-l3')!);

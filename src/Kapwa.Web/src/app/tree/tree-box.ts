@@ -7,7 +7,7 @@ import { lifeYears, relatedName } from '../persons/person-lines';
 import { sexEdge } from './sex-edge';
 import { TreeCard } from './tree-card';
 import { PersonNode } from './tree-layout';
-import { lifeLine } from './tree-lines';
+import { boxLife } from './tree-lines';
 
 /**
  * A person's box in the tree: their photo, name, life years and birthplace. A sibling's is a row of one line, their
@@ -87,10 +87,7 @@ export class TreeBox {
   /** The line under the name. A narrow box has the years alone, and with a link to more parents no room for either. */
   protected readonly life = computed(() => {
     const { person, moreParents } = this.node();
-    if (!this.narrow()) {
-      return lifeLine(person);
-    }
-    return moreParents > 0 ? null : lifeYears(person.life, { birth: 'Born', death: 'Died' });
+    return this.narrow() && moreParents > 0 ? null : boxLife(person, this.narrow());
   });
   protected readonly edge = computed(() => sexEdge(this.node().person.sex));
 }

@@ -33,6 +33,7 @@ export function memoItem(id: string, overrides: Partial<MemoTableItem> = {}): Me
     state: null,
     date: null,
     addedAt: '2026-12-01T10:00:00Z',
+    people: [],
     factIds: [],
     relationshipIds: [],
     isPrivate: false,

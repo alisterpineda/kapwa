@@ -28,6 +28,7 @@ import { answerLinkedMemos } from '../testing/memo';
 import { Toasts } from '../core/toasts';
 import { loadOnTryAgain } from '../testing/failed-load';
 import { answerRepositorySearch, pendingRequest } from '../testing/http';
+import { expectKeptRecordPage } from '../testing/kept-records';
 import { missingRecordNotice } from '../testing/missing-record';
 
 const url = '/api/sources/s1';
@@ -113,6 +114,11 @@ describe('SourcePage', () => {
     const el = await open(source(), [issue]);
 
     expectRecordIssues(issuesRead, { type: 'source', id: 's1' }, el.querySelector('header + app-issue-notice'), 'Title names a living person: Ana Cruz');
+  });
+
+  it('says it was opened, and offers a pin before its other buttons', async () => {
+    const el = await open(source());
+    expectKeptRecordPage(http, el, { type: 'source', id: 's1' }, source().untrusted.title);
   });
 
   it('shows a viewer the source with no Edit, Add files or file row menu', async () => {

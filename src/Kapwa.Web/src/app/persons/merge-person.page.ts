@@ -11,6 +11,7 @@ import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { Subject, filter, map, merge, of, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
+import { KeptRecords } from '../core/kept-records';
 import { kinWord, label, sexLabel, valueText } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
@@ -288,6 +289,7 @@ function failedComparison(error: unknown): Comparison {
 export class MergePersonPage {
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
+  private readonly kept = inject(KeptRecords);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -397,7 +399,10 @@ export class MergePersonPage {
     const body = { intoPersonId: preview.into.id, fingerprint: preview.fingerprint, choices: this.sent(preview) };
     const request = this.edits.mergePerson(preview.person.id, body).pipe(
       tap({
-        next: () => this.followSelf(preview),
+        next: () => {
+          this.followSelf(preview);
+          this.kept.rereadPins();
+        },
         error: (error: unknown) => {
           if (changedCodes.includes(serverCode(error) ?? '')) {
             this.again.next();

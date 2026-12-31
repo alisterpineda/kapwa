@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
@@ -14,6 +14,8 @@ import { countText } from '../core/counts';
 import { EditService } from '../core/edit.service';
 import { formatDate } from '../core/dates';
 import { citationLocator } from '../core/locator';
+import { HeaderActions } from '../core/header-actions';
+import { rememberOpened } from '../core/kept-records';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
 import { RailNotes } from '../core/rail-notes';
@@ -33,7 +35,7 @@ import { IssueNotice } from '../issues/issue-notice';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, WebLink, RecordActions, RowMenu, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
+  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, WebLink, HeaderActions, RecordActions, RowMenu, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
   providers: [provideIcons({ lucidePlus })],
   template: `
     @switch (state().status) {
@@ -46,7 +48,7 @@ import { IssueNotice } from '../issues/issue-notice';
       @case ('ready') {
         @if (ready(); as source) {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
-            <div class="min-w-0 flex-1 space-y-1">
+            <div class="min-w-0 flex-1 basis-56 space-y-1">
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <h1 class="text-2xl font-semibold tracking-tight leading-tight">{{ source.untrusted.title }}</h1>
                 @if (source.isPrivate) {
@@ -58,14 +60,16 @@ import { IssueNotice } from '../issues/issue-notice';
               }
               <p class="text-xs text-muted-foreground">{{ summaryCounts(source) }}</p>
             </div>
-            @if (session.canEdit()) {
-              <app-record-actions
-                [moreLabel]="'More actions for ' + source.untrusted.title"
-                [menu]="sourceMenu"
-                [menuData]="{ $implicit: source }"
-                (edited)="edit(source)"
-              />
-            }
+            <app-header-actions type="source" [recordId]="source.id" [name]="source.untrusted.title">
+              @if (session.canEdit()) {
+                <app-record-actions
+                  [moreLabel]="'More actions for ' + source.untrusted.title"
+                  [menu]="sourceMenu"
+                  [menuData]="{ $implicit: source }"
+                  (edited)="edit(source)"
+                />
+              }
+            </app-header-actions>
           </header>
           <app-issue-notice type="source" [recordId]="source.id" class="mb-6 block" />
 
@@ -207,6 +211,7 @@ export class SourcePage {
 
   constructor() {
     namePageWhenLoaded(this.state, 'sourceId', (source) => source.untrusted.title);
+    rememberOpened('source', computed(() => this.ready()?.id ?? null));
   }
 
   protected hasRail(source: SourcePageView): boolean {

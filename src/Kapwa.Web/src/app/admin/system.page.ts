@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideRotateCcw } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
@@ -17,6 +17,7 @@ import { SaveFooter } from '../core/save-footer';
 import { Site, defaultSiteName } from '../core/site';
 import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 import { CardEdits } from './card-edits';
+import { StartingPersonCard } from './starting-person-card';
 
 /** The map settings as their fields hold them, where an empty style URL is none. */
 interface MapFields {
@@ -27,7 +28,7 @@ interface MapFields {
 
 const noMapFields: MapFields = { enabled: false, light: '', dark: '' };
 
-/** The settings of the instance itself, which an admin sets: the site's name, and maps, each saved by its own button. */
+/** The settings of the instance itself, which an admin sets, one card for each area: its name, maps, and who the home page starts from. */
 @Component({
   imports: [
     NgIcon,
@@ -40,6 +41,7 @@ const noMapFields: MapFields = { enabled: false, light: '', dark: '' };
     HlmSwitchImports,
     ListFailed,
     SaveFooter,
+    StartingPersonCard,
   ],
   providers: [provideIcons({ lucideChevronDown, lucideRotateCcw })],
   host: {
@@ -198,6 +200,8 @@ const noMapFields: MapFields = { enabled: false, light: '', dark: '' };
           </form>
         }
       }
+
+      <app-starting-person-card />
     </div>
   `,
 })
@@ -223,9 +227,11 @@ export class SystemPage implements HasUnsavedChanges {
   /** Whether the style URLs show: from the start when an admin set their own, and otherwise once they are asked for or needed. */
   protected readonly stylesOpen = linkedSignal(() => hasOwnStyles(this.loaded()?.maps));
 
+  private readonly startingPerson = viewChild.required(StartingPersonCard);
+
   /** Used by `unsavedChangesGuard` to warn before navigating away with unsaved edits. */
   hasUnsavedChanges(): boolean {
-    return this.siteName.dirty() || this.maps.dirty();
+    return this.siteName.dirty() || this.maps.dirty() || this.startingPerson().dirty();
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {

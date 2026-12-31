@@ -133,6 +133,21 @@ export function formatDate(normalized: string): string {
   return readableDate(normalized) ?? normalized;
 }
 
+// The date of a time where the reader is, as YYYY-MM-DD. The UTC date can be a day before or after it.
+export function localDate(time: Date): string {
+  return [String(time.getFullYear()).padStart(4, '0'), ...[time.getMonth() + 1, time.getDate()].map((n) => String(n).padStart(2, '0'))].join('-');
+}
+
+// Today's date where the reader is.
+export function localToday(): string {
+  return localDate(new Date());
+}
+
+// The day and month of a full date, as "31 December".
+export function dayAndMonth(date: string): string {
+  return formatDate(date).replace(/ \d+$/, '');
+}
+
 // Makes text comparable the way the server's TextNormalizer does: no accents, lower case, single spaces.
 export function normalizeText(text: string): string {
   return text

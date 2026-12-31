@@ -8,6 +8,12 @@ export function memoMeta(memo: { state: string | null; date: string | null }): s
   return joinKnown([label(memo.state), memo.date ? formatDate(memo.date) : null]);
 }
 
+/** Memos with the open ones first, then those with no state, then the closed ones, each group in the order given. */
+export function openFirst<T extends { state: string | null }>(memos: readonly T[]): T[] {
+  const rank = ({ state }: T) => (state === 'open' ? 0 : state === 'closed' ? 2 : 1);
+  return [...memos].sort((a, b) => rank(a) - rank(b));
+}
+
 /** What a citation a memo numbers is called: its source's title, then where in the source it is. */
 export function citationName(citation: MemoCitationView): string {
   return joinKnown([citation.untrusted.sourceTitle, citation.untrusted.locator], ', ');

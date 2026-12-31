@@ -2,7 +2,7 @@ import { Component, computed, inject, input, linkedSignal, output } from '@angul
 import { toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCircleCheck, lucideCircleDot, lucideNotebookPen, lucidePlus } from '@ng-icons/lucide';
+import { lucideCircleCheck, lucideCircleDot, lucideDot, lucidePlus } from '@ng-icons/lucide';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -34,7 +34,7 @@ const listedAtFirst = 5;
 @Component({
   selector: 'app-linked-memos',
   imports: [HlmAlertImports, HlmButton, HlmSeparator, NgIcon, RouterLink],
-  providers: [provideIcons({ lucideCircleCheck, lucideCircleDot, lucideNotebookPen, lucidePlus })],
+  providers: [provideIcons({ lucideCircleCheck, lucideCircleDot, lucideDot, lucidePlus })],
   host: { class: 'block', '[class.hidden]': '!drawn()' },
   template: `
     @if (drawn()) {
@@ -80,7 +80,7 @@ const listedAtFirst = 5;
                     <ng-icon name="lucideCircleCheck" class="mt-0.5 shrink-0 text-base text-muted-foreground" aria-hidden="true" />
                   }
                   @default {
-                    <ng-icon name="lucideNotebookPen" class="mt-0.5 shrink-0 text-base text-muted-foreground" aria-hidden="true" />
+                    <ng-icon name="lucideDot" class="mt-0.5 shrink-0 text-base text-muted-foreground" aria-hidden="true" />
                   }
                 }
                 <div class="min-w-0 text-sm leading-snug break-words">

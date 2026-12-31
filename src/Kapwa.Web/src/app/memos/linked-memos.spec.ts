@@ -145,7 +145,7 @@ describe('LinkedMemos', () => {
       const rows = Array.from(section(el)!.querySelectorAll('li'));
       expect(rows.map((row) => Array.from(row.querySelectorAll('ng-icon')).map((icon) => icon.getAttribute('name')))).toEqual([
         ['lucideCircleDot'],
-        ['lucideNotebookPen'],
+        ['lucideDot'],
         ['lucideCircleCheck'],
       ]);
       expect(rows.map((row) => row.querySelector('.sr-only')?.textContent!.trim())).toEqual(['Open', undefined, 'Closed']);

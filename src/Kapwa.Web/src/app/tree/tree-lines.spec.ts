@@ -111,7 +111,7 @@ describe("the card about a person", () => {
     id: type, type, kind: 'event', untrusted: { value, notes: null }, participants: [], order: 0, unsourced: false, citations: [], ...extra,
   });
   const person = (extra: Partial<PersonView>): PersonView => ({
-    id: 'p', sex: 'male', untrusted: { notes: null }, lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [], photo: null, couples: [], associations: [], ...extra,
+    id: 'p', sex: 'male', untrusted: { notes: null }, lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [], photo: null, couples: [], associations: [], masked: false, ...extra,
   });
   const place = (name: string) => ({ id: name, untrusted: { name } });
 

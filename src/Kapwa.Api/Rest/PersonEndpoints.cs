@@ -22,6 +22,7 @@ public static class PersonEndpoints
         app.MapGet("/api/persons/{personId:guid}/pedigree", GetPedigreeAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/descendants", GetDescendantsAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/tree-siblings", GetTreeSiblingsAsync).RequireTreeRead();
+        app.MapGet("/api/persons/{personId:guid}/map", GetMapAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/kinship", GetKinshipAsync).RequireTreeRead();
         app.MapGet("/api/persons/{personId:guid}/merge-preview", GetMergePreviewAsync).RequireTreeWriterRead();
         app.MapPost("/api/persons/{personId:guid}/merge", MergeAsync).RequireTreeWrite();
@@ -250,6 +251,14 @@ public static class PersonEndpoints
     {
         TreeSiblingsView? view = await siblings.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
         return view is null ? await MergedOrNotFoundAsync(persons, request, personId, "/tree-siblings", ct) : Results.Ok(view);
+    }
+
+    // The places of the person's facts, as a map draws them.
+    private static async Task<IResult> GetMapAsync(
+        ClaimsPrincipal user, HttpRequest request, PersonService persons, PersonMapService maps, Guid personId, CancellationToken ct)
+    {
+        PersonMapResult? map = await maps.GetAsync(ActorClaims.ToReadActor(user), personId, ct);
+        return map is null ? await MergedOrNotFoundAsync(persons, request, personId, "/map", ct) : Results.Ok(map);
     }
 
     // How the person named by to is related to the person; a merged person's ID answers for the person kept.

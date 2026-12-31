@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Kapwa.Core.Services;
 
 // The places list: every live place, searched by main or alternative name, filtered, sorted and paged in Postgres.
-// Fact and person counts exclude facts with a masked non-parent participant, matching PlaceService.
+// Fact and person counts exclude facts with a masked non-parent participant, and a place whose coordinates PlaceService
+// withholds from the audience counts as having none.
 public class PlaceListService(KapwaDbContext db, ReadAudience audience)
 {
     private const string SearchFacet = "q";
@@ -30,7 +31,7 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
             return new PlaceTableResult([], total, query.Page, query.PageSize);
         }
 
-        Dictionary<Guid, PageRow> shown = await Rows(listing.Rules, [.. pageIds])
+        Dictionary<Guid, PageRow> shown = await Rows(listing.Rules, listing.LocatedIds, [.. pageIds])
             .Select(r => new PageRow
             {
                 Id = r.Id,
@@ -40,6 +41,7 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
                 FactCount = r.FactCount,
                 PersonCount = r.PersonCount,
                 ChildCount = r.ChildCount,
+                HasCoordinates = r.HasCoordinates,
                 CreatedAt = r.CreatedAt,
             })
             .ToDictionaryAsync(r => r.Id, ct);
@@ -68,6 +70,7 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
             r.FactCount,
             r.PersonCount,
             r.ChildCount,
+            r.HasCoordinates,
             r.CreatedAt,
             new UntrustedPlaceTableText(
                 r.Name,
@@ -106,7 +109,8 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
     private async Task<Listing> ListingAsync(Actor actor, PlaceListQuery query, CancellationToken ct)
     {
         AudienceRules rules = await audience.ForAsync(actor, ct);
-        Listing listing = new(Rows(rules), rules);
+        Guid[]? locatedIds = await ReadQueries.LocatedPlaceIdsAsync(db, rules, db.Facts.AsNoTracking(), ct);
+        Listing listing = new(Rows(rules, locatedIds), rules, locatedIds);
 
         if (query.Text is not null)
         {
@@ -139,12 +143,20 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
             listing.Filters.Add(("children", r => hasChildren ? r.ChildCount > 0 : r.ChildCount == 0));
         }
 
+        if (query.HasCoordinates is { } hasCoordinates)
+        {
+            listing.Filters.Add(("coordinates", r => r.HasCoordinates == hasCoordinates));
+        }
+
         return listing;
     }
 
-    private IQueryable<Row> Rows(AudienceRules rules, Guid[]? only = null)
+    // LocatedIds are the places whose coordinates the audience is given, or null when it is given them all.
+    private IQueryable<Row> Rows(AudienceRules rules, Guid[]? locatedIds, Guid[]? only = null)
     {
         Guid[] maskedIds = [.. rules.LivingIds];
+        bool locatesAll = locatedIds is null;
+        Guid[] located = locatedIds ?? [];
         IQueryable<Place> places = db.Places.AsNoTracking();
         IQueryable<Fact> visibleFacts = ReadQueries.VisiblePlaceFacts(db, db.Facts.AsNoTracking().Where(f => f.PlaceId != null), maskedIds);
         IQueryable<Place> children = db.Places.AsNoTracking().Where(p => p.ParentPlaceId != null);
@@ -186,6 +198,7 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
                 FactCount = (int?)fc.Count ?? 0,
                 PersonCount = (int?)pc.Count ?? 0,
                 ChildCount = (int?)cc.Count ?? 0,
+                HasCoordinates = p.Latitude != null && (locatesAll || located.Contains(p.Id)),
                 CreatedAt = p.CreatedAt,
             };
     }
@@ -207,11 +220,13 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
         };
     }
 
-    private sealed class Listing(IQueryable<Row> rows, AudienceRules rules)
+    private sealed class Listing(IQueryable<Row> rows, AudienceRules rules, Guid[]? locatedIds)
     {
         private readonly FacetedListing<Row> inner = new(rows);
 
         public AudienceRules Rules { get; } = rules;
+
+        public Guid[]? LocatedIds { get; } = locatedIds;
 
         public string? Search { get; set; }
 
@@ -238,6 +253,8 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
 
         public int ChildCount { get; init; }
 
+        public bool HasCoordinates { get; init; }
+
         public DateTimeOffset CreatedAt { get; init; }
     }
 
@@ -256,6 +273,8 @@ public class PlaceListService(KapwaDbContext db, ReadAudience audience)
         public int PersonCount { get; init; }
 
         public int ChildCount { get; init; }
+
+        public bool HasCoordinates { get; init; }
 
         public DateTimeOffset CreatedAt { get; init; }
     }

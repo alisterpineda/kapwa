@@ -8,6 +8,8 @@ using ModelContextProtocol.Protocol;
 
 using Xunit;
 
+using static Kapwa.Tests.Integration.Support.TestReads;
+
 namespace Kapwa.Tests.Integration.Mcp;
 
 public class PlaceTests(PostgresFixture postgres)
@@ -300,5 +302,77 @@ public class PlaceTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
         Assert.Equal(bohol, (await GetPlaceAsync(jandig)).GetProperty("id").GetGuid());
         await McpTestClient.AssertRefusedAsync(client, "update_place", $$$"""{"placeId": "{{{jandig}}}", "notes": "x"}""", "place_merged", ct);
+    }
+
+    [Fact]
+    public async Task Create_and_update_place_manage_coordinates_on_the_last_place_and_refuse_bad_numbers()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        Task<JsonElement> GetPlaceAsync(Guid id) => McpTestClient.CallOkAsync(client, "get_place", $$$"""{"placeId": "{{{id}}}"}""", ct);
+
+        foreach ((string arguments, string expected) in new[]
+        {
+            ("""{"names": ["Lyon"], "latitude": "not-a-number", "longitude": 4.8}""", "latitude must be a number; received a string."),
+            ("""{"names": ["Lyon"], "latitude": 45.7, "longitude": [4.8]}""", "longitude must be a number; received an array."),
+            ("""{"names": ["Lyon"], "latitude": 1e400, "longitude": 4.8}""", "latitude must be a number; received a number."),
+        })
+        {
+            CallToolResult refused = await McpTestClient.CallJsonAsync(client, "create_place", arguments, ct);
+            Assert.True(refused.IsError);
+            Assert.Equal($"invalid_value: {expected}", McpTestClient.Text(refused));
+        }
+
+        foreach (string arguments in new[]
+        {
+            """{"names": ["Lyon"], "latitude": 45.7}""",
+            """{"names": ["Lyon"], "latitude": 45.7, "longitude": 181}""",
+        })
+        {
+            await McpTestClient.AssertRefusedAsync(client, "create_place", arguments, "invalid_value", ct);
+        }
+
+        Assert.Equal(0, await new TestDb(connectionString).CountAsync("""SELECT count(*) FROM "Places" """, ct));
+
+        // Only the last place of a chain gets the coordinates.
+        Guid lyon = (await McpTestClient.CallOkAsync(
+            client, "create_place", """{"names": ["Rhône", "Lyon"], "latitude": 45.764043, "longitude": 4.835659, "notes": "Seat of the archdiocese."}""", ct))
+            .GetProperty("placeId").GetGuid();
+        JsonElement place = await GetPlaceAsync(lyon);
+        Assert.Equal((45.764043m, 4.835659m), Coordinates(place));
+        JsonElement rhone = await GetPlaceAsync(Assert.Single(place.GetProperty("ancestors").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal((null, null), Coordinates(rhone));
+        Assert.Equal((45.764043m, 4.835659m), Coordinates(Assert.Single(rhone.GetProperty("children").EnumerateArray())));
+
+        // A change names only what it changes.
+        Task UpdateAsync(string fields) => McpTestClient.CallOkAsync(client, "update_place", $$$"""{"placeId": "{{{lyon}}}", {{{fields}}}}""", ct);
+        await UpdateAsync("\"notes\": \"On the Saône.\"");
+        Assert.Equal((45.764043m, 4.835659m), Coordinates(await GetPlaceAsync(lyon)));
+        await UpdateAsync("\"latitude\": 45.75, \"longitude\": 4.85");
+        place = await GetPlaceAsync(lyon);
+        Assert.Equal((45.75m, 4.85m), Coordinates(place));
+        Assert.Equal("On the Saône.", place.GetProperty("untrusted").GetProperty("notes").GetString());
+
+        foreach (string fields in new[]
+        {
+            "\"latitude\": 45",
+            "\"latitude\": 91, \"longitude\": 4",
+            "\"latitude\": 45, \"longitude\": 4, \"clear\": [\"coordinates\"]",
+            "\"longitude\": 4, \"clear\": [\"coordinates\"]",
+            "\"clear\": [\"latitude\"]",
+        })
+        {
+            await McpTestClient.AssertRefusedAsync(client, "update_place", $$$"""{"placeId": "{{{lyon}}}", {{{fields}}}}""", "invalid_value", ct);
+        }
+
+        Assert.Equal((45.75m, 4.85m), Coordinates(await GetPlaceAsync(lyon)));
+        await UpdateAsync("\"clear\": [\"coordinates\"]");
+        place = await GetPlaceAsync(lyon);
+        Assert.Equal((null, null), Coordinates(place));
+        Assert.Equal("On the Saône.", place.GetProperty("untrusted").GetProperty("notes").GetString());
     }
 }

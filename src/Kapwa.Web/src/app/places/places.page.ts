@@ -14,13 +14,15 @@ import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
 import { SessionService } from '../core/session.service';
+import { Site } from '../core/site';
 import { NewRecords } from '../edit/new-records';
+import { PlacesView } from './places-view';
 
 export const placesPageSize = 50;
 export const placesColumnsKey = 'kapwa.places.columns';
 
 type SortKey = 'name' | 'parent' | 'facts' | 'people' | 'children' | 'added';
-type FilterKind = 'parent' | 'facts' | 'children';
+type FilterKind = 'parent' | 'facts' | 'children' | 'coordinates';
 type ColumnKey = 'parent' | 'facts' | 'people' | 'children' | 'added';
 
 const querySpec: ListQuerySpec<SortKey, FilterKind> = {
@@ -31,6 +33,7 @@ const querySpec: ListQuerySpec<SortKey, FilterKind> = {
     parent: 'pick',
     facts: 'presence',
     children: 'presence',
+    coordinates: 'presence',
   },
 };
 
@@ -43,7 +46,7 @@ const columns: ListControllerColumn<ColumnKey, SortKey>[] = [
 ];
 
 const defaultColumns: readonly ColumnKey[] = ['parent', 'facts', 'people', 'children'];
-const filterKinds: FilterKind[] = ['parent', 'facts', 'children'];
+const filterKinds: FilterKind[] = ['parent', 'facts', 'children', 'coordinates'];
 
 const filterConfigs: Record<FilterKind, FilterChipConfig> = {
   parent: {
@@ -64,6 +67,10 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     title: 'Places within',
     presence: { hasText: 'Places with child places.', noneText: 'Places with no child places.' },
   },
+  coordinates: {
+    title: 'Coordinates',
+    presence: { hasText: 'Places with coordinates.', noneText: 'Places with no coordinates.' },
+  },
 };
 
 /** Lists the places in the tree as a filterable, sortable, paged table. */
@@ -80,6 +87,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     ListPager,
     ListSearch,
     NgIcon,
+    PlacesView,
     ResetFilters,
     RouterLink,
     SortHeader,
@@ -89,9 +97,14 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
     @let q = ctrl.query();
     <header class="mb-4 flex items-center justify-between gap-2">
       <h1 class="text-2xl font-semibold">Places</h1>
-      @if (session.canEdit()) {
-        <button hlmBtn type="button" (click)="newRecords.create('places')"><ng-icon name="lucidePlus" />New place</button>
-      }
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        @if (site.maps().enabled) {
+          <app-places-view view="list" />
+        }
+        @if (session.canEdit()) {
+          <button hlmBtn type="button" (click)="newRecords.create('places')"><ng-icon name="lucidePlus" />New place</button>
+        }
+      </div>
     </header>
 
     <div class="flex flex-col gap-2.5">
@@ -185,6 +198,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
 })
 export class PlacesPage {
   protected readonly session = inject(SessionService);
+  protected readonly site = inject(Site);
   private readonly api = inject(ApiService);
   protected readonly newRecords = inject(NewRecords);
 

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
-import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlaceFactsResult, PlacePathMatches, PlaceTableResult, PreferencesView, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, KinshipView, MemoTableResult, MemoView, SearchAllResult, SearchResult, SharedPasswordView, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
+import { AccessView, AdminAccessView, AdminSystemView, CitationListResult, CitationTableResult, CitationView, DescendantsView, FileTableResult, Language, ListOptionsResult, PedigreeView, PersonListResult, PersonMapResult, PersonMergePreview, PersonView, PhotoChoicesResult, PlacePageView, PlaceFactsResult, PlaceMapResult, PlacePathMatches, PlaceTableResult, PreferencesView, RepositoryPageView, RepositoryTableResult, IssueCounts, IssueListResult, KinshipView, MemoTableResult, MemoView, SearchAllResult, SearchResult, SharedPasswordView, SiteView, SourcePageView, SourceTableResult, SurnameOptionsResult, TreeSiblingsView, UserTableResult } from './models';
 
 /** The address of a file's small thumbnail, a WebP the server makes for a JPEG, PNG or WebP image. */
 export function thumbnailUrl(mediaId: string): string {
@@ -35,6 +35,11 @@ export class ApiService {
 
   person(personId: string): Observable<PersonView> {
     return this.http.get<PersonView>(`/api/persons/${personId}`);
+  }
+
+  /** The person's facts that can be drawn on a map. */
+  personMap(personId: string): Observable<PersonMapResult> {
+    return this.http.get<PersonMapResult>(`/api/persons/${personId}/map`);
   }
 
   /** How the other person is related to the person. */
@@ -161,6 +166,11 @@ export class ApiService {
     return this.http.get<ListOptionsResult>('/api/places/list/parents', { params });
   }
 
+  /** The places to draw on the map of all places; `params` are the filters, none of them required. */
+  placesMap(params: Record<string, string | string[]>): Observable<PlaceMapResult> {
+    return this.http.get<PlaceMapResult>('/api/places/map', { params });
+  }
+
   /** One page of the sources list. */
   listSources(params: Record<string, string | string[]>): Observable<SourceTableResult> {
     return this.http.get<SourceTableResult>('/api/sources/list', { params });
@@ -243,7 +253,7 @@ export class ApiService {
     return this.http.get<SharedPasswordView[]>('/api/admin/shared-passwords');
   }
 
-  /** The site's name, which anyone may ask. */
+  /** The site's name and how maps are drawn, which anyone may ask. */
   site(): Observable<SiteView> {
     return this.http.get<SiteView>('/api/site');
   }

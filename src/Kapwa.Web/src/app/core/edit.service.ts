@@ -8,6 +8,8 @@ import {
   CitationSaveRequest,
   FactEdit,
   LivingPeopleSettingsView,
+  MapSettingsView,
+  MapsView,
   NewAssociation,
   NewCitedFact,
   NewCitedRelationship,
@@ -108,6 +110,14 @@ export class EditService {
   /** Sets the site's name, or with null unsets it so the default shows. An admin only. */
   setSiteName(siteName: string | null): Observable<void> {
     return this.http.put<void>('/api/admin/system', { siteName });
+  }
+
+  /**
+   * Sets whether pages show maps and the styles to draw them with, and answers how maps are drawn from now on. An admin
+   * only; refused when on with no light style.
+   */
+  setMaps(settings: MapSettingsView): Observable<MapsView> {
+    return this.http.put<MapsView>('/api/admin/system/maps', settings);
   }
 
   /**

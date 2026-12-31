@@ -5,19 +5,26 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { expect, vi } from 'vitest';
 import { routes } from '../app.routes';
+import { AdminMapsView } from '../core/models';
 import { Site } from '../core/site';
 import { confirmDialog, dialogDrawn, findButton, hostConfirmations, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
+
+const openFreeMap = {
+  openFreeMapLightStyleUrl: 'https://tiles.openfreemap.org/styles/positron',
+  openFreeMapDarkStyleUrl: 'https://tiles.openfreemap.org/styles/dark',
+};
+const noMaps: AdminMapsView = { enabled: false, lightStyleUrl: null, darkStyleUrl: null, styleUrlMax: 500, ...openFreeMap, defaults: { enabled: false, lightStyleUrl: null, darkStyleUrl: null } };
 
 describe('SystemPage', () => {
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
   let root: HTMLElement;
 
-  async function open(siteName: string | null): Promise<void> {
+  async function open(siteName: string | null, maps: AdminMapsView = noMaps): Promise<void> {
     const navigation = harness.navigateByUrl('/admin/system');
     (await pendingRequest(http, '/api/auth/me')).flush({ userId: 'u1', userName: 'owner', role: 'admin' });
-    (await pendingRequest(http, '/api/admin/system')).flush({ siteName, defaultSiteName: 'Kapwa', siteNameMax: 60 });
+    (await pendingRequest(http, '/api/admin/system')).flush({ siteName, defaultSiteName: 'Kapwa', siteNameMax: 60, maps });
     await navigation;
     harness.detectChanges();
     root = harness.routeNativeElement as HTMLElement;
@@ -29,6 +36,25 @@ describe('SystemPage', () => {
 
   function type(text: string): void {
     const input = field();
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+  }
+
+  function mapsForm(): HTMLElement {
+    return root.querySelector<HTMLElement>('form[aria-labelledby="maps-heading"]')!;
+  }
+
+  function mapsSwitch(): HTMLElement {
+    return mapsForm().querySelector<HTMLElement>('[role="switch"]')!;
+  }
+
+  function styleField(theme: 'light' | 'dark'): HTMLInputElement {
+    return mapsForm().querySelector<HTMLInputElement>(`#map-${theme}-style`)!;
+  }
+
+  function typeStyle(theme: 'light' | 'dark', text: string): void {
+    const input = styleField(theme);
     input.value = text;
     input.dispatchEvent(new Event('input'));
     harness.detectChanges();
@@ -180,9 +206,142 @@ describe('SystemPage', () => {
     harness.detectChanges();
     expect(root.querySelector('[role="alert"]')).toBeNull();
 
-    (await pendingRequest(http, '/api/admin/system')).flush({ siteName: 'Reyes', defaultSiteName: 'Kapwa', siteNameMax: 60 });
+    (await pendingRequest(http, '/api/admin/system')).flush({ siteName: 'Reyes', defaultSiteName: 'Kapwa', siteNameMax: 60, maps: noMaps });
     harness.detectChanges();
     expect(field().value).toBe('Reyes');
     expect(findButton(root, 'Save')!.disabled).toBe(true);
+  });
+
+  it('enables maps with OpenFreeMap preset and updates Site signal', async () => {
+    await open('Reyes');
+    expect(mapsSwitch().getAttribute('aria-checked')).toBe('false');
+    expect(findButton(mapsForm(), 'Save')!.disabled).toBe(true);
+    // What visitors' browsers send is said before anything is turned on.
+    expect(mapsForm().textContent).toContain('tiles.openfreemap.org');
+
+    findButton(mapsForm(), 'Use OpenFreeMap')!.click();
+    harness.detectChanges();
+    expect(mapsSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(styleField('light').value).toBe(openFreeMap.openFreeMapLightStyleUrl);
+    expect(styleField('dark').value).toBe(openFreeMap.openFreeMapDarkStyleUrl);
+    expect(TestBed.inject(Site).maps().enabled).toBe(false);
+
+    findButton(mapsForm(), 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/system/maps');
+    const styles = { lightStyleUrl: openFreeMap.openFreeMapLightStyleUrl, darkStyleUrl: openFreeMap.openFreeMapDarkStyleUrl };
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ enabled: true, ...styles });
+    put.flush({ enabled: true, ...styles });
+    harness.detectChanges();
+
+    expect(mapsForm().textContent).toContain('Saved');
+    expect(TestBed.inject(Site).maps()).toEqual({ enabled: true, ...styles });
+    // The site name is saved apart.
+    expect(field().value).toBe('Reyes');
+    http.expectNone('/api/admin/system');
+  });
+
+  it('asks for a light style before maps can be turned on, and shows it in the dark theme when there is no dark one', async () => {
+    await open(null);
+    mapsSwitch().click();
+    harness.detectChanges();
+    expect(mapsForm().querySelector('[role="alert"]')?.textContent).toContain('Enter a light style URL');
+    expect(findButton(mapsForm(), 'Save')!.disabled).toBe(true);
+
+    typeStyle('light', ' /styles/local.json ');
+    expect(mapsForm().querySelector('[role="alert"]')).toBeNull();
+    findButton(mapsForm(), 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/system/maps');
+    expect(put.request.body).toEqual({ enabled: true, lightStyleUrl: '/styles/local.json', darkStyleUrl: null });
+    // The server says what pages show from now on, the light style standing in for the dark one.
+    put.flush({ enabled: true, lightStyleUrl: '/styles/local.json', darkStyleUrl: '/styles/local.json' });
+    harness.detectChanges();
+
+    expect(styleField('light').value).toBe('/styles/local.json');
+    expect(TestBed.inject(Site).maps()).toEqual({
+      enabled: true,
+      lightStyleUrl: '/styles/local.json',
+      darkStyleUrl: '/styles/local.json',
+    });
+  });
+
+  it('gives pages no styles once maps are turned off, and keeps them in the form', async () => {
+    await open(null, { ...noMaps, enabled: true, lightStyleUrl: '/styles/light.json' });
+    mapsSwitch().click();
+    harness.detectChanges();
+    findButton(mapsForm(), 'Save')!.click();
+    const put = await pendingRequest(http, '/api/admin/system/maps');
+    expect(put.request.body).toEqual({ enabled: false, lightStyleUrl: '/styles/light.json', darkStyleUrl: null });
+    put.flush({ enabled: false, lightStyleUrl: null, darkStyleUrl: null });
+    harness.detectChanges();
+
+    expect(styleField('light').value).toBe('/styles/light.json');
+    expect(TestBed.inject(Site).maps()).toEqual({ enabled: false, lightStyleUrl: null, darkStyleUrl: null });
+  });
+
+  it('shows why the maps were refused, and Discard brings back what was saved without touching the site name', async () => {
+    await open(null, { ...noMaps, enabled: true, lightStyleUrl: '/styles/light.json' });
+    type('Reyes');
+    typeStyle('light', 'maps.example/light.json');
+    findButton(mapsForm(), 'Save')!.click();
+    (await pendingRequest(http, '/api/admin/system/maps')).flush(
+      { code: 'invalid_value', message: 'A map style URL must start with https://.' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    harness.detectChanges();
+    expect(mapsForm().querySelector('[hlmAlert]')?.textContent).toContain('must start with https://');
+    expect(styleField('light').value).toBe('maps.example/light.json');
+
+    findButton(mapsForm(), 'Discard')!.click();
+    harness.detectChanges();
+    expect(styleField('light').value).toBe('/styles/light.json');
+    expect(mapsForm().querySelector('[hlmAlert]')).toBeNull();
+    expect(field().value).toBe('Reyes');
+  });
+
+  it('warns before navigating away with unsaved maps', async () => {
+    await open(null);
+    typeStyle('light', '/styles/light.json');
+
+    const blocked = TestBed.inject(Router).navigateByUrl('/admin/access');
+    await dialogDrawn(confirmDialog);
+    findButton(document.body.querySelector(confirmDialog)!, 'Cancel')!.click();
+    expect(await blocked).toBe(false);
+  });
+
+  function stylesShown(): boolean {
+    return mapsForm().querySelector('hlm-collapsible-content')!.getAttribute('data-state') === 'open';
+  }
+
+  it('keeps the style URLs folded away until they are asked for', async () => {
+    await open(null, { ...noMaps, enabled: true, lightStyleUrl: openFreeMap.openFreeMapLightStyleUrl });
+    expect(stylesShown()).toBe(false);
+    findButton(mapsForm(), 'Custom styles')!.click();
+    harness.detectChanges();
+    expect(stylesShown()).toBe(true);
+  });
+
+  it('shows the style URLs from the start when an admin set their own', async () => {
+    await open(null, { ...noMaps, enabled: true, lightStyleUrl: '/styles/light.json' });
+    expect(stylesShown()).toBe(true);
+  });
+
+  it('opens the style URLs when maps are turned on without one', async () => {
+    await open(null);
+    expect(stylesShown()).toBe(false);
+    mapsSwitch().click();
+    harness.detectChanges();
+    expect(stylesShown()).toBe(true);
+  });
+
+  it('stages the defaults on Reset to defaults, which shows only while the maps differ from them', async () => {
+    await open(null, { ...noMaps, enabled: true, lightStyleUrl: '/styles/light.json' });
+    findButton(mapsForm(), 'Reset to defaults')!.click();
+    harness.detectChanges();
+    expect(mapsSwitch().getAttribute('aria-checked')).toBe('false');
+    expect(styleField('light').value).toBe('');
+    expect(mapsForm().textContent).toContain('Unsaved changes');
+    expect(findButton(mapsForm(), 'Reset to defaults')).toBeUndefined();
+    http.expectNone('/api/admin/system/maps');
   });
 });

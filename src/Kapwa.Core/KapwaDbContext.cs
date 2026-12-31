@@ -373,6 +373,14 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             place.Property(p => p.Name).HasMaxLength(TextLimits.Short);
             place.HasOne<Place>().WithMany().HasForeignKey(p => p.ParentPlaceId).OnDelete(DeleteBehavior.Restrict);
             place.HasOne<Place>().WithMany().HasForeignKey(p => p.MergedIntoPlaceId).OnDelete(DeleteBehavior.Restrict);
+            place.Property(p => p.Latitude).HasPrecision(9, 6);
+            place.Property(p => p.Longitude).HasPrecision(9, 6);
+            place.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Places_CoordinatesWhole", "(\"Latitude\" IS NULL) = (\"Longitude\" IS NULL)");
+                t.HasCheckConstraint("CK_Places_LatitudeRange", "\"Latitude\" IS NULL OR (\"Latitude\" >= -90 AND \"Latitude\" <= 90)");
+                t.HasCheckConstraint("CK_Places_LongitudeRange", "\"Longitude\" IS NULL OR (\"Longitude\" >= -180 AND \"Longitude\" <= 180)");
+            });
         });
 
         ConfigureTreeRecord<PlaceName>(modelBuilder, name =>

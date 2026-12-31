@@ -16,6 +16,7 @@ export function personView(id: string, name: string, overrides: Partial<PersonVi
     namedIn: [],
     couples: [],
     associations: [],
+    masked: false,
     ...overrides,
   };
 }

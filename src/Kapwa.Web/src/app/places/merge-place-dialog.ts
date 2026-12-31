@@ -6,16 +6,17 @@ import { catchError, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
 import { EditService } from '../core/edit.service';
-import { PlacePageView } from '../core/models';
+import { Coordinates, PlacePageView } from '../core/models';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { PlaceChoice } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { SaveState } from '../edit/save-state';
+import { coordinatesText } from './coordinates';
 import { countText } from './place-lines';
 import { HlmItemImports } from '@spartan-ng/helm/item';
 
-export interface MergePlaceContext {
+export interface MergePlaceContext extends Coordinates {
   placeId: string;
   name: string;
   alternativeNames: string[];
@@ -61,6 +62,9 @@ export function namesThatMove(name: string, alternativeNames: string[], kept: { 
               <p hlmItemDescription class="moves">{{ moves() }}</p>
             </div>
           </div>
+          @if (coordinatesNotice(); as notice) {
+            <div hlmAlert class="coordinates"><p hlmAlertDescription>{{ notice }}</p></div>
+          }
         }
       }
     </app-edit-dialog-shell>
@@ -91,6 +95,20 @@ export class MergePlaceDialog implements EditDialog {
     }
     const names = namesThatMove(this.context.name, this.context.alternativeNames, place.untrusted);
     return `Moves ${countText(this.context.factCount, 'fact')}, ${countText(this.context.childCount, 'place')} and ${countText(names.length, 'name')}`;
+  });
+  /** What the merge does with this place's coordinates, or null when it has none or both places have the same. */
+  protected readonly coordinatesNotice = computed(() => {
+    const place = this.kept();
+    const ours = coordinatesText(this.context);
+    if (!place || !ours) {
+      return null;
+    }
+    const { name } = place.untrusted;
+    const theirs = coordinatesText(place);
+    if (!theirs) {
+      return `${name} has no coordinates and gets ${ours}.`;
+    }
+    return theirs === ours ? null : `${name} keeps its coordinates, ${theirs}. Those of ${this.context.name}, ${ours}, are dropped.`;
   });
 
   constructor() {

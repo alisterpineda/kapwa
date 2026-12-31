@@ -107,6 +107,53 @@ public class PlaceListTests(PostgresFixture postgres)
         Assert.Equal(1, maribojocPublic.GetProperty("personCount").GetInt32());
     }
 
+    [Fact]
+    public async Task Coordinates_filter_respects_presence_and_masked_visibility()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+        Seed seed = await SeedAsync(factory, admin, ct);
+
+        // Bohol has no fact of its own, only Al's death in Maribojoc below it. The house holds a living person's birth and nothing else.
+        Guid house;
+        Guid empty;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            Actor actor = new(admin.Id, admin.UserName!, "test");
+            PlaceService places = scope.ServiceProvider.GetRequiredService<PlaceService>();
+            TestCreates creates = new(scope.ServiceProvider);
+            await places.PatchAsync(actor, seed.Bohol, new PlacePatch(Latitude: 9.85m, Longitude: 124.14m), ct);
+            house = (await places.CreateAsync(actor, new NewPlace("House", seed.Maribojoc, Latitude: 9.74m, Longitude: 123.84m), ct)).PlaceId;
+            empty = (await places.CreateAsync(actor, new NewPlace("Empty", Latitude: 1m, Longitude: 2m), ct)).PlaceId;
+            Guid lia = (await creates.PersonAsync(actor, new NewPerson("Lia Reyes", "female", [new NewNamePart("given", "Lia")]), ct)).PersonId;
+            await creates.FactAsync(actor, new NewFact("birth", [new NewFactParticipant(lia, "child")], Date: "2001", PlaceId: house), ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(adminWeb, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("masked"), Audience("masked"), ct)).StatusCode);
+
+        async Task AssertListAsync(HttpClient web, Guid[] has, Guid[] none)
+        {
+            Assert.Equal(has, await IdsAsync(web, "sort=name&coordinates=has", ct));
+            Assert.Equal(none, await IdsAsync(web, "sort=name&coordinates=none", ct));
+            JsonElement all = await WebTestClient.GetOkAsync(web, "/api/places/list?sort=name", ct);
+            Assert.Equal(has, all.GetProperty("results").EnumerateArray().Where(r => r.GetProperty("hasCoordinates").GetBoolean()).Select(r => r.GetProperty("id").GetGuid()));
+        }
+
+        await AssertListAsync(adminWeb, [seed.Bohol, empty, house], [seed.Maribojoc, seed.Philippines]);
+        await AssertListAsync(anonymous, [seed.Bohol], [empty, house, seed.Maribojoc, seed.Philippines]);
+        Assert.Equal(["Philippines:1"], await OptionsAsync(anonymous, "coordinates=has", ct));
+        Assert.Equal(HttpStatusCode.BadRequest, (await adminWeb.GetAsync("/api/places/list?coordinates=yes", ct)).StatusCode);
+
+        // Seen in full, living people hide no coordinates.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(adminWeb, Audience("visible"), Audience("visible"), ct)).StatusCode);
+        await AssertListAsync(anonymous, [seed.Bohol, empty, house], [seed.Maribojoc, seed.Philippines]);
+    }
+
     private sealed record Seed(Guid Philippines, Guid Bohol, Guid Maribojoc);
 
     private static async Task<Seed> SeedAsync(KapwaApiFactory factory, User editor, CancellationToken ct)

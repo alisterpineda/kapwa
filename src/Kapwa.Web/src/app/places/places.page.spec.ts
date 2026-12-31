@@ -1,4 +1,6 @@
+import { TestBed } from '@angular/core/testing';
 import { PlaceTableItem, PlaceTableResult } from '../core/models';
+import { Site } from '../core/site';
 import { clearOverlays, findButton, openMenuFrom, typeInto } from '../testing/dialog';
 import { address, openListPage } from '../testing/list-page';
 import { placesColumnsKey } from './places.page';
@@ -9,6 +11,7 @@ const place = (id: string, name: string, more: Partial<PlaceTableItem> = {}): Pl
   factCount: 3,
   personCount: 2,
   childCount: 1,
+  hasCoordinates: false,
   addedAt: '2026-12-01T10:00:00Z',
   untrusted: { name, parentPath: 'Bohol, Philippines', writtenAs: null },
   ...more,
@@ -61,5 +64,22 @@ describe('PlacesPage', () => {
     findButton(document.body, 'Added')!.click();
     harness.detectChanges();
     expect(headers(root)).toContain('Added');
+  });
+
+  it('filters by whether a place has coordinates', async () => {
+    const { root, answer } = await openPlacesPage('/places?coordinates=none');
+    expect(await answer(page([place('pl1', 'Maribojoc')]))).toEqual({ coordinates: 'none', pageSize: '50' });
+    expect(findButton(root, 'Coordinates has none')).toBeDefined();
+  });
+
+  it('leads to the map only while maps are on', async () => {
+    const { harness, root, answer } = await openPlacesPage('/places');
+    await answer(page([place('pl1', 'Maribojoc')]));
+    expect(root.querySelector('a[href="/places/map"]')).toBeNull();
+
+    TestBed.inject(Site).maps.set({ enabled: true, lightStyleUrl: '/light.json', darkStyleUrl: '/light.json' });
+    harness.detectChanges();
+    expect(root.querySelector('a[href="/places/map"]')!.textContent!.trim()).toBe('Map');
+    expect(root.querySelector('a[aria-current="page"]')!.textContent!.trim()).toBe('List');
   });
 });

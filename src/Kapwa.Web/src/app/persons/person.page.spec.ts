@@ -14,6 +14,7 @@ import { PhotoImaging } from './photo-imaging';
 import { answerRecordIssues, expectRecordIssues, issueView, namingPeople } from '../testing/issue';
 import { signInAs } from '../testing/session';
 import { SessionService } from '../core/session.service';
+import { Site } from '../core/site';
 import { answerLinkedMemos, memoItem as memo } from '../testing/memo';
 import { missingRecordNotice } from '../testing/missing-record';
 import { choosePersonOption, personHit, personOptions, pickPerson, searchPeople } from '../testing/person-picker';
@@ -106,6 +107,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
     ],
     couples: [],
     associations: [],
+    masked: false,
     ...overrides,
   };
 }
@@ -329,6 +331,24 @@ describe('PersonPage', () => {
     const link = Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Relationship')!;
     expect(link?.getAttribute('href')).toBe('/persons/p1/relationship');
     expect(textOf(link.previousElementSibling!)).toBe('Tree');
+  });
+
+  it('leads to the map of the person from the header while maps are on, unless the person is masked', async () => {
+    const el = await open(person());
+    const mapLink = () => Array.from(el.querySelectorAll('header a')).find((a) => textOf(a) === 'Map');
+    expect(mapLink()).toBeUndefined();
+
+    TestBed.inject(Site).maps.set({ enabled: true, lightStyleUrl: '/light.json', darkStyleUrl: '/dark.json' });
+    harness.detectChanges();
+    expect(mapLink()!.getAttribute('href')).toBe('/persons/p1/map');
+  });
+
+  it('leads to no map of a masked person', async () => {
+    TestBed.inject(Site).maps.set({ enabled: true, lightStyleUrl: '/light.json', darkStyleUrl: '/dark.json' });
+    const el = await open(person({ masked: true, facts: [] }));
+    const links = Array.from(el.querySelectorAll('header a'), (a) => textOf(a));
+    expect(links).toContain('Tree');
+    expect(links).not.toContain('Map');
   });
 
   /** Waits for the page's read of how the person shown is related to p9, whom the user has said they are. */

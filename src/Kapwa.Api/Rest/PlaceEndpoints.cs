@@ -17,11 +17,13 @@ public static class PlaceEndpoints
         app.MapDelete("/api/places/{placeId:guid}", DeleteAsync).RequireTreeWrite();
         app.MapPost("/api/places/{placeId:guid}/merge", MergeAsync).RequireTreeWrite();
         app.MapGet("/api/places/match", MatchAsync).RequireTreeRead();
+        app.MapGet("/api/places/map", MapAsync).RequireTreeRead();
         app.MapPost("/api/places/path", CreatePathAsync).RequireTreeWrite();
         return app;
     }
 
-    public sealed record PlaceDetails(string Name, Guid? ParentPlaceId = null, IReadOnlyList<string>? AlternativeNames = null, string? Notes = null);
+    public sealed record PlaceDetails(
+        string Name, Guid? ParentPlaceId = null, IReadOnlyList<string>? AlternativeNames = null, string? Notes = null, decimal? Latitude = null, decimal? Longitude = null);
 
     // New places to create one inside the next, the first inside the parent given or at the top.
     public sealed record PlacePath(IReadOnlyList<string> Names, Guid? ParentPlaceId = null);
@@ -59,13 +61,13 @@ public static class PlaceEndpoints
     private static async Task<IResult> CreateAsync(ClaimsPrincipal user, PlaceService places, PlaceDetails details, CancellationToken ct)
     {
         CreatePlaceResult created = await places.CreateAsync(
-            ActorClaims.ToWebActor(user), new NewPlace(details.Name, details.ParentPlaceId, details.AlternativeNames, details.Notes), ct);
+            ActorClaims.ToWebActor(user), new NewPlace(details.Name, details.ParentPlaceId, details.AlternativeNames, details.Notes, details.Latitude, details.Longitude), ct);
         return Results.Ok(new { id = created.PlaceId });
     }
 
     private static async Task<IResult> UpdateAsync(ClaimsPrincipal user, PlaceService places, Guid placeId, PlaceDetails details, CancellationToken ct)
     {
-        await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, details.AlternativeNames, details.Notes, ct);
+        await places.UpdateAsync(ActorClaims.ToWebActor(user), placeId, details.Name, details.ParentPlaceId, details.AlternativeNames, details.Notes, details.Latitude, details.Longitude, ct);
         return Results.NoContent();
     }
 
@@ -85,6 +87,12 @@ public static class PlaceEndpoints
     private static async Task<IResult> MatchAsync(ClaimsPrincipal user, PlaceService places, string? q, CancellationToken ct)
     {
         return Results.Ok(await places.MatchPathAsync(ActorClaims.ToReadActor(user), q ?? "", ct));
+    }
+
+    // The places to draw on a map of the whole tree, with how many of the facts the query keeps are at each.
+    private static async Task<IResult> MapAsync(ClaimsPrincipal user, PlaceMapService map, HttpRequest request, CancellationToken ct)
+    {
+        return Results.Ok(await map.GetAsync(ActorClaims.ToReadActor(user), PlaceMapQuery.Parse(ListParameters.Of(request)), ct));
     }
 
     private static async Task<IResult> CreatePathAsync(ClaimsPrincipal user, PlaceService places, PlacePath path, CancellationToken ct)

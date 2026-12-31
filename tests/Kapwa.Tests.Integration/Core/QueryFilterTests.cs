@@ -79,7 +79,7 @@ public class QueryFilterTests(PostgresFixture postgres)
             bool isSearchTextRefresh = Path.GetFullPath(file) == Path.GetFullPath(searchTextRefresh);
             foreach (BypassFinding finding in UnauditedWriteScanner.Scan(File.ReadAllText(file)))
             {
-                // The advisory locks and the recursive query of the places below one are raw SQL that writes nothing.
+                // The advisory locks and the recursive queries of the places below or above others are raw SQL that writes nothing.
                 if ((isRecordLocks || isPlaceBranches) && finding.Kind == BypassKind.RawSql)
                 {
                     continue;

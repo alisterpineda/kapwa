@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCamera, lucideExternalLink, lucidePlus, lucideTreeDeciduous, lucideWaypoints } from '@ng-icons/lucide';
+import { lucideCamera, lucideExternalLink, lucideMap, lucidePlus, lucideTreeDeciduous, lucideWaypoints } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject, map, of } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
@@ -17,6 +17,7 @@ import { EditService, writeMessage } from '../core/edit.service';
 import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, MemoTableItem } from '../core/models';
 import { isDeadByOwnFacts, label } from '../core/labels';
 import { SessionService } from '../core/session.service';
+import { Site } from '../core/site';
 import { Toasts } from '../core/toasts';
 import { loadMergeableByRoute, loadOn, namePageWhenLoaded, readyValue, scrollToFragmentWhenReady } from '../core/route-load';
 import { LoadFailed } from '../core/load-failed';
@@ -49,11 +50,12 @@ import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
   imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RecordActions, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
-  providers: [provideIcons({ lucideCamera, lucideExternalLink, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
+  providers: [provideIcons({ lucideCamera, lucideExternalLink, lucideMap, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {
   protected readonly session = inject(SessionService);
+  protected readonly site = inject(Site);
   private readonly api = inject(ApiService);
   private readonly edits = inject(EditService);
   private readonly dialogs = inject(HlmDialogService);

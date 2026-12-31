@@ -471,7 +471,7 @@ public class EvidenceService(TreeWriter writer, TreeWrites writes, KapwaDbContex
             (Guid?, string) key = (parent, TextNormalizer.Normalize(name));
             if (!created.TryGetValue(key, out Guid placeId))
             {
-                placeId = await writes.CreatePlaceAsync(name, parent, null, ct);
+                placeId = await writes.CreatePlaceAsync(name, parent, null, null, null, ct);
                 created[key] = placeId;
             }
 

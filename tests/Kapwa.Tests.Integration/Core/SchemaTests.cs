@@ -57,6 +57,35 @@ public class SchemaTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Place_coordinates_require_a_valid_pair_at_the_database_level()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+
+        Place lyon = new() { Name = "Lyon", Latitude = 45.764000m, Longitude = 4.835700m, CreatedAt = now };
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            db.Places.AddRange(lyon, new Place { Name = "Nowhere", CreatedAt = now });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            Place stored = await db.Places.SingleAsync(p => p.Id == lyon.Id, ct);
+            Assert.Equal((45.764000m, 4.835700m), (stored.Latitude, stored.Longitude));
+        }
+
+        foreach ((decimal? latitude, decimal? longitude) in new (decimal?, decimal?)[] { (45m, null), (null, 4m), (91m, 0m), (-91m, 0m), (0m, 181m), (0m, -181m) })
+        {
+            await using KapwaDbContext db = database.CreateDbContext();
+            db.Places.Add(new Place { Name = "Refused", Latitude = latitude, Longitude = longitude, CreatedAt = now });
+            DbUpdateException refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+            Assert.Equal(PostgresErrorCodes.CheckViolation, Assert.IsType<PostgresException>(refused.InnerException).SqlState);
+        }
+    }
+
+    [Fact]
     public async Task Holdings_and_repositories_each_have_a_nullable_url_column()
     {
         TestDatabase database = await postgres.CreateMigratedDatabaseAsync();

@@ -314,6 +314,7 @@ public class MaskingReadProjection : IReadProjection
                 .Select(a => a with { Citations = [], Untrusted = a.Untrusted with { Notes = null } })],
             Photo = null,
             Untrusted = new UntrustedPersonText(null),
+            Masked = true,
         };
     }
 

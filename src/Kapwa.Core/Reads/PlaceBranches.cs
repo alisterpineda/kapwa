@@ -29,4 +29,20 @@ internal static class PlaceBranches
             )
             SELECT "PlaceId", "ChildId" FROM below
             """);
+
+    // The live places among those given and every live place above one of them, each once, which also ends the walk at a stored cycle.
+    public static IQueryable<Guid> AtOrAbove(KapwaDbContext db, Guid[] placeIds) =>
+        db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE above AS (
+                SELECT p."Id", p."ParentPlaceId"
+                FROM "Places" p
+                WHERE p."Id" = ANY ({placeIds}) AND p."DeletedAt" IS NULL
+                UNION
+                SELECT p."Id", p."ParentPlaceId"
+                FROM "Places" p
+                JOIN above a ON p."Id" = a."ParentPlaceId"
+                WHERE p."DeletedAt" IS NULL
+            )
+            SELECT "Id" AS "Value" FROM above
+            """);
 }

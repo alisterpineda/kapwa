@@ -1139,6 +1139,14 @@ namespace Kapwa.Core.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
                     b.Property<Guid?>("MergedIntoPlaceId")
                         .HasColumnType("uuid");
 
@@ -1169,7 +1177,14 @@ namespace Kapwa.Core.Migrations
 
                     b.HasIndex("ParentPlaceId");
 
-                    b.ToTable("Places");
+                    b.ToTable("Places", t =>
+                        {
+                            t.HasCheckConstraint("CK_Places_CoordinatesWhole", "(\"Latitude\" IS NULL) = (\"Longitude\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Places_LatitudeRange", "\"Latitude\" IS NULL OR (\"Latitude\" >= -90 AND \"Latitude\" <= 90)");
+
+                            t.HasCheckConstraint("CK_Places_LongitudeRange", "\"Longitude\" IS NULL OR (\"Longitude\" >= -180 AND \"Longitude\" <= 180)");
+                        });
                 });
 
             modelBuilder.Entity("Kapwa.Core.Model.PlaceName", b =>

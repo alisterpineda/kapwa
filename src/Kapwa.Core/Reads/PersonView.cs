@@ -1,6 +1,7 @@
 namespace Kapwa.Core.Reads;
 
-public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<AssociationView> Associations, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null);
+// Masked says that the reader is given only the name, sex and family ties of the person, as one shown as living.
+public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<AssociationView> Associations, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null, bool Masked = false);
 
 public sealed record UntrustedPersonText(string? Notes);
 

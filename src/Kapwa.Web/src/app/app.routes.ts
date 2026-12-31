@@ -38,6 +38,12 @@ const pages: Routes = [
     data: { trail: { record: 'personId', view: 'Tree' } satisfies Trail, wide: true },
   },
   {
+    path: 'persons/:personId/map',
+    loadComponent: () => import('./persons/person-map.page').then((m) => m.PersonMapPage),
+    canActivate: [readGuard],
+    data: { trail: { record: 'personId', view: 'Map' } satisfies Trail, wide: true },
+  },
+  {
     path: 'persons/:personId/merge',
     loadComponent: () => import('./persons/merge-person.page').then((m) => m.MergePersonPage),
     canActivate: [editGuard],
@@ -70,6 +76,13 @@ const pages: Routes = [
     path: 'places',
     loadComponent: () => import('./places/places.page').then((m) => m.PlacesPage),
     canActivate: [readGuard],
+  },
+  // Before the place's own page, whose path it matches too.
+  {
+    path: 'places/map',
+    loadComponent: () => import('./places/places-map.page').then((m) => m.PlacesMapPage),
+    canActivate: [readGuard],
+    data: { trail: { page: 'Places map' } satisfies Trail, wide: true },
   },
   {
     path: 'places/:placeId',

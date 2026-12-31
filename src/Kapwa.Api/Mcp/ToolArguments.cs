@@ -45,7 +45,7 @@ public static class ToolArguments
     private static void Check(JsonElement schema, JsonElement value, string path, List<string> problems)
     {
         string type = TypeOf(schema);
-        if (value.ValueKind == JsonValueKind.Null && (AllowsNull(schema) || !(type is "integer" or "boolean" || IsId(schema))))
+        if (value.ValueKind == JsonValueKind.Null && (AllowsNull(schema) || !(type is "integer" or "number" or "boolean" || IsId(schema))))
         {
             return;
         }
@@ -102,6 +102,7 @@ public static class ToolArguments
         "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
         "integer" => (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out _))
             || (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)),
+        "number" => value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out _),
         "string" => value.ValueKind == JsonValueKind.String && (!IsId(schema) || value.TryGetGuid(out _)),
         _ => true,
     };
@@ -127,6 +128,7 @@ public static class ToolArguments
             "string" when IsId(given) => "an ID, a UUID",
             "string" => "a string",
             "integer" => "a whole number",
+            "number" => "a number",
             "boolean" => "true or false",
             _ => "a value",
         };

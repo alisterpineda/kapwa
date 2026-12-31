@@ -23,7 +23,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         List<Fact> facts = await ReadQueries.InPlaceOrder(db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId), descending: false).ToListAsync(ct);
         IReadOnlyList<FactView> factViews = await ReadQueries.FactViewsAsync(db, facts, ct);
 
-        return projection.Project(read.Rules, new PlaceWithFactsView(read.Place.Id, read.Place.Version, read.Text, read.Ancestors, read.Children, read.Totals.FactCount, factViews, read.Totals.PersonCount, read.Totals.CitationCount));
+        return projection.Project(read.Rules, new PlaceWithFactsView(read.Place.Id, read.Place.Version, read.Text, read.Latitude, read.Longitude, read.Ancestors, read.Children, read.Totals.FactCount, factViews, read.Totals.PersonCount, read.Totals.CitationCount));
     }
 
     // The place as its page reads it, without its facts and with the totals that include the places inside it. Null when
@@ -37,7 +37,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
 
         PlaceTotals withPlacesWithin = await CountAsync(VisibleFacts(ReadQueries.FactsWithin(db, placeId), read.MaskedIds), ct);
 
-        return projection.Project(read.Rules, new PlacePageView(read.Place.Id, read.Place.Version, read.Text, read.Ancestors, read.Children, read.Totals.FactCount, read.Totals.PersonCount, read.Totals.CitationCount, withPlacesWithin));
+        return projection.Project(read.Rules, new PlacePageView(read.Place.Id, read.Place.Version, read.Text, read.Latitude, read.Longitude, read.Ancestors, read.Children, read.Totals.FactCount, read.Totals.PersonCount, read.Totals.CitationCount, withPlacesWithin));
     }
 
     // What both reads of a place share: its names, the places above and directly inside it, and the counts at exactly it.
@@ -75,12 +75,22 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             .GroupBy(x => x.ChildId)
             .Select(g => new { ChildId = g.Key, Count = g.Select(x => x.PersonId).Distinct().Count() })
             .ToDictionaryAsync(g => g.ChildId, g => g.Count, ct);
-        List<PlaceChildView> children = childPlaces
-            .Select(p => new PlaceChildView(p.Id, p.ParentPlaceId, new UntrustedPlaceName(p.Name), childFactCounts.GetValueOrDefault(p.Id), childPersonCounts.GetValueOrDefault(p.Id)))
-            .ToList();
         PlaceTotals totals = await CountAsync(VisibleFacts(db.Facts.AsNoTracking().Where(f => f.PlaceId == placeId), maskedIds), ct);
 
-        return new PlaceRead(place, rules, maskedIds, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), ancestors, children, totals);
+        Guid[]? locatedIds = await ReadQueries.LocatedPlaceIdsAsync(db, rules, ReadQueries.FactsWithin(db, placeId), ct);
+        bool Located(Guid id) => locatedIds?.Contains(id) ?? true;
+        List<PlaceChildView> children = childPlaces
+            .Select(p =>
+            {
+                bool located = Located(p.Id);
+                return new PlaceChildView(
+                    p.Id, p.ParentPlaceId, new UntrustedPlaceName(p.Name), located ? p.Latitude : null, located ? p.Longitude : null, childFactCounts.GetValueOrDefault(p.Id), childPersonCounts.GetValueOrDefault(p.Id));
+            })
+            .ToList();
+        bool placeLocated = Located(placeId);
+
+        return new PlaceRead(
+            place, rules, maskedIds, new UntrustedPlaceText(place.Name, alternativeNames, place.Notes), placeLocated ? place.Latitude : null, placeLocated ? place.Longitude : null, ancestors, children, totals);
     }
 
     // The live place a merged place's ID now leads to, or null when the ID is of no merged place.
@@ -111,11 +121,13 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         AudienceRules Rules,
         Guid[] MaskedIds,
         UntrustedPlaceText Text,
+        decimal? Latitude,
+        decimal? Longitude,
         IReadOnlyList<PlaceView> Ancestors,
         IReadOnlyList<PlaceChildView> Children,
         PlaceTotals Totals);
 
-    // Writes one place, inside its parent or at the top, with its other names and notes.
+    // Writes one place, inside its parent or at the top, with its other names, notes and coordinates.
     public async Task<CreatePlaceResult> CreateAsync(Actor actor, NewPlace place, CancellationToken ct)
     {
         if (place is null)
@@ -124,14 +136,17 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
         }
 
         (Guid? batchId, Guid placeId) = await writer.RunAsync(
-            actor, ct => AddNewPlaceAsync(writes, place.Name, place.ParentPlaceId, place.AlternativeNames, place.Notes, ct), ct);
+            actor, ct => AddNewPlaceAsync(writes, place.Name, place.ParentPlaceId, place.AlternativeNames, place.Notes, ct, place.Latitude, place.Longitude), ct);
         return new CreatePlaceResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), placeId);
     }
 
-    // Changes the place's notes when the patch gives them, empties them when Clear lists them and keeps its names and parent.
-    public async Task<UpdateResult> PatchAsync(Actor actor, Guid placeId, NotesPatch patch, CancellationToken ct)
+    // Changes the place's notes and coordinates when the patch gives them, empties those that Clear lists and keeps its names and
+    // parent. Coordinates are given and emptied as a pair.
+    public async Task<UpdateResult> PatchAsync(Actor actor, Guid placeId, PlacePatch patch, CancellationToken ct)
     {
-        HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["notes"]);
+        HashSet<string> clear = PatchValues.Cleared(patch.Clear, ["notes", "coordinates"]);
+        bool movesPin = patch.Latitude is not null || patch.Longitude is not null;
+        bool clearsPin = PatchValues.Cleared("coordinates", movesPin, clear);
         Guid? batchId = await writer.RunAsync(
             actor,
             async ct =>
@@ -144,17 +159,20 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                         : new WriteRejectedException("record_not_found", "The place does not exist.");
                 }
 
-                await writes.UpdatePlaceAsync(placeId, stored.Name, stored.ParentPlaceId, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), ct);
+                (decimal? latitude, decimal? longitude) = movesPin || clearsPin ? (patch.Latitude, patch.Longitude) : (stored.Latitude, stored.Longitude);
+                await writes.UpdatePlaceAsync(
+                    placeId, stored.Name, stored.ParentPlaceId, PatchValues.Overlay("notes", patch.Notes, stored.Notes, clear), latitude, longitude, ct);
             },
             ct);
         return new UpdateResult(batchId, placeId);
     }
 
     // Writes a place, then its other names in the order listed, and answers the place's ID.
-    internal static async Task<Guid> AddNewPlaceAsync(TreeWrites writes, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct)
+    internal static async Task<Guid> AddNewPlaceAsync(
+        TreeWrites writes, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct, decimal? latitude = null, decimal? longitude = null)
     {
         List<string> others = ListedNames(alternativeNames);
-        Guid placeId = await writes.CreatePlaceAsync(name, parentPlaceId, notes, ct);
+        Guid placeId = await writes.CreatePlaceAsync(name, parentPlaceId, notes, latitude, longitude, ct);
         for (int i = 0; i < others.Count; i++)
         {
             await writes.CreatePlaceNameAsync(placeId, others[i], i, ct);
@@ -182,8 +200,8 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     }
 
     // Merges a place into another in one batch: its facts, child places and names move to the one that stays, its main
-    // name joins that one's other names, its notes are added after that one's, and it is deleted with a pointer to it.
-    // A name the one that stays already has is dropped, not copied.
+    // name joins that one's other names, its notes are added after that one's, its coordinates are copied to that one when it
+    // has none, and it is deleted with a pointer to it. A name the one that stays already has is dropped, not copied.
     public async Task MergeAsync(Actor actor, Guid placeId, Guid intoPlaceId, CancellationToken ct)
     {
         await writer.RunAsync(
@@ -239,14 +257,16 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                 }
 
                 string? notes = MergedNotes.Join(into.Notes, place.Notes);
-                if (notes != into.Notes)
+                if (notes != into.Notes && notes?.Length > TextLimits.Notes)
                 {
-                    if (notes?.Length > TextLimits.Notes)
-                    {
-                        throw new WriteRejectedException("invalid_text", $"The two places' notes together are over {TextLimits.Notes} characters; shorten one first.");
-                    }
+                    throw new WriteRejectedException("invalid_text", $"The two places' notes together are over {TextLimits.Notes} characters; shorten one first.");
+                }
 
-                    await writes.UpdatePlaceAsync(intoPlaceId, into.Name, into.ParentPlaceId, notes, ct);
+                bool copiesCoordinates = into.Latitude is null && place.Latitude is not null;
+                if (notes != into.Notes || copiesCoordinates)
+                {
+                    Place located = copiesCoordinates ? place : into;
+                    await writes.UpdatePlaceAsync(intoPlaceId, into.Name, into.ParentPlaceId, notes, located.Latitude, located.Longitude, ct);
                 }
 
                 await writes.MergePlaceAsync(placeId, intoPlaceId, ct);
@@ -254,10 +274,10 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             ct);
     }
 
-    // Null notes clear them. A null list leaves the place's other names as they are. Otherwise the rows no longer listed
+    // Null notes clear them, and so do null coordinates. A null list leaves the place's other names as they are. Otherwise the rows no longer listed
     // go first, so a name can move between the main name and the list in one batch, then the place is updated, then the
     // listed names are kept (their spelling or order changed) or created.
-    public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, CancellationToken ct)
+    public async Task UpdateAsync(Actor actor, Guid placeId, string name, Guid? parentPlaceId, IReadOnlyList<string>? alternativeNames, string? notes, decimal? latitude, decimal? longitude, CancellationToken ct)
     {
         await writer.RunAsync(
             actor,
@@ -265,7 +285,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
             {
                 if (alternativeNames is null)
                 {
-                    await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, notes, ct);
+                    await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, notes, latitude, longitude, ct);
                     return;
                 }
 
@@ -279,7 +299,7 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                     await writes.DeleteAsync(RecordTypes.PlaceName, row.Id, ct);
                 }
 
-                await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, notes, ct);
+                await writes.UpdatePlaceAsync(placeId, name, parentPlaceId, notes, latitude, longitude, ct);
                 for (int i = 0; i < listed.Count; i++)
                 {
                     string listedName = listed[i];
@@ -403,9 +423,16 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     internal sealed record PathReading(Place? Deepest, IReadOnlyList<string> PlaceNames, IReadOnlyList<string> NewNames, string? WrittenAs, bool MainNamesOnly);
 
     // Creates a chain of places in one batch, each inside the one before and the first inside the parent given, or at
-    // the top. The other names and notes are the last one's, and so is the ID answered.
+    // the top. The other names, notes and coordinates are the last one's, and so is the ID answered.
     public async Task<CreatePlaceResult> CreatePathAsync(
-        Actor actor, Guid? parentPlaceId, IReadOnlyList<string> names, CancellationToken ct, IReadOnlyList<string>? alternativeNames = null, string? notes = null)
+        Actor actor,
+        Guid? parentPlaceId,
+        IReadOnlyList<string> names,
+        CancellationToken ct,
+        IReadOnlyList<string>? alternativeNames = null,
+        string? notes = null,
+        decimal? latitude = null,
+        decimal? longitude = null)
     {
         CheckPathLength(names);
 
@@ -416,10 +443,10 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
                 Guid? parent = parentPlaceId;
                 foreach (string? listed in names.SkipLast(1))
                 {
-                    parent = await writes.CreatePlaceAsync((listed ?? "").Trim(), parent, null, ct);
+                    parent = await writes.CreatePlaceAsync((listed ?? "").Trim(), parent, null, null, null, ct);
                 }
 
-                return await AddNewPlaceAsync(writes, (names[^1] ?? "").Trim(), parent, alternativeNames, notes, ct);
+                return await AddNewPlaceAsync(writes, (names[^1] ?? "").Trim(), parent, alternativeNames, notes, ct, latitude, longitude);
             },
             ct);
         return new CreatePlaceResult(batchId ?? throw new InvalidOperationException("The write saved nothing."), last);
@@ -451,4 +478,8 @@ public class PlaceService(TreeWriter writer, TreeWrites writes, KapwaDbContext d
     }
 }
 
-public sealed record NewPlace(string Name, Guid? ParentPlaceId = null, IReadOnlyList<string>? AlternativeNames = null, string? Notes = null);
+public sealed record NewPlace(
+    string Name, Guid? ParentPlaceId = null, IReadOnlyList<string>? AlternativeNames = null, string? Notes = null, decimal? Latitude = null, decimal? Longitude = null);
+
+// The changes to a place's notes and coordinates; null keeps what is stored, and notes or coordinates listed in Clear empties them.
+public sealed record PlacePatch(string? Notes = null, decimal? Latitude = null, decimal? Longitude = null, IReadOnlyList<string>? Clear = null);

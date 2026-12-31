@@ -7,22 +7,31 @@ namespace Kapwa.Core.Writes;
 
 public partial class TreeWrites
 {
-    public async Task<Guid> CreatePlaceAsync(string name, Guid? parentPlace, string? notes, CancellationToken ct)
+    public async Task<Guid> CreatePlaceAsync(string name, Guid? parentPlace, string? notes, decimal? latitude, decimal? longitude, CancellationToken ct)
     {
         RequireRun();
-        CheckPlace(name, notes);
+        CheckPlace(name, notes, latitude, longitude);
 
         Guid? parentId = parentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, ct) : null;
-        Place place = new() { CreatedAt = clock.GetUtcNow(), Name = name, ParentPlaceId = parentId, Notes = notes, SearchText = TextNormalizer.Normalize(name) };
+        Place place = new()
+        {
+            CreatedAt = clock.GetUtcNow(),
+            Name = name,
+            ParentPlaceId = parentId,
+            Notes = notes,
+            Latitude = RoundCoordinate(latitude),
+            Longitude = RoundCoordinate(longitude),
+            SearchText = TextNormalizer.Normalize(name),
+        };
         db.Places.Add(place);
         await db.SaveChangesAsync(ct);
         return place.Id;
     }
 
-    public async Task UpdatePlaceAsync(Guid placeId, string name, Guid? parentPlace, string? notes, CancellationToken ct)
+    public async Task UpdatePlaceAsync(Guid placeId, string name, Guid? parentPlace, string? notes, decimal? latitude, decimal? longitude, CancellationToken ct)
     {
         RequireRun();
-        CheckPlace(name, notes);
+        CheckPlace(name, notes, latitude, longitude);
 
         Place place = await LoadAsync<Place>(placeId, ct);
         Guid? parentId = parentPlace is { } parentReference ? await ResolveAsync<Place>(parentReference, ct) : null;
@@ -37,6 +46,8 @@ public partial class TreeWrites
         place.SearchText = searchText;
         place.ParentPlaceId = parentId;
         place.Notes = notes;
+        place.Latitude = RoundCoordinate(latitude);
+        place.Longitude = RoundCoordinate(longitude);
         MarkUpdated(place);
         await db.SaveChangesAsync(ct);
     }
@@ -131,11 +142,29 @@ public partial class TreeWrites
         await db.SaveChangesAsync(ct);
     }
 
-    private static void CheckPlace(string name, string? notes)
+    private static void CheckPlace(string name, string? notes, decimal? latitude, decimal? longitude)
     {
         CheckRequiredText(name, TextLimits.Short, "A place needs a name.");
         CheckText(notes, TextLimits.Notes);
+        if (latitude is null != longitude is null)
+        {
+            throw new WriteRejectedException("invalid_value", "A place needs both a latitude and a longitude, or neither.");
+        }
+
+        if (latitude is < -90 or > 90)
+        {
+            throw new WriteRejectedException("invalid_value", "The latitude must be from -90 to 90 degrees.");
+        }
+
+        if (longitude is < -180 or > 180)
+        {
+            throw new WriteRejectedException("invalid_value", "The longitude must be from -180 to 180 degrees.");
+        }
     }
+
+    // Six decimal places, about a tenth of a metre, are what the columns hold.
+    private static decimal? RoundCoordinate(decimal? degrees) =>
+        degrees is { } value ? decimal.Round(value, 6, MidpointRounding.AwayFromZero) : null;
 
     // A place does not take a name it already has, ignoring case and accents: its main name or another of its other names.
     private async Task CheckPlaceNameFreeAsync(Guid placeId, string name, string searchText, Guid? exceptPlaceNameId, CancellationToken ct)

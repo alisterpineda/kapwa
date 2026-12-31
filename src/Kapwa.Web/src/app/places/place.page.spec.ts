@@ -26,6 +26,8 @@ import { SessionService } from '../core/session.service';
 import { loadOnTryAgain } from '../testing/failed-load';
 import { openRequest, pendingRequest } from '../testing/http';
 import { missingRecordNotice } from '../testing/missing-record';
+import { FakeMap, FakeMapEngine, provideFakeMapEngine } from '../testing/map';
+import { Site } from '../core/site';
 
 const url = '/api/places/pl2';
 
@@ -34,8 +36,10 @@ function place(overrides: Partial<PlacePageView> = {}): PlacePageView {
     id: 'pl2',
     version: 1,
     untrusted: { name: 'Maribojoc', alternativeNames: [], notes: null },
+    latitude: null,
+    longitude: null,
     ancestors: [{ id: 'pl1', parentPlaceId: null, untrusted: { name: 'Bohol' } }],
-    children: [{ id: 'pl3', parentPlaceId: 'pl2', untrusted: { name: 'Jandig' }, factCount: 6, personCount: 6 }],
+    children: [{ id: 'pl3', parentPlaceId: 'pl2', untrusted: { name: 'Jandig' }, latitude: null, longitude: null, factCount: 6, personCount: 6 }],
     factCount: 2,
     personCount: 3,
     citationCount: 1,
@@ -91,7 +95,7 @@ describe('PlacePage', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideFakeMapEngine(), provideRouter([
         { path: 'places', component: PlacesListStub },
         { path: 'places/:placeId', component: PlacePage },
       ])],
@@ -568,7 +572,7 @@ describe('PlacePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
     expect(put.request.method).toBe('PUT');
-    expect(put.request.body).toEqual({ name: 'Loon', parentPlaceId: 'pl9', alternativeNames: [], notes: null });
+    expect(put.request.body).toEqual({ name: 'Loon', parentPlaceId: 'pl9', alternativeNames: [], notes: null, latitude: null, longitude: null });
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Loon', alternativeNames: [], notes: null } }));
     await vi.waitFor(() => {
@@ -591,6 +595,8 @@ describe('PlacePage', () => {
       parentPlaceId: 'pl1',
       alternativeNames: [],
       notes: 'Baptisms at the parish of San Vicente.\nCivil records from 1885.',
+      latitude: null,
+      longitude: null,
     });
     put.flush(null, noContent);
     const notes = 'Baptisms at the parish of San Vicente.\nCivil records from 1885.';
@@ -606,7 +612,7 @@ describe('PlacePage', () => {
     typeInto('#place-notes', '   ');
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const cleared = http.expectOne(url);
-    expect(cleared.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: 'pl1', alternativeNames: [], notes: null });
+    expect(cleared.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: 'pl1', alternativeNames: [], notes: null, latitude: null, longitude: null });
     cleared.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place());
   });
@@ -619,7 +625,7 @@ describe('PlacePage', () => {
     document.body.querySelector<HTMLButtonElement>('app-place-dialog app-place-picker button.clear')!.click();
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const put = http.expectOne(url);
-    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null, alternativeNames: [], notes: null });
+    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: null, alternativeNames: [], notes: null, latitude: null, longitude: null });
     put.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place({ ancestors: [] }));
   });
@@ -659,7 +665,7 @@ describe('PlacePage', () => {
     expect(others()).toEqual(['Malabojoc', 'Maribojoc']);
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const swap = http.expectOne(url);
-    expect(swap.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Maribojoc'], notes: null });
+    expect(swap.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Maribojoc'], notes: null, latitude: null, longitude: null });
     swap.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place({ untrusted: { name: 'Mariboxoc', alternativeNames: ['Malabojoc', 'Maribojoc'], notes: null } }));
     await vi.waitFor(() => {
@@ -679,7 +685,7 @@ describe('PlacePage', () => {
     expect(others()).toEqual(['Malabojoc', 'Malabohoc']);
     document.body.querySelector<HTMLButtonElement>('app-place-dialog button[type="submit"]')!.click();
     const edited = http.expectOne(url);
-    expect(edited.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Malabohoc'], notes: null });
+    expect(edited.request.body).toEqual({ name: 'Mariboxoc', parentPlaceId: 'pl1', alternativeNames: ['Malabojoc', 'Malabohoc'], notes: null, latitude: null, longitude: null });
     edited.flush(null, noContent);
     (await pendingRequest(http, url)).flush(place());
   });
@@ -717,6 +723,220 @@ describe('PlacePage', () => {
     post.flush(null, noContent);
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/places/pl7'));
     (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Maribojoc', alternativeNames: ['Malabojoc', 'Maribojok'], notes: null } }));
+  });
+
+  it('edits coordinates in PlaceDialog and warns on differing coordinates in MergePlaceDialog', async () => {
+    const el = await open(place({ latitude: 9.744167, longitude: -123.84 }));
+    expect(el.querySelector('.coordinates')!.textContent!.trim()).toBe('9.744167° N, 123.84° W');
+    findButton(el, 'Edit')!.click();
+    await dialogDrawn('app-place-dialog');
+    const dialog = document.body.querySelector<HTMLElement>('app-place-dialog')!;
+    const box = (name: string) => dialog.querySelector<HTMLInputElement>(`#place-${name}`)!;
+    const errors = () => Array.from(dialog.querySelectorAll('hlm-field-error')).map((e) => e.textContent!.trim());
+    const save = () => {
+      dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      TestBed.tick();
+    };
+    expect([box('latitude').value, box('longitude').value]).toEqual(['9.744167', '-123.84']);
+
+    // Nothing is sent while half the pair is missing, or a value is not a number of degrees in range.
+    for (const [latitude, longitude, expected] of [
+      ['', '-123.84', ['Enter a latitude too, or clear the longitude.']],
+      ['9.7', ' ', ['Enter a longitude too, or clear the latitude.']],
+      ['90.1', '-180.5', ['Enter a latitude from -90 to 90.', 'Enter a longitude from -180 to 180.']],
+      ['9,7', '123', ['Enter a latitude from -90 to 90.']],
+      ['north', '', ['Enter a latitude from -90 to 90.']],
+    ] as const) {
+      typeInto('#place-latitude', latitude);
+      typeInto('#place-longitude', longitude);
+      save();
+      expect(errors()).toEqual(expected);
+      http.expectNone(url);
+    }
+
+    typeInto('#place-latitude', ' 0 ');
+    typeInto('#place-longitude', '-0.5');
+    save();
+    expect(errors()).toEqual([]);
+    const put = http.expectOne(url);
+    expect(put.request.body).toEqual({ name: 'Maribojoc', parentPlaceId: 'pl1', alternativeNames: [], notes: null, latitude: 0, longitude: -0.5 });
+    put.flush(null, noContent);
+    (await pendingRequest(http, url)).flush(place({ latitude: 9.744167, longitude: 123.84 }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(el.querySelector('.coordinates')!.textContent!.trim()).toBe('9.744167° N, 123.84° E');
+    });
+
+    menuItem(el, 'Merge into another place…')!.click();
+    await dialogDrawn('app-merge-place-dialog');
+    const merge = document.body.querySelector<HTMLElement>('app-merge-place-dialog')!;
+    const choose = async (kept: Partial<PlacePageView>) => {
+      merge.querySelector<HTMLButtonElement>('app-place-picker button.clear')?.click();
+      TestBed.tick();
+      typeInto('app-merge-place-dialog app-place-picker input', 'loon');
+      (await pendingRequest(http, '/api/search?q=loon&kind=place')).flush({
+        kind: 'place',
+        truncated: false,
+        results: [{ id: 'pl7', sex: null, lifeStatus: null, parentPlaceId: null, untrusted: { nameAsWritten: 'Loon', writtenAs: null, writtenInSourceTitle: null, parentNames: [] } }],
+      });
+      TestBed.tick();
+      document.body.querySelector<HTMLElement>('[role="option"]')!.click();
+      (await pendingRequest(http, '/api/places/pl7')).flush(place({ id: 'pl7', untrusted: { name: 'Loon', alternativeNames: [], notes: null }, ...kept }));
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(merge.querySelector('.kept')).not.toBeNull();
+      });
+      return merge.querySelector('.coordinates')?.textContent!.replace(/\s+/g, ' ').trim();
+    };
+    expect(await choose({ latitude: 9.8, longitude: 123.8 })).toBe(
+      'Loon keeps its coordinates, 9.8° N, 123.8° E. Those of Maribojoc, 9.744167° N, 123.84° E, are dropped.',
+    );
+    expect(await choose({ latitude: 9.744167, longitude: 123.84 })).toBeUndefined();
+    expect(await choose({})).toBe('Loon has no coordinates and gets 9.744167° N, 123.84° E.');
+  });
+
+  describe('with maps', () => {
+    const child = place().children[0];
+
+    /** Turns maps on, as an admin does for the whole site. */
+    function turnMapsOn(): FakeMapEngine {
+      TestBed.inject(Site).maps.set({ enabled: true, lightStyleUrl: '/styles/light.json', darkStyleUrl: '/styles/light.json' });
+      return TestBed.inject(FakeMapEngine);
+    }
+
+    /** Waits for the map of that number to start, and for its style to load. */
+    async function drawnMap(engine: FakeMapEngine, number = 1): Promise<FakeMap> {
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(engine.maps).toHaveLength(number);
+      });
+      const map = engine.maps[number - 1];
+      map.finishStyle();
+      return map;
+    }
+
+    /** The names and places of the pins on the map, from the bottom one up. */
+    function pins(map: FakeMap): [string | undefined, number[]][] {
+      const [source] = [...map.sources.values()] as { data: { features: { properties: { name?: string }; geometry: { coordinates: number[] } }[] } }[];
+      return source.data.features.map((feature) => [feature.properties.name, feature.geometry.coordinates]);
+    }
+
+    /** Opens the dialog that edits the place. */
+    async function openDialog(el: HTMLElement): Promise<HTMLElement> {
+      findButton(el, 'Edit')!.click();
+      await dialogDrawn('app-place-dialog');
+      return document.body.querySelector<HTMLElement>('app-place-dialog')!;
+    }
+
+    function typedCoordinates(dialog: HTMLElement): string[] {
+      return ['latitude', 'longitude'].map((name) => dialog.querySelector<HTMLInputElement>(`#place-${name}`)!.value);
+    }
+
+    it('shows PlaceMiniMap and dialog picker only when maps are enabled and coordinates exist', async () => {
+      const engine = turnMapsOn();
+      const el = await open(place({ latitude: 9.744167, longitude: 123.84 }));
+      const miniMap = await drawnMap(engine);
+      expect(pins(miniMap)).toEqual([['Maribojoc', [123.84, 9.744167]]]);
+      expect(el.querySelector('app-place-mini-map a')!.getAttribute('href')).toBe('/places/map?place=pl2');
+
+      const dialog = await openDialog(el);
+      const toggle = findButton(dialog, 'Pick on map')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(dialog.querySelector('app-coordinate-picker-map')).toBeNull();
+      toggle.click();
+      const picker = await drawnMap(engine, 2);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(pins(picker)).toEqual([[undefined, [123.84, 9.744167]]]);
+
+      // A click that lands on the pin moves it too, as when it is off by a little.
+      const [layerId] = picker.layers.keys();
+      picker.under = [{ layer: { id: layerId }, properties: {}, geometry: { type: 'Point', coordinates: [123.84, 9.744167] } }];
+      picker.fire('click', { point: { x: 1, y: 1 }, lngLat: { lng: -0.12345678, lat: 51.5000004 } });
+      TestBed.tick();
+      expect(typedCoordinates(dialog)).toEqual(['51.5', '-0.123457']);
+      expect(pins(picker)).toEqual([[undefined, [-0.123457, 51.5]]]);
+      dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      expect(http.expectOne(url).request.body).toMatchObject({ latitude: 51.5, longitude: -0.123457 });
+    });
+
+    it('shows no map and no picker while maps are off, where coordinates can still be typed', async () => {
+      const engine = TestBed.inject(FakeMapEngine);
+      const el = await open(place({ latitude: 9.744167, longitude: 123.84, children: [{ ...child, latitude: 9.76, longitude: 123.86 }] }));
+      const dialog = await openDialog(el);
+      expect(el.querySelector('app-place-mini-map')).toBeNull();
+      expect(findButton(dialog, 'Pick on map')).toBeUndefined();
+      expect(engine.loads).toBe(0);
+
+      typeInto('#place-latitude', '9.75');
+      dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      expect(http.expectOne(url).request.body).toMatchObject({ latitude: 9.75, longitude: 123.84 });
+    });
+
+    it('shows no map of a place that has no coordinates and no mapped place directly in it, and loads none until one is picked on', async () => {
+      const engine = turnMapsOn();
+      const el = await open(place());
+      const dialog = await openDialog(el);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      TestBed.tick();
+      expect(el.querySelector('app-place-mini-map')).toBeNull();
+      expect(engine.loads).toBe(0);
+
+      const toggle = findButton(dialog, 'Pick on map')!;
+      toggle.click();
+      const picker = await drawnMap(engine);
+      expect(pins(picker)).toEqual([]);
+      typeInto('#place-latitude', '9.75');
+      typeInto('#place-longitude', '123.8');
+      TestBed.tick();
+      expect(pins(picker)).toEqual([[undefined, [123.8, 9.75]]]);
+      // The map stays where the user has moved it to.
+      expect(picker.moves).toEqual([]);
+
+      toggle.click();
+      TestBed.tick();
+      expect(picker.removed).toBe(true);
+      expect(typedCoordinates(dialog)).toEqual(['9.75', '123.8']);
+    });
+
+    it('fits the mapped places directly in the place on the map, and names the one clicked', async () => {
+      const engine = turnMapsOn();
+      await open(
+        place({
+          latitude: 9.744167,
+          longitude: 123.84,
+          children: [{ ...child, latitude: 9.76, longitude: 123.86 }, { ...child, id: 'pl4', untrusted: { name: 'Lincod' } }],
+        }),
+      );
+      const map = await drawnMap(engine);
+      expect(pins(map)).toEqual([['Jandig', [123.86, 9.76]], ['Maribojoc', [123.84, 9.744167]]]);
+      expect(map.options.bounds).toEqual([[123.84, 9.744167], [123.86, 9.76]]);
+
+      const [layerId] = map.layers.keys();
+      map.under = [{ layer: { id: layerId }, properties: { name: 'Jandig' }, geometry: { type: 'Point', coordinates: [123.86, 9.76] } }];
+      map.fire('click', { point: { x: 1, y: 1 }, lngLat: { lng: 123.86, lat: 9.76 } });
+      expect(engine.popups[0].content!.textContent).toBe('Jandig');
+    });
+
+    it.each([
+      { ancestors: [], expected: 5 },
+      { ancestors: ['Bohol'], expected: 8 },
+      { ancestors: ['Bohol', 'Philippines'], expected: 12 },
+      { ancestors: ['Bohol', 'Visayas', 'Philippines'], expected: 12 },
+    ])('looks closer at one place alone the more places it is in: $ancestors', async ({ ancestors, expected }) => {
+      const engine = turnMapsOn();
+      await open(
+        place({ latitude: 9.7, longitude: 123.8, ancestors: ancestors.map((name, i) => ({ id: `a${i}`, parentPlaceId: null, untrusted: { name } })) }),
+      );
+      expect((await drawnMap(engine)).options).toMatchObject({ center: [123.8, 9.7], zoom: expected });
+    });
+
+    it('looks at a mapped place alone in one with no coordinates as closely as on its own page', async () => {
+      const engine = turnMapsOn();
+      await open(place({ ancestors: [], children: [{ ...child, latitude: 9.76, longitude: 123.86 }] }));
+      const map = await drawnMap(engine);
+      expect(pins(map)).toEqual([['Jandig', [123.86, 9.76]]]);
+      expect(map.options).toMatchObject({ center: [123.86, 9.76], zoom: 8 });
+    });
   });
 
   it('never asks before closing the merge dialog', async () => {

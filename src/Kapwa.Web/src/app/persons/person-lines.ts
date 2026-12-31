@@ -22,7 +22,12 @@ export function isOwnFact(person: PersonView, fact: FactView): boolean {
  * type: an occupation or residence a record gives for a parent is the parent's.
  */
 export function factTitle(person: PersonView, fact: FactView): string {
-  return fact.kind === 'event' && !isOwnFact(person, fact) ? `${label(fact.type)} of a child` : label(fact.type);
+  return ownedFactTitle(fact, isOwnFact(person, fact));
+}
+
+/** The same, given whether the fact is the person's own. */
+export function ownedFactTitle({ type, kind }: Pick<FactView, 'type' | 'kind'>, own: boolean): string {
+  return kind === 'event' && !own ? `${label(type)} of a child` : label(type);
 }
 
 /** The person's preferred fact of a type: the first of that type in the server's order that is their own. */
@@ -520,14 +525,25 @@ export function lifeRows(person: PersonView): LifeRow[] {
   const birth = preferredFact(person, 'birth');
   const rows: LifeRow[] = withAlternatives(person).map((grouped) => lifeRow(person, grouped, birth));
   rows.push(...familyEventsOf(person).map((event) => familyRow(person, event)));
-  const isState = (row: LifeRow) => row.kind === 'own' && row.fact.kind === 'state';
-  return rows.sort(
-    (a, b) =>
-      compareSortText(a.date?.sortDate, b.date?.sortDate) ||
-      Number(isState(a)) - Number(isState(b)) ||
-      (a.kind === 'own' && b.kind === 'own' && a.fact.kind === 'state'
-        ? label(a.fact.type).localeCompare(label(b.fact.type))
-        : 0),
+  const orderOf = (row: LifeRow): LifeOrder => ({
+    sortDate: row.date?.sortDate,
+    state: row.kind === 'own' && row.fact.kind === 'state' ? row.fact.type : null,
+  });
+  return rows.sort((a, b) => compareInLife(orderOf(a), orderOf(b)));
+}
+
+/** What something in a person's life is put in order by: the date it stands at, and its type when it is a state. */
+export interface LifeOrder {
+  sortDate: string | null | undefined;
+  state: string | null;
+}
+
+/** The order of Life, as `lifeRows` says it. */
+export function compareInLife(a: LifeOrder, b: LifeOrder): number {
+  return (
+    compareSortText(a.sortDate, b.sortDate) ||
+    Number(a.state !== null) - Number(b.state !== null) ||
+    (a.state !== null && b.state !== null ? label(a.state).localeCompare(label(b.state)) : 0)
   );
 }
 

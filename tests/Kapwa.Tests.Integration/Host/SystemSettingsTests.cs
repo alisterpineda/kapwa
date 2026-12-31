@@ -44,9 +44,9 @@ public class SystemSettingsTests(PostgresFixture postgres)
         Assert.Equal("The Reyes Family", await SetNameAsync());
         Assert.Equal("The Reyes Family", await SiteNameAsync());
 
-        // Anyone reads only the name.
+        // Anyone reads only the name and how maps are drawn.
         JsonElement site = await anonymous.GetFromJsonAsync<JsonElement>("/api/site", ct);
-        Assert.Equal(["siteName"], site.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["siteName", "maps"], site.EnumerateObject().Select(p => p.Name));
 
         // An overlong name is refused and stores nothing.
         HttpResponseMessage refused = await Put(adminWeb, new { siteName = new string('a', 61) }, ct);
@@ -71,6 +71,101 @@ public class SystemSettingsTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await Put(editorWeb, new { siteName = "Mine" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsJsonAsync("/api/admin/system", new { siteName = "Mine" }, ct)).StatusCode);
         Assert.Equal("The Reyes Family", await SiteNameAsync());
+    }
+
+    [Fact]
+    public async Task Maps_start_disabled_and_validate_style_urls_before_exposing_them_on_site()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User editor) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient editorWeb = await WebTestClient.SignedInAsync(factory, editor.Id);
+        using HttpClient adminWeb = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        async Task<(bool Enabled, string? Light, string? Dark)> MapsAsync(HttpClient web, string url)
+        {
+            JsonElement maps = (await web.GetFromJsonAsync<JsonElement>(url, ct)).GetProperty("maps");
+            return (
+                maps.GetProperty("enabled").GetBoolean(),
+                maps.GetProperty("lightStyleUrl").GetString(),
+                maps.GetProperty("darkStyleUrl").GetString());
+        }
+
+        Task<(bool Enabled, string? Light, string? Dark)> ShownAsync() => MapsAsync(anonymous, "/api/site");
+        Task<(bool Enabled, string? Light, string? Dark)> SetAsync() => MapsAsync(adminWeb, "/api/admin/system");
+        Task<HttpResponseMessage> PutMaps(HttpClient web, bool enabled, string? light, string? dark) => WebTestClient.SendJsonAsync(
+            web, HttpMethod.Put, "/api/admin/system/maps", new { enabled, lightStyleUrl = light, darkStyleUrl = dark }, ct);
+
+        // Nothing stored yet: off, with no address to load anything from.
+        Assert.Equal((false, null, null), await ShownAsync());
+        Assert.Equal((false, null, null), await SetAsync());
+
+        // An admin is also given the OpenFreeMap styles to fill in, and the longest address taken.
+        JsonElement offered = (await adminWeb.GetFromJsonAsync<JsonElement>("/api/admin/system", ct)).GetProperty("maps");
+        Assert.Equal("https://tiles.openfreemap.org/styles/positron", offered.GetProperty("openFreeMapLightStyleUrl").GetString());
+        Assert.Equal("https://tiles.openfreemap.org/styles/dark", offered.GetProperty("openFreeMapDarkStyleUrl").GetString());
+        Assert.Equal(500, offered.GetProperty("styleUrlMax").GetInt32());
+        Assert.False(offered.GetProperty("defaults").GetProperty("enabled").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, offered.GetProperty("defaults").GetProperty("lightStyleUrl").ValueKind);
+        Assert.Equal(JsonValueKind.Null, offered.GetProperty("defaults").GetProperty("darkStyleUrl").ValueKind);
+
+        // Only an http or https address or a path on this site is taken, and maps cannot be turned on with no light style.
+        (string? Light, string? Dark, string Code)[] refusals =
+        [
+            ("javascript:alert(1)", null, "invalid_value"),
+            ("https://maps.example/light.json", "javascript:alert(1)", "invalid_value"),
+            ("data:application/json,{}", null, "invalid_value"),
+            ("//maps.example/light.json", null, "invalid_value"),
+            ("/\\maps.example/light.json", null, "invalid_value"),
+            ("styles/light.json", null, "invalid_value"),
+            ("https://", null, "invalid_value"),
+            (null, null, "invalid_value"),
+            ("   ", "https://maps.example/dark.json", "invalid_value"),
+            ("https://maps.example/" + new string('a', 480), null, "invalid_text"),
+        ];
+        foreach ((string? light, string? dark, string code) in refusals)
+        {
+            HttpResponseMessage refused = await PutMaps(adminWeb, enabled: true, light, dark);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(code, (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+        }
+
+        Assert.Equal((false, null, null), await SetAsync());
+
+        // Stored without the spaces around them, and shown to anyone.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await PutMaps(adminWeb, enabled: true, " https://maps.example/light.json ", "/styles/local.json")).StatusCode);
+        Assert.Equal((true, "https://maps.example/light.json", "/styles/local.json"), await ShownAsync());
+        Assert.Equal((true, "https://maps.example/light.json", "/styles/local.json"), await SetAsync());
+
+        // With no dark style, the light one is shown in its place, while the setting stays blank. The save says what is shown.
+        HttpResponseMessage saved = await PutMaps(adminWeb, enabled: true, "/styles/local.json", " ");
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal("/styles/local.json", (await saved.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("darkStyleUrl").GetString());
+        Assert.Equal((true, "/styles/local.json", "/styles/local.json"), await ShownAsync());
+        Assert.Equal((true, "/styles/local.json", null), await SetAsync());
+
+        // The site name and the maps are saved apart, and neither wipes the other.
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(adminWeb, new { siteName = "The Reyes Family" }, ct)).StatusCode);
+        Assert.Equal((true, "/styles/local.json", null), await SetAsync());
+        Assert.Equal(HttpStatusCode.OK, (await PutMaps(adminWeb, enabled: false, "/styles/local.json", null)).StatusCode);
+        Assert.Equal(
+            "The Reyes Family", (await anonymous.GetFromJsonAsync<JsonElement>("/api/site", ct)).GetProperty("siteName").GetString());
+
+        // Turned off, the styles are kept for the admin and nobody else is given them.
+        Assert.Equal((false, null, null), await ShownAsync());
+        Assert.Equal((false, "/styles/local.json", null), await SetAsync());
+
+        // Only an admin sets them.
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutMaps(editorWeb, enabled: true, "/styles/mine.json", null)).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.PutAsJsonAsync("/api/admin/system/maps", new { enabled = true, lightStyleUrl = "/styles/mine.json" }, ct)).StatusCode);
+        Assert.Equal((false, "/styles/local.json", null), await SetAsync());
     }
 
     [Fact]

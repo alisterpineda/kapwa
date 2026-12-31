@@ -65,7 +65,8 @@ internal static class PatchValues
         }
     }
 
-    private static bool Cleared(string name, bool given, HashSet<string> cleared)
+    // Whether the clear list empties the value named; one also given is refused.
+    internal static bool Cleared(string name, bool given, HashSet<string> cleared)
     {
         if (!cleared.Contains(name))
         {
@@ -75,6 +76,3 @@ internal static class PatchValues
         return given ? throw new WriteRejectedException("invalid_value", $"{name} is both given and listed in clear.") : true;
     }
 }
-
-// The notes a change to a person or a place gives; null keeps what is stored, and notes listed in Clear empties them.
-public sealed record NotesPatch(string? Notes = null, IReadOnlyList<string>? Clear = null);

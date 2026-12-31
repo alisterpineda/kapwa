@@ -174,6 +174,23 @@ internal static class ReadQueries
             ? facts
             : facts.Where(f => !db.FactParticipants.Any(p => p.FactId == f.Id && p.Role != Vocabulary.Parent && maskedIds.Contains(p.PersonId)));
 
+    // The places whose coordinates the audience is given, going by the facts to look among, or null when it is given every place's. An
+    // audience that does not see everyone is told where a place is only when it sees a fact there or at a place inside it: coordinates
+    // with no such fact could be a living person's home.
+    public static async Task<Guid[]?> LocatedPlaceIdsAsync(KapwaDbContext db, AudienceRules rules, IQueryable<Fact> among, CancellationToken ct)
+    {
+        if (!rules.Masks)
+        {
+            return null;
+        }
+
+        Guid[] factPlaceIds = await VisiblePlaceFacts(db, among.Where(f => f.PlaceId != null), [.. rules.LivingIds])
+            .Select(f => f.PlaceId!.Value)
+            .Distinct()
+            .ToArrayAsync(ct);
+        return await PlaceBranches.AtOrAbove(db, factPlaceIds).ToArrayAsync(ct);
+    }
+
     // The order a place's facts are listed in: by date, either way, with the undated last.
     public static IOrderedQueryable<Fact> InPlaceOrder(IQueryable<Fact> facts, bool descending)
     {
@@ -238,6 +255,19 @@ internal static class ReadQueries
 
     // The date a citation's record was made: the citation's own normalised date, else its source's, else none.
     public static DateView? RecordDate(Citation citation, Source source) => ViewDate(citation) ?? ViewDate(source);
+
+    // The same date of each citation a read shows, as normalised text, for a query that needs nothing else of the citation.
+    public static IQueryable<CitationRecordDate> RecordDates(KapwaDbContext db) =>
+        from c in ShownCitations(db)
+        join s in db.Sources.AsNoTracking() on c.SourceId equals s.Id
+        select new CitationRecordDate { CitationId = c.Id, Date = c.SortDate != null ? c.Date : s.Date };
+
+    public sealed class CitationRecordDate
+    {
+        public Guid CitationId { get; init; }
+
+        public string? Date { get; init; }
+    }
 
     // The participant rows that make facts these persons' own: a fact is a person's own unless the person is on it as a parent.
     public static IQueryable<FactParticipant> OwnFactParticipants(KapwaDbContext db, Guid[] personIds) =>
@@ -556,9 +586,8 @@ internal static class ReadQueries
             .ToDictionary(c => c.Key, c => (IReadOnlyList<string>)c.Value.TakeWhile(p => p.Id != withinPlaceId).Select(p => p.Name).ToList());
 
     // The places above each of these parents, the parent itself first and the root last, keyed by the parent's ID. Loads
-    // one level of the hierarchy per query, so many places cost as many queries as the deepest is deep. The visited set
-    // stops a chain at a cycle, which should never be stored.
-    private static async Task<Dictionary<Guid, List<Place>>> PlaceChainsUpFromAsync(KapwaDbContext db, IEnumerable<Guid?> parentIds, CancellationToken ct)
+    // one level of the hierarchy per query, so many places cost as many queries as the deepest is deep.
+    public static async Task<Dictionary<Guid, List<Place>>> PlaceChainsUpFromAsync(KapwaDbContext db, IEnumerable<Guid?> parentIds, CancellationToken ct)
     {
         Dictionary<Guid, Place> known = [];
         HashSet<Guid> wanted = parentIds.OfType<Guid>().ToHashSet();
@@ -570,20 +599,19 @@ internal static class ReadQueries
             wanted = found.Where(p => p.ParentPlaceId is { } id && !known.ContainsKey(id)).Select(p => p.ParentPlaceId!.Value).ToHashSet();
         }
 
-        Dictionary<Guid, List<Place>> chains = [];
-        foreach (Guid start in parentIds.OfType<Guid>().Distinct())
+        return parentIds.OfType<Guid>().Distinct().ToDictionary(start => start, start => PlacesUpFrom(start, known, p => p.ParentPlaceId).ToList());
+    }
+
+    // The place with this ID among those known and the places above it, nearest first. The visited set stops the walk at a
+    // cycle, which should never be stored.
+    public static IEnumerable<T> PlacesUpFrom<T>(Guid? placeId, IReadOnlyDictionary<Guid, T> known, Func<T, Guid?> parentOf)
+    {
+        HashSet<Guid> seen = [];
+        while (placeId is { } id && seen.Add(id) && known.TryGetValue(id, out T? place))
         {
-            List<Place> up = [];
-            HashSet<Guid> seen = [];
-            for (Guid? id = start; id is { } current && seen.Add(current) && known.TryGetValue(current, out Place? place); id = place.ParentPlaceId)
-            {
-                up.Add(place);
-            }
-
-            chains[start] = up;
+            yield return place;
+            placeId = parentOf(place);
         }
-
-        return chains;
     }
 
     // Each citation that is still readable together with its source; a citation whose source is not readable is left out.

@@ -145,6 +145,8 @@ public class PrivateRecordReadTests(PostgresFixture postgres)
             "/api/persons/list/surnames",
             "/api/places/list",
             "/api/places/list/parents",
+            "/api/places/map",
+            "/api/places/map?yearFrom=1800",
             "/api/sources/list",
             "/api/sources/list/repositories",
             "/api/repositories/list",

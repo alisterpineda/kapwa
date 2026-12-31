@@ -35,9 +35,9 @@ public class PlaceMergeBatchTests(PostgresFixture postgres)
         Guid fact = Guid.Empty;
         await Run(async (writes, ct) =>
         {
-            a = await writes.CreatePlaceAsync("Maribojoc", null, null, ct);
-            b = await writes.CreatePlaceAsync("Malabojoc", null, null, ct);
-            child = await writes.CreatePlaceAsync("Jandig", b, null, ct);
+            a = await writes.CreatePlaceAsync("Maribojoc", null, null, null, null, ct);
+            b = await writes.CreatePlaceAsync("Malabojoc", null, null, null, null, ct);
+            child = await writes.CreatePlaceAsync("Jandig", b, null, null, null, ct);
             fact = await writes.CreateFactAsync("baptism", null, null, null, b, 0, null, ct);
         });
 
@@ -106,8 +106,8 @@ public class PlaceMergeBatchTests(PostgresFixture postgres)
             actor,
             async (writes, ct) =>
             {
-                a = await writes.CreatePlaceAsync("Maribojoc", null, null, ct);
-                b = await writes.CreatePlaceAsync("Malabojoc", null, null, ct);
+                a = await writes.CreatePlaceAsync("Maribojoc", null, null, null, null, ct);
+                b = await writes.CreatePlaceAsync("Malabojoc", null, null, null, null, ct);
                 for (int created = 0; created < factCount; created++)
                 {
                     await writes.CreateFactAsync("baptism", null, null, null, b, 0, null, ct);

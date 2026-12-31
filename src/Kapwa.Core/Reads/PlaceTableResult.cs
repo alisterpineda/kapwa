@@ -8,6 +8,7 @@ public sealed record PlaceTableItem(
     int FactCount,
     int PersonCount,
     int ChildCount,
+    bool HasCoordinates,
     DateTimeOffset AddedAt,
     UntrustedPlaceTableText Untrusted);
 

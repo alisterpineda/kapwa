@@ -30,6 +30,7 @@ function person(id = 'p1'): PersonView {
     namedIn: [],
     couples: [],
     associations: [],
+    masked: false,
   };
 }
 

@@ -135,6 +135,58 @@ kapwa.example.com {
 
 Caddy's documentation for `reverse_proxy` states no limit on the size of a request body. Make sure that nothing in your configuration sets one below the upload limit.
 
+## Maps
+
+While an admin has maps on (README.md, "System"), a visitor's browser asks the hosts named in the map style for the style, the tiles, the fonts and the icons. None of it passes through Kapwa. MapLibre's own code comes from Kapwa's address with the rest of the web app, its worker and its stylesheet under `/maplibre`.
+
+### Content-Security-Policy
+
+Kapwa's own `Content-Security-Policy` holds only `frame-ancestors`, so maps work as they are. A proxy that sets a stricter policy must let them through, on every response, since a worker goes by the policy its own script came with:
+
+- `worker-src 'self'`, for MapLibre's worker. It needs no `blob:`.
+- `connect-src 'self'` and every host the style names, such as `https://tiles.openfreemap.org`: the style, tiles, fonts, icons and PMTiles archives are all fetched.
+- `img-src 'self' data:`, for the buttons on the map.
+
+These are only what maps add. The rest of the web app needs its own, such as `connect-src` for the live hub's WebSocket.
+
+### Referrer-Policy
+
+The map asks for its style, tiles, fonts and icons without a `Referer` header. A PMTiles archive is asked for under the browser's own rule, which sends another host the address of the site and not of the page. Kapwa sets no `Referrer-Policy`. A proxy may add `Referrer-Policy: same-origin`, which keeps `Referer` from every other host. The host of a map still learns the site's address either way, from the `Origin` header the browser sends with each of these requests.
+
+### Serving a map of your own
+
+To have no other host learn who looks at what, serve the style and all it names yourself: a [PMTiles](https://docs.protomaps.com/pmtiles/) archive of the area you need, and the fonts (glyphs) and icons (sprite) of the style. Give the style's address under Admin › System, not the archive's, and name the archive inside the style as a source:
+
+```json
+"sources": { "map": { "type": "vector", "url": "pmtiles://https://kapwa.example.com/maps/region.pmtiles" } }
+```
+
+Write the addresses inside the style in full, and over https when Kapwa is on https, or the browser refuses them. Kapwa writes the numbers on its pins in the font `Noto Sans Regular`, so include it among the fonts.
+
+The browser reads an archive a piece at a time, so whatever serves it must:
+
+- answer a request with a `Range` header with `206` and those bytes alone. A server that sends the whole file instead leaves the map empty.
+- leave it uncompressed, with no gzip or Brotli on the way, since the ranges count the bytes of the file as it is. The tiles inside are compressed already.
+
+On Kapwa's own address, a folder the proxy serves is enough. In nginx, which answers ranges of files by itself, put this beside the `location /` above:
+
+```nginx
+location /maps/ {
+    alias /srv/maps/;
+    gzip off;
+}
+```
+
+The light style URL is then a path, such as `/maps/light.json`. On another host, the style, the archive, the fonts and the icons must each come with CORS headers for Kapwa's address:
+
+```
+Access-Control-Allow-Origin: https://kapwa.example.com
+Access-Control-Allow-Headers: Range
+Access-Control-Expose-Headers: ETag
+```
+
+The last lets the browser notice that an archive was replaced while a page was open.
+
 ## Rate limits
 
 Kapwa limits the requests under `/api` and `/mcp`, in fixed windows of one minute:

@@ -43,6 +43,12 @@
             <ng-icon name="lucideWaypoints" data-icon="inline-start" aria-hidden="true" />
             <span>Relationship</span>
           </a>
+          @if (site.maps().enabled && !person.masked) {
+            <a hlmBtn variant="outline" size="sm" [routerLink]="['/persons', person.id, 'map']">
+              <ng-icon name="lucideMap" data-icon="inline-start" aria-hidden="true" />
+              <span>Map</span>
+            </a>
+          }
           @if (session.canEdit()) {
             <app-record-actions
               [moreLabel]="'More actions for ' + personName(person)"

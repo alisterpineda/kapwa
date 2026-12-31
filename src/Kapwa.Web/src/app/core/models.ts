@@ -39,6 +39,8 @@ export interface PersonView {
   couples: CoupleView[];
   /** Ties drawn from the roles on citation names, in both directions, in date order with the undated last. */
   associations: AssociationView[];
+  /** Whether the reader is given only the person's name, sex and family ties, as of someone shown as living. */
+  masked: boolean;
 }
 
 /**
@@ -934,8 +936,14 @@ export interface FactEdit extends FactDetails {
 /** What changes to a fact's or relationship's citation links: those added, and the IDs of those removed. */
 export type CitationChanges = Required<Pick<FactEdit, 'addCitations' | 'removeCitationLinkIds'>>;
 
+/** Where a place is, in decimal degrees (WGS 84): both, or both null for a place with no coordinates and for a reader they are withheld from. */
+export interface Coordinates {
+  latitude: number | null;
+  longitude: number | null;
+}
+
 /** A place directly under another, with how many facts are at it or at any place inside it and how many people (in a role other than parent) those facts name. */
-export interface PlaceChildView extends PlaceView {
+export interface PlaceChildView extends PlaceView, Coordinates {
   factCount?: number;
   personCount?: number;
 }
@@ -945,7 +953,7 @@ export interface PlaceChildView extends PlaceView {
  * how many facts, people and citations the facts at exactly this place come to, and the same counted over this place and every
  * place inside it. The facts themselves are read apart.
  */
-export interface PlacePageView {
+export interface PlacePageView extends Coordinates {
   id: string;
   version: number;
   untrusted: { name: string; alternativeNames: string[]; notes: string | null };
@@ -981,8 +989,72 @@ export interface PlaceWithinView {
   untrusted: { names: string[] };
 }
 
-/** What a place is created with, or replaced by: its name and, when it sits under another place, that place. */
-export interface PlaceDetails {
+/** The places to draw on the map of all places, by name. */
+export interface PlaceMapResult {
+  pins: PlaceMapPin[];
+  /** How many places have facts the filters keep and neither coordinates nor a place above them that has any. */
+  unmappedPlaceCount: number;
+  /** The types of the facts at any place, whatever the filters. */
+  availableFactTypes: string[];
+}
+
+/**
+ * A place with coordinates and facts to show: those at the place itself, and those rolled up to it, which are at places inside
+ * it that have no coordinates. `rolledUpPlaces` holds the few of those places with the most facts.
+ */
+export interface PlaceMapPin {
+  placeId: string;
+  latitude: number;
+  longitude: number;
+  /** How many places it is in. */
+  depth: number;
+  directFactCount: number;
+  rolledUpFactCount: number;
+  rolledUpPlaceCount: number;
+  rolledUpPlaces: { id: string; factCount: number; untrusted: { name: string } }[];
+  untrusted: { name: string; parentPath?: string | null };
+}
+
+/** Where the facts of one person took place. A masked person, whom the reader is not shown, has no stops. */
+export interface PersonMapResult {
+  id: string;
+  masked: boolean;
+  /** In the order the person's page lists the facts. */
+  stops: PersonMapStop[];
+  /** How many facts have a place but neither it nor a place above it has coordinates. */
+  unmappedFactCount: number;
+  untrusted: { nameAsWritten: string | null };
+}
+
+/**
+ * One fact of the person at a place. Its coordinates are those of its mapped place: its own place or, which makes the stop
+ * approximate, the nearest place above that has any.
+ */
+export interface PersonMapStop {
+  factId: string;
+  type: string;
+  date?: DateView | null;
+  /** The date of the earliest record cited for a state with no date of its own. */
+  recordDate?: DateView | null;
+  /** What the stop is put in order by, null for an undated one. */
+  effectiveSortDate?: string | null;
+  placeId: string;
+  mappedPlaceId: string;
+  /** How many places the mapped place is in. */
+  mappedPlaceDepth: number;
+  latitude: number;
+  longitude: number;
+  isApproximate: boolean;
+  /** False for a fact the person is on only as a parent. */
+  isOwnFact: boolean;
+  /** Whether it is a later account of something that happens once, whose first account may have no stop. */
+  isAlternative: boolean;
+  /** `parentPath` names the places the fact's own place is in. */
+  untrusted: { placeName: string; parentPath?: string | null; mappedPlaceName: string };
+}
+
+/** What a place is created with, or replaced by: its name and, when it sits under another place, that place. Null coordinates clear them. */
+export interface PlaceDetails extends Coordinates {
   name: string;
   parentPlaceId: string | null;
   /** The other spellings records use for it, in order. */
@@ -1169,9 +1241,35 @@ export interface SharedPasswordView extends SharedPasswordSave {
   id: string;
 }
 
-/** The site's name, which anyone may ask. */
+/** Whether pages show maps, and the MapLibre styles to draw them with, which are null while maps are off. */
+export interface MapsView {
+  enabled: boolean;
+  lightStyleUrl: string | null;
+  /** The light style's URL when no dark one is set. */
+  darkStyleUrl: string | null;
+}
+
+/** What anyone may ask of the site: its name and how maps are drawn. */
 export interface SiteView {
   siteName: string;
+  maps: MapsView;
+}
+
+/** What an admin sets of maps. The styles are kept while maps are off. */
+export interface MapSettingsView {
+  enabled: boolean;
+  lightStyleUrl: string | null;
+  /** Null while there is none, and the light style is drawn in the dark theme too. */
+  darkStyleUrl: string | null;
+}
+
+/** The map settings as set, for an admin, with the defaults to go back to and the OpenFreeMap styles to offer. */
+export interface AdminMapsView extends MapSettingsView {
+  defaults: MapSettingsView;
+  openFreeMapLightStyleUrl: string;
+  openFreeMapDarkStyleUrl: string;
+  /** The longest style URL the server takes. */
+  styleUrlMax: number;
 }
 
 /** The system settings, for an admin. */
@@ -1182,6 +1280,7 @@ export interface AdminSystemView {
   defaultSiteName: string;
   /** The longest site name the server takes. */
   siteNameMax: number;
+  maps: AdminMapsView;
 }
 
 /** How living people show to one audience, as an admin sets it. */
@@ -1284,6 +1383,7 @@ export interface PlaceTableItem {
   factCount: number;
   personCount: number;
   childCount: number;
+  hasCoordinates: boolean;
   addedAt: string;
   untrusted: {
     name: string;

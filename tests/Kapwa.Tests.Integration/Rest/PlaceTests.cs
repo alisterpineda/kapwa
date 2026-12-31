@@ -12,6 +12,9 @@ using ModelContextProtocol.Client;
 
 using Xunit;
 
+using static Kapwa.Tests.Integration.Support.LivingSettings;
+using static Kapwa.Tests.Integration.Support.TestReads;
+
 namespace Kapwa.Tests.Integration.Rest;
 
 public class PlaceTests(PostgresFixture postgres)
@@ -612,5 +615,112 @@ public class PlaceTests(PostgresFixture postgres)
         await AssertInvalidTextAsync(await MergeAsync(loon, full));
         Assert.Equal("Civil records from 1885.\n\nAn old spelling.", await NotesAsync(loon));
         Assert.Equal(65_530, (await NotesAsync(full))!.Length);
+    }
+
+    [Fact]
+    public async Task Place_coordinates_round_trip_merge_fill_blanks_and_hide_from_masked_readers()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        (_, User guest) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
+        using HttpClient guestWeb = await WebTestClient.SignedInAsync(factory, guest.Id);
+        using HttpClient anonymous = WebTestClient.Anonymous(factory);
+
+        Task<HttpResponseMessage> PutAsync(Guid place, object body) => WebTestClient.SendJsonAsync(web, HttpMethod.Put, $"/api/places/{place}", body, ct);
+        async Task MergeAsync(Guid place, Guid into) => Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(web, HttpMethod.Post, $"/api/places/{place}/merge", new { intoPlaceId = into }, ct)).StatusCode);
+        async Task<(decimal?, decimal?)> CoordinatesAsync(Guid place, HttpClient? reader = null) =>
+            Coordinates(await WebTestClient.GetOkAsync(reader ?? web, $"/api/places/{place}", ct));
+
+        Guid lyon = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Lyon", latitude = 45.7640434m, longitude = 4.8356595m }, ct);
+        Assert.Equal((45.764043m, 4.835660m), await CoordinatesAsync(lyon));
+
+        // Half a pair, or one off the globe, is refused by a create and by a save, and changes nothing.
+        foreach (object coordinates in new object[]
+        {
+            new { name = "Lyon", latitude = 45m },
+            new { name = "Lyon", longitude = 4m },
+            new { name = "Lyon", latitude = 90.0000001m, longitude = 4m },
+            new { name = "Lyon", latitude = 45m, longitude = -181m },
+        })
+        {
+            foreach (HttpResponseMessage refused in new[]
+            {
+                await WebTestClient.SendJsonAsync(web, HttpMethod.Post, "/api/places", coordinates, ct),
+                await PutAsync(lyon, coordinates),
+            })
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Equal("invalid_value", (await refused.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("code").GetString());
+            }
+        }
+
+        Assert.Equal((45.764043m, 4.835660m), await CoordinatesAsync(lyon));
+
+        // A save replaces the whole place, so one without coordinates clears them.
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(lyon, new { name = "Lyon", latitude = -90m, longitude = 180m })).StatusCode);
+        Assert.Equal((-90m, 180m), await CoordinatesAsync(lyon));
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(lyon, new { name = "Lyon" })).StatusCode);
+        Assert.Equal((null, null), await CoordinatesAsync(lyon));
+
+        // A merge gives its coordinates to a place that has none, in the merge's own batch, and a place that has some keeps them.
+        Guid lugdunum = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Lugdunum", latitude = 45.76m, longitude = 4.82m }, ct);
+        await MergeAsync(lugdunum, lyon);
+        Assert.Equal((45.76m, 4.82m), await CoordinatesAsync(lyon));
+        List<AuditEntry> entries = await TestAudit.EntriesAsync(factory, ct);
+        AuditEntry removed = Assert.Single(entries, e => e.RecordId == lugdunum && e.OperationType != AuditOperationType.Create);
+        AuditEntry copied = Assert.Single(entries, e => e.RecordId == lyon && e.BatchId == removed.BatchId);
+        using JsonDocument after = JsonDocument.Parse(copied.After!);
+        Assert.Equal(45.76m, after.RootElement.GetProperty("latitude").GetDecimal());
+
+        Guid lion = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Lion", latitude = 1m, longitude = 2m }, ct);
+        await MergeAsync(lion, lyon);
+        Assert.Equal((45.76m, 4.82m), await CoordinatesAsync(lyon));
+
+        // Ana is living and Al is not. Her house is the only place in her street; he was buried in the town around both.
+        Guid town = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Town", latitude = 10m, longitude = 20m }, ct);
+        Guid street = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Street", parentPlaceId = town, latitude = 11m, longitude = 21m }, ct);
+        Guid house = await WebTestClient.CreateAsync(web, "/api/places", new { name = "House", parentPlaceId = street, latitude = 12m, longitude = 22m }, ct);
+        Guid region = await WebTestClient.CreateAsync(web, "/api/places", new { name = "Region", latitude = 13m, longitude = 23m }, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(town, new { name = "Town", parentPlaceId = region, latitude = 10m, longitude = 20m })).StatusCode);
+        Guid ana = await McpTestClient.CreatePersonAsync(client, "Ana", ct);
+        Guid al = await McpTestClient.CreatePersonAsync(client, "Al", ct);
+        foreach ((Guid person, Guid place, string type, string date) in new[] { (ana, house, "residence", "2020"), (al, town, "burial", "1950") })
+        {
+            await McpTestClient.CallOkAsync(
+                client,
+                "create_fact",
+                $$$"""{"type": "{{{type}}}", "date": "{{{date}}}", "placeId": "{{{place}}}", "participants": [{"personId": "{{{person}}}", "role": "subject"}]}""",
+                ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await WebTestClient.SendJsonAsync(web, HttpMethod.Put, "/api/admin/access", new { publicAccess = true }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PutLivingAsync(web, Audience("masked"), Audience("masked"), ct)).StatusCode);
+
+        foreach (HttpClient reader in new[] { guestWeb, anonymous })
+        {
+            Assert.Equal((null, null), await CoordinatesAsync(house, reader));
+            JsonElement masked = await WebTestClient.GetOkAsync(reader, $"/api/places/{street}", ct);
+            Assert.Equal((null, null), Coordinates(masked));
+            Assert.Equal((null, null), Coordinates(Assert.Single(masked.GetProperty("children").EnumerateArray())));
+
+            // A place with a fact the reader sees shows its own, and so does one with such a fact somewhere inside it.
+            JsonElement shown = await WebTestClient.GetOkAsync(reader, $"/api/places/{town}", ct);
+            Assert.Equal((10m, 20m), Coordinates(shown));
+            Assert.Equal((null, null), Coordinates(Assert.Single(shown.GetProperty("children").EnumerateArray())));
+            JsonElement around = await WebTestClient.GetOkAsync(reader, $"/api/places/{region}", ct);
+            Assert.Equal((13m, 23m), Coordinates(around));
+            Assert.Equal((10m, 20m), Coordinates(Assert.Single(around.GetProperty("children").EnumerateArray())));
+        }
+
+        JsonElement full = await WebTestClient.GetOkAsync(web, $"/api/places/{street}", ct);
+        Assert.Equal((11m, 21m), Coordinates(full));
+        Assert.Equal((12m, 22m), Coordinates(Assert.Single(full.GetProperty("children").EnumerateArray())));
+        Assert.Equal((12m, 22m), await CoordinatesAsync(house));
     }
 }

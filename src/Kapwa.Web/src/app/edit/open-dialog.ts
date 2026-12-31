@@ -10,6 +10,12 @@ import { SaveState } from './save-state';
 /** Keeps a dialog inside the window: one taller than the window scrolls, so its buttons can always be reached. */
 export const dialogFits = 'max-h-[calc(100dvh-2rem)] overflow-y-auto';
 
+export interface EditDialogOptions {
+  role?: 'dialog' | 'alertdialog';
+  closeOnOutsidePointerEvents?: boolean;
+  showCloseButton?: boolean;
+}
+
 /**
  * Opens a dialog that saves on its own and closes with `true`, or with what it saved, and calls `saved` with that
  * once it has. `width` is the dialog's width class, for one narrower than an edit dialog.
@@ -20,8 +26,9 @@ export function openEditDialog<T = boolean>(
   context: object,
   saved: (result: T) => void,
   width = editWidth,
+  options?: EditDialogOptions,
 ): void {
-  openEdit<T>(dialogs, component, context, width).closed$.subscribe((done) => {
+  openEdit<T>(dialogs, component, context, width, options).closed$.subscribe((done) => {
     if (done) {
       saved(done);
     }
@@ -32,8 +39,20 @@ export function openEditDialog<T = boolean>(
 const editWidth = 'sm:max-w-lg';
 
 /** Opens an edit dialog, at the size every edit dialog has unless `width` says another. */
-function openEdit<T>(dialogs: HlmDialogService, component: ComponentType<EditDialog>, context: object, width = editWidth): BrnDialogRef<T> {
-  return dialogs.open<T>(component, { contentClass: `${width} ${dialogFits}`, context });
+function openEdit<T>(
+  dialogs: HlmDialogService,
+  component: ComponentType<EditDialog>,
+  context: object,
+  width = editWidth,
+  options?: EditDialogOptions,
+): BrnDialogRef<T> {
+  return dialogs.open<T>(component, {
+    contentClass: `${width} ${dialogFits}`,
+    context,
+    ...(options?.role ? { role: options.role } : {}),
+    ...(options?.closeOnOutsidePointerEvents !== undefined ? { closeOnOutsidePointerEvents: options.closeOnOutsidePointerEvents } : {}),
+    ...(options?.showCloseButton !== undefined ? { showCloseButton: options.showCloseButton } : {}),
+  });
 }
 
 /** What an edit dialog opened by `openReloadingDialog` finds in its context, besides its own. */

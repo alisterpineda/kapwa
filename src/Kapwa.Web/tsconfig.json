@@ -12,7 +12,6 @@
     "target": "ES2022",
     "module": "preserve",
     "paths": {
-      "@spartan-ng/helm/accordion": ["./libs/spartan/accordion/src/index.ts"],
       "@spartan-ng/helm/alert": ["./libs/spartan/alert/src/index.ts"],
       "@spartan-ng/helm/autocomplete": ["./libs/spartan/autocomplete/src/index.ts"],
       "@spartan-ng/helm/badge": ["./libs/spartan/badge/src/index.ts"],
@@ -53,7 +52,8 @@
       "@spartan-ng/helm/kbd": ["./libs/spartan/kbd/src/index.ts"],
       "@spartan-ng/helm/item": ["./libs/spartan/item/src/index.ts"],
       "@spartan-ng/helm/progress": ["./libs/spartan/progress/src/index.ts"],
-      "@spartan-ng/helm/slider": ["./libs/spartan/slider/src/index.ts"]
+      "@spartan-ng/helm/slider": ["./libs/spartan/slider/src/index.ts"],
+      "@spartan-ng/helm/spinner": ["./libs/spartan/spinner/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

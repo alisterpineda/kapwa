@@ -2,15 +2,15 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideWaypoints } from '@ng-icons/lucide';
+import { lucideCamera, lucideExternalLink, lucidePlus, lucideTreeDeciduous, lucideWaypoints } from '@ng-icons/lucide';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject, map, of } from 'rxjs';
 import type { ComponentType } from '@angular/cdk/portal';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
+import { RecordActions } from '../edit/record-actions';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
@@ -48,8 +48,8 @@ import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
-  providers: [provideIcons({ lucideCamera, lucideEllipsis, lucideExternalLink, lucidePencil, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
+  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, RecordActions, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
+  providers: [provideIcons({ lucideCamera, lucideExternalLink, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
   templateUrl: './person.page.html',
 })
 export class PersonPage {

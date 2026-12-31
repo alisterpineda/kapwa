@@ -154,7 +154,7 @@ interface OptionGroup {
               </div>
             }
             @if (noMatches()) {
-              <div class="text-muted-foreground px-2 py-1.5 text-sm">No citations match.</div>
+              <hlm-autocomplete-status>No citations match.</hlm-autocomplete-status>
             }
             @if (!pending()) {
               @for (source of sourceRows(); track source.id) {

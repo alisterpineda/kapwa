@@ -35,7 +35,7 @@ import { NameSearches, nameMatch } from './name-searches';
 import { NewFactEditor } from './new-fact-editor';
 import { NewRelationshipEditor } from './new-relationship-editor';
 import { PersonCellButton, PersonCellLabel } from './person-cell-button';
-import { PersonPicker } from './person-picker';
+import { CitationPersonPicker } from './citation-person-picker';
 import { RemovedMarker } from './removed-marker';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -64,7 +64,7 @@ interface OpenEditor {
  */
 @Component({
   selector: 'app-citation-people',
-  imports: [LinkPanel, NewFactEditor, NewRelationshipEditor, NgIcon, NgTemplateOutlet, HlmItemImports, HlmFieldImports, RouterLink, PersonCellButton, PersonCellLabel, PersonPicker, RemovedMarker, RowMenu, SupportLineItem, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
+  imports: [LinkPanel, NewFactEditor, NewRelationshipEditor, NgIcon, NgTemplateOutlet, HlmItemImports, HlmFieldImports, RouterLink, PersonCellButton, PersonCellLabel, CitationPersonPicker, RemovedMarker, RowMenu, SupportLineItem, HlmButton, HlmDropdownMenuImports, HlmInput, HlmNativeSelectImports],
   providers: [provideIcons({ lucidePlus }), HeldTies, NameSearches],
   host: { class: 'block min-w-0' },
   template: `
@@ -155,7 +155,7 @@ interface OpenEditor {
                         <app-person-cell-label icon="lucideUserPlus" menu>New person · {{ sexLabel(row.sex) }}</app-person-cell-label>
                       </button>
                     } @else {
-                      <app-person-picker
+                      <app-citation-person-picker
                         [name]="row.nameAsWritten"
                         [linked]="row.link === 'person' ? linkedName(row) : null"
                         (picked)="picked(row, $event)"

@@ -7,7 +7,7 @@ import { RouterLink } from '@angular/router';
   imports: [RouterLink],
   host: { class: 'block min-w-0 text-sm wrap-anywhere' },
   template: `
-    <a class="font-medium underline-offset-4 hover:underline" [routerLink]="['/persons', personId()]">{{ name() }}</a>
+    <a class="font-medium no-underline underline-offset-4 hover:underline" [routerLink]="['/persons', personId()]">{{ name() }}</a>
     @if (details(); as line) {
       <div class="text-muted-foreground">{{ line }}</div>
     }

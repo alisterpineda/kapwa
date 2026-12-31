@@ -1,18 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { EditService } from '../core/edit.service';
 import { SharedPasswordRole, SharedPasswordView } from '../core/models';
-import { segmentedItem, segmentedTrack } from '../core/segmented';
 import { roleLabels } from '../core/session.service';
 import { Confirmations } from '../edit/confirm-dialog';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { askToConfirm } from '../edit/open-dialog';
 import { SaveState } from '../edit/save-state';
 import { suggestPassword } from './suggested-password';
@@ -31,75 +30,71 @@ const passwordMinLength = 12;
  */
 @Component({
   selector: 'app-shared-password-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, HlmToggleGroupImports],
-  host: { class: 'grid gap-6' },
+  imports: [ReactiveFormsModule, EditDialogShell, HlmButton, HlmButtonGroup, HlmFieldImports, HlmInput, HlmToggleGroupImports],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.entry ? 'Edit shared password' : 'Add shared password' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="shared-password-name">Name</label>
-        <input hlmInput id="shared-password-name" type="text" autocomplete="off" formControlName="name" [forceInvalid]="blankName()" />
-        <hlm-field-description>Only admins see this.</hlm-field-description>
-        @if (blankName()) {
-          <hlm-field-error forceShow>Enter a name.</hlm-field-error>
-        }
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="shared-password-password">Password</label>
-        <div class="flex gap-2">
-          <input
-            hlmInput
-            id="shared-password-password"
-            type="text"
-            class="min-w-0 flex-1"
-            autocomplete="off"
-            autocapitalize="off"
-            autocorrect="off"
-            spellcheck="false"
-            formControlName="password"
-            [forceInvalid]="shortPassword()"
-          />
-          <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="suggest()">Suggest</button>
-        </div>
-        <hlm-field-description>
-          At least 12 characters. Don't use one you use elsewhere.
-          @if (context.entry) {
-            Changing it signs out everyone who used the old one.
+    <app-edit-dialog-shell
+      [title]="context.entry ? 'Edit shared password' : 'Add shared password'"
+      [message]="message()"
+      [saving]="saving()"
+      [saveLabel]="saveLabel"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <hlm-field>
+          <label hlmFieldLabel for="shared-password-name">Name</label>
+          <input hlmInput id="shared-password-name" type="text" autocomplete="off" formControlName="name" [forceInvalid]="blankName()" />
+          <hlm-field-description>Only admins see this.</hlm-field-description>
+          @if (blankName()) {
+            <hlm-field-error forceShow>Enter a name.</hlm-field-error>
           }
-        </hlm-field-description>
-        @if (shortPassword()) {
-          <hlm-field-error forceShow>Use at least 12 characters.</hlm-field-error>
-        }
-      </hlm-field>
-      <hlm-field>
-        <span hlmFieldLabel id="shared-password-role">Reads as</span>
-        <hlm-toggle-group
-          class="w-full max-w-xs"
-          [class]="segmentedTrack"
-          type="single"
-          size="sm"
-          spacing="0.5"
-          [nullable]="false"
-          formControlName="role"
-          aria-labelledby="shared-password-role"
-        >
-          <button hlmToggleGroupItem class="flex-1" [class]="segmentedItem" type="button" value="guest">{{ roleLabels.guest }}</button>
-          <button hlmToggleGroupItem class="flex-1" [class]="segmentedItem" type="button" value="viewer">{{ roleLabels.viewer }}</button>
-        </hlm-toggle-group>
-        <hlm-field-description>
-          {{ form.controls.role.value === 'viewer' ? 'Everything, private records and living people included.' : 'What the Guests settings on this page allow.' }}
-        </hlm-field-description>
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">{{ saveLabel }}</button>
-      </hlm-dialog-footer>
-    </form>
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="shared-password-password">Password</label>
+          <div hlmButtonGroup class="w-full">
+            <input
+              hlmInput
+              id="shared-password-password"
+              type="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              formControlName="password"
+              [forceInvalid]="shortPassword()"
+            />
+            <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="suggest()">Suggest</button>
+          </div>
+          <hlm-field-description>
+            At least 12 characters. Don't use one you use elsewhere.
+            @if (context.entry) {
+              Changing it signs out everyone who used the old one.
+            }
+          </hlm-field-description>
+          @if (shortPassword()) {
+            <hlm-field-error forceShow>Use at least 12 characters.</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <span hlmFieldTitle id="shared-password-role">Reads as</span>
+          <hlm-toggle-group
+            class="w-full max-w-xs"
+            type="single"
+            variant="outline"
+            size="sm"
+            [nullable]="false"
+            formControlName="role"
+            aria-labelledby="shared-password-role"
+          >
+            <button hlmToggleGroupItem class="flex-1" type="button" value="guest">{{ roleLabels.guest }}</button>
+            <button hlmToggleGroupItem class="flex-1" type="button" value="viewer">{{ roleLabels.viewer }}</button>
+          </hlm-toggle-group>
+          <hlm-field-description>
+            {{ form.controls.role.value === 'viewer' ? 'Everything, private records and living people included.' : 'What the Guests settings on this page allow.' }}
+          </hlm-field-description>
+        </hlm-field>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class SharedPasswordDialog implements EditDialog {
@@ -109,8 +104,6 @@ export class SharedPasswordDialog implements EditDialog {
   protected readonly context = injectBrnDialogContext<SharedPasswordContext>();
 
   protected readonly roleLabels = roleLabels;
-  protected readonly segmentedTrack = segmentedTrack;
-  protected readonly segmentedItem = segmentedItem;
   protected readonly saveLabel = this.context.entry ? 'Save' : 'Add';
 
   protected readonly form = new FormGroup({

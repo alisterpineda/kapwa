@@ -150,7 +150,7 @@
           </ol>
         </nav>
         <!-- Beside the Sign in button the search box waits for a wider window, since just above a phone's width, with the sidebar open, the two would leave the trail no room. -->
-        <button hlmBtn type="button" variant="outline" aria-label="Search" [class.max-lg:hidden]="offersSignIn()" class="bg-input/30 border-input/30 text-muted-foreground hover:bg-input/50 hover:text-muted-foreground w-64 justify-start gap-2 pl-2.5 font-normal shadow-none max-md:hidden" (click)="palette.open()">
+        <button hlmBtn type="button" variant="outline" aria-label="Search" [class.max-lg:hidden]="offersSignIn()" class="bg-input/30 border-input/30 text-muted-foreground hover:bg-input/50 hover:text-muted-foreground w-64 justify-start gap-2 font-normal max-md:hidden" (click)="palette.open()">
           <ng-icon name="lucideSearch" class="opacity-50" />
           <span class="flex-1 text-start">Search…</span>
           <kbd hlmKbd aria-hidden="true">{{ paletteShortcut }}</kbd>
@@ -183,7 +183,7 @@
 <ng-template #userMenu>
   <hlm-dropdown-menu class="min-w-56">
     <!-- The menu opens upwards, so its top is the far end from the button: what is only read goes there. -->
-    <div hlmDropdownMenuLabel class="text-muted-foreground grid gap-0.5 text-xs font-normal">
+    <div hlmDropdownMenuLabel class="grid gap-0.5 font-normal">
       <span class="truncate">{{ accountName() }}</span>
       @if (session.user()?.version; as version) {
         <span class="truncate" data-app-version>Kapwa {{ version }}</span>

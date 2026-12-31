@@ -1,9 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -17,6 +14,7 @@ import { turnedPrivacy } from '../core/privacy';
 import { memoStates } from '../core/vocabulary';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { DateInput } from '../edit/date-input';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SaveState, textOrNull } from '../edit/save-state';
 import { citationName, citationsByNumber } from './memo-lines';
 
@@ -32,65 +30,62 @@ export interface MemoContext {
  */
 @Component({
   selector: 'app-memo-dialog',
-  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmSwitchImports, HlmTextarea, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [DateInput, EditDialogShell, ReactiveFormsModule, HlmFieldImports, HlmInput, HlmNativeSelectImports, HlmSwitchImports, HlmTextarea],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.memo ? 'Edit memo' : 'New memo' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="memo-title">Title</label>
-        <input hlmInput id="memo-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
-        @if (showBlankTitle()) {
-          <hlm-field-error forceShow>Enter a title.</hlm-field-error>
-        }
-      </hlm-field>
-      <div class="grid items-start gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+    <app-edit-dialog-shell
+      [title]="context.memo ? 'Edit memo' : 'New memo'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
         <hlm-field>
-          <label hlmFieldLabel for="memo-state">State</label>
-          <hlm-native-select selectId="memo-state" formControlName="state">
-            <option hlmNativeSelectOption value="">No state</option>
-            @for (state of states; track state) {
-              <option hlmNativeSelectOption [value]="state">{{ label(state) }}</option>
-            }
-          </hlm-native-select>
+          <label hlmFieldLabel for="memo-title">Title</label>
+          <input hlmInput id="memo-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
+          @if (showBlankTitle()) {
+            <hlm-field-error forceShow>Enter a title.</hlm-field-error>
+          }
         </hlm-field>
+        <div class="grid items-start gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <hlm-field>
+            <label hlmFieldLabel for="memo-state">State</label>
+            <hlm-native-select selectId="memo-state" formControlName="state">
+              <option hlmNativeSelectOption value="">No state</option>
+              @for (state of states; track state) {
+                <option hlmNativeSelectOption [value]="state">{{ label(state) }}</option>
+              }
+            </hlm-native-select>
+          </hlm-field>
+          <hlm-field>
+            <label hlmFieldLabel for="memo-date">Date</label>
+            <app-date-input inputId="memo-date" formControlName="date" />
+          </hlm-field>
+        </div>
         <hlm-field>
-          <label hlmFieldLabel for="memo-date">Date</label>
-          <app-date-input inputId="memo-date" formControlName="date" />
+          <label hlmFieldLabel for="memo-text">Text</label>
+          <textarea hlmTextarea id="memo-text" rows="10" class="min-h-[calc(10lh+1rem)]" formControlName="text"></textarea>
+          @if (citations.length > 0) {
+            <p hlmFieldDescription>Type [{{ citations[0].number }}] to point to citation {{ citations[0].number }}.</p>
+            <ul class="citations space-y-1 text-sm text-muted-foreground">
+              @for (citation of citations; track citation.linkId) {
+                <li class="flex items-baseline gap-2">
+                  <span class="w-8 shrink-0 tabular-nums">[{{ citation.number }}]</span>
+                  <span class="min-w-0"> {{ citationName(citation) }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </hlm-field>
+        <hlm-field orientation="horizontal">
+          <hlm-field-content>
+            <label hlmFieldLabel class="cursor-pointer" for="memo-private">Private</label>
+            <hlm-field-description>Only viewers, editors and admins see it.</hlm-field-description>
+          </hlm-field-content>
+          <hlm-switch inputId="memo-private" formControlName="isPrivate" />
         </hlm-field>
       </div>
-      <hlm-field>
-        <label hlmFieldLabel for="memo-text">Text</label>
-        <textarea hlmTextarea id="memo-text" rows="10" class="min-h-[calc(10lh+1rem)]" formControlName="text"></textarea>
-        @if (citations.length > 0) {
-          <p hlmFieldDescription>Type [{{ citations[0].number }}] to point to citation {{ citations[0].number }}.</p>
-          <ul class="citations space-y-1 text-sm text-muted-foreground">
-            @for (citation of citations; track citation.linkId) {
-              <li class="flex items-baseline gap-2">
-                <span class="w-8 shrink-0 tabular-nums">[{{ citation.number }}]</span>
-                <span class="min-w-0"> {{ citationName(citation) }}</span>
-              </li>
-            }
-          </ul>
-        }
-      </hlm-field>
-      <hlm-field orientation="horizontal">
-        <hlm-field-content>
-          <label hlmFieldLabel class="cursor-pointer" for="memo-private">Private</label>
-          <hlm-field-description>Only viewers, editors and admins see it.</hlm-field-description>
-        </hlm-field-content>
-        <hlm-switch inputId="memo-private" formControlName="isPrivate" />
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    </app-edit-dialog-shell>
   `,
 })
 export class MemoDialog implements EditDialog {

@@ -6,6 +6,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideChevronRight } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { formatDate } from '../core/dates';
 import { factWords } from '../core/labels';
@@ -29,7 +30,7 @@ const linksShown = 3;
  */
 @Component({
   selector: 'app-life-list',
-  imports: [HlmTableImports, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes, MemoLine],
+  imports: [HlmTableImports, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmCollapsibleImports, HlmDropdownMenuImports, RowMenu, LinkChips, ClampedNotes, MemoLine],
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="life">
@@ -61,75 +62,79 @@ const linksShown = 3;
                 <div class="@container min-w-0">
                   <ng-container *ngTemplateOutlet="factBody; context: { $implicit: row }" />
                   @if (row.alternatives.length > 0) {
-                    <button
-                      type="button"
-                      class="versions-toggle mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
-                      [attr.aria-expanded]="isOpen(row)"
-                      [attr.aria-controls]="'versions-' + row.fact.id"
-                      (click)="toggle(row)"
-                    >
-                      <ng-icon [name]="isOpen(row) ? 'lucideChevronDown' : 'lucideChevronRight'" aria-hidden="true" />
-                      {{ row.alternatives.length + 1 }} versions of this {{ versionsNoun(row) }}
-                    </button>
-                    @if (isOpen(row)) {
-                      <div hlmTableContainer class="versions mt-2 rounded-md border" [id]="'versions-' + row.fact.id">
-                        <table hlmTable>
-                          <thead hlmTHead>
-                            <tr hlmTr>
-                              <th hlmTh scope="col">Date</th>
-                              <th hlmTh scope="col">Place</th>
-                              @if (hasDetails(row)) {
-                                <th hlmTh scope="col">Details</th>
-                              }
-                              <th hlmTh scope="col">Cited by</th>
-                              <th hlmTh scope="col" class="w-8"><span class="sr-only">Actions</span></th>
-                            </tr>
-                          </thead>
-                          <tbody hlmTBody>
-                            @for (version of versions(row); track version.fact.id; let first = $first) {
-                              <tr hlmTr class="version" [class.alternative]="!first" [attr.id]="first ? null : rowId(version)">
-                                <td hlmTd class="align-top">
-                                  @if (factDate(version.fact); as date) {
-                                    {{ date }}
-                                  } @else {
-                                    <span class="italic text-muted-foreground">not given</span>
+                    <hlm-collapsible class="block" [expanded]="isOpen(row)" (expandedChange)="setOpen(row, $event)">
+                      <button
+                        hlmCollapsibleTrigger
+                        hlmBtn
+                        variant="link"
+                        type="button"
+                        class="versions-toggle mt-1.5 h-auto gap-1 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
+                      >
+                        <ng-icon [name]="isOpen(row) ? 'lucideChevronDown' : 'lucideChevronRight'" class="text-xs" aria-hidden="true" />
+                        {{ row.alternatives.length + 1 }} versions of this {{ versionsNoun(row) }}
+                      </button>
+                      <hlm-collapsible-content [id]="'versions-' + row.fact.id" class="block">
+                        @if (isOpen(row)) {
+                          <div hlmTableContainer class="versions mt-2 rounded-md border">
+                            <table hlmTable>
+                              <thead hlmTHead>
+                                <tr hlmTr>
+                                  <th hlmTh scope="col">Date</th>
+                                  <th hlmTh scope="col">Place</th>
+                                  @if (hasDetails(row)) {
+                                    <th hlmTh scope="col">Details</th>
                                   }
-                                  @if (first) {
-                                    <span class="mt-1 block"><span hlmBadge variant="secondary">Preferred</span></span>
-                                  }
-                                </td>
-                                <td hlmTd class="align-top whitespace-normal">
-                                  @if (version.fact.place; as place) {
-                                    <a class="hover:underline" [routerLink]="['/places', place.id]">{{ factPlace(version.fact) }}</a>
-                                  } @else {
-                                    <span class="italic text-muted-foreground">not given</span>
-                                  }
-                                </td>
-                                @if (hasDetails(row)) {
-                                  <td hlmTd class="align-top whitespace-normal">{{ details(version.fact) }}</td>
+                                  <th hlmTh scope="col">Cited by</th>
+                                  <th hlmTh scope="col" class="w-8"><span class="sr-only">Actions</span></th>
+                                </tr>
+                              </thead>
+                              <tbody hlmTBody>
+                                @for (version of versions(row); track version.fact.id; let first = $first) {
+                                  <tr hlmTr class="version" [class.alternative]="!first" [attr.id]="first ? null : rowId(version)">
+                                    <td hlmTd class="align-top">
+                                      @if (factDate(version.fact); as date) {
+                                        {{ date }}
+                                      } @else {
+                                        <span class="italic text-muted-foreground">not given</span>
+                                      }
+                                      @if (first) {
+                                        <span class="mt-1 block"><span hlmBadge variant="secondary">Preferred</span></span>
+                                      }
+                                    </td>
+                                    <td hlmTd class="align-top whitespace-normal">
+                                      @if (version.fact.place; as place) {
+                                        <a class="hover:underline" [routerLink]="['/places', place.id]">{{ factPlace(version.fact) }}</a>
+                                      } @else {
+                                        <span class="italic text-muted-foreground">not given</span>
+                                      }
+                                    </td>
+                                    @if (hasDetails(row)) {
+                                      <td hlmTd class="align-top whitespace-normal">{{ details(version.fact) }}</td>
+                                    }
+                                    <td hlmTd class="align-top whitespace-normal">
+                                      @if (version.fact.citations.length > 0) {
+                                        <app-link-chips class="@container w-56" [links]="version.fact.citations" [backing]="backing()" />
+                                      } @else if (version.fact.unsourced) {
+                                        <span class="uncited italic text-muted-foreground">no citation</span>
+                                      }
+                                      @if (version.fact.untrusted.notes) {
+                                        <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
+                                      }
+                                      <app-memo-line class="mt-1" [memos]="memos()" by="factIds" [recordId]="version.fact.id" />
+                                    </td>
+                                    <td hlmTd class="py-1 align-top">
+                                      @if (session.canEdit()) {
+                                        <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
+                                      }
+                                    </td>
+                                  </tr>
                                 }
-                                <td hlmTd class="align-top whitespace-normal">
-                                  @if (version.fact.citations.length > 0) {
-                                    <app-link-chips class="@container w-56" [links]="version.fact.citations" [backing]="backing()" />
-                                  } @else if (version.fact.unsourced) {
-                                    <span class="uncited italic text-muted-foreground">no citation</span>
-                                  }
-                                  @if (version.fact.untrusted.notes) {
-                                    <app-clamped-notes class="mt-1" [notes]="version.fact.untrusted.notes" />
-                                  }
-                                  <app-memo-line class="mt-1" [memos]="memos()" by="factIds" [recordId]="version.fact.id" />
-                                </td>
-                                <td hlmTd class="py-1 align-top">
-                                  @if (session.canEdit()) {
-                                    <app-row-menu [label]="'Actions for ' + versionLabel(version)" [menu]="versionMenu" [data]="{ $implicit: version.fact, first: first }" />
-                                  }
-                                </td>
-                              </tr>
-                            }
-                          </tbody>
-                        </table>
-                      </div>
-                    }
+                              </tbody>
+                            </table>
+                          </div>
+                        }
+                      </hlm-collapsible-content>
+                    </hlm-collapsible>
                   }
                 </div>
             } @else {
@@ -188,7 +193,7 @@ const linksShown = 3;
       @if (row.fact.citations.length > 0) {
         <app-link-chips class="mt-1.5" [links]="shownLinks(row.fact)" [backing]="backing()" />
         @if (hiddenCount(row.fact); as hidden) {
-          <button type="button" class="more mt-1 text-xs text-muted-foreground hover:text-foreground hover:underline" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
+          <button hlmBtn variant="link" type="button" class="more mt-1 h-auto p-0 text-xs font-normal text-muted-foreground hover:text-foreground" (click)="expand(row.fact.id)">+{{ hidden }} more</button>
         }
       }
       @if (row.fact.untrusted.notes) {
@@ -242,9 +247,8 @@ export class LifeList {
     return this.toggled().get(row.fact.id) ?? row.alternatives.some((alt) => this.fragment() === this.rowId(alt));
   }
 
-  protected toggle(row: OwnLifeRow): void {
-    const open = this.isOpen(row);
-    this.toggled.update((map) => new Map(map).set(row.fact.id, !open));
+  protected setOpen(row: OwnLifeRow, open: boolean): void {
+    this.toggled.update((map) => new Map(map).set(row.fact.id, open));
   }
 
   /** Asks for a version to be preferred, its table staying open when the row comes back with it first. */

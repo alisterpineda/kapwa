@@ -31,7 +31,7 @@ let nextFacetId = 0;
         <ng-icon name="lucideCirclePlus" />
         {{ label() }}
         @if (picked().length > 0) {
-          <hlm-separator orientation="vertical" class="mx-0.5 h-4 self-center" />
+          <hlm-separator orientation="vertical" class="mx-0.5 h-4 data-vertical:self-center" />
           @if (picked().length > 2) {
             <span hlmBadge variant="secondary" class="rounded-sm px-1 font-normal">{{ picked().length }} selected</span>
           } @else {
@@ -41,7 +41,7 @@ let nextFacetId = 0;
           }
         }
       </button>
-      <hlm-popover-content class="w-56 gap-2.5 p-3" *hlmPopoverPortal="let ctx">
+      <hlm-popover-content class="w-56 p-3" *hlmPopoverPortal="let ctx">
         <ul class="grid gap-2.5" [attr.aria-label]="label()">
           @for (option of options(); track option.value) {
             <li hlmField orientation="horizontal" [class.text-muted-foreground]="option.count === 0 && !isPicked(option.value)">

@@ -1,9 +1,6 @@
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { switchMap } from 'rxjs';
@@ -12,6 +9,7 @@ import { label } from '../core/labels';
 import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { SaveState } from '../edit/save-state';
@@ -30,31 +28,28 @@ export const personFactTypes = factTypeDefinitions.filter((definition) => defini
 /** Adds a fact about a person, cited by the citations chosen. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-add-fact-dialog',
-  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [CitationChooser, EditDialogShell, FactFields, ReactiveFormsModule, HlmFieldImports, HlmNativeSelectImports],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Add fact to {{ context.personName }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="add-fact-type">Type</label>
-        <hlm-native-select selectId="add-fact-type" [formControl]="typeControl">
-          @for (option of types; track option) {
-            <option hlmNativeSelectOption [value]="option">{{ label(option) }}</option>
-          }
-        </hlm-native-select>
-      </hlm-field>
-      <app-fact-fields [form]="form" [type]="type()" [boxes]="boxes()" />
-      <app-citation-chooser [people]="people" (wrote)="context.savedWhileOpen?.()" />
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    <app-edit-dialog-shell
+      [title]="'Add fact to ' + context.personName"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <hlm-field>
+          <label hlmFieldLabel for="add-fact-type">Type</label>
+          <hlm-native-select selectId="add-fact-type" [formControl]="typeControl">
+            @for (option of types; track option) {
+              <option hlmNativeSelectOption [value]="option">{{ label(option) }}</option>
+            }
+          </hlm-native-select>
+        </hlm-field>
+        <app-fact-fields [form]="form" [type]="type()" [boxes]="boxes()" />
+        <app-citation-chooser [people]="people" (wrote)="context.savedWhileOpen?.()" />
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class AddFactDialog implements EditDialog {

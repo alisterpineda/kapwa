@@ -3,7 +3,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
@@ -28,7 +28,7 @@ const pageSize = 200;
  */
 @Component({
   selector: 'app-linked-memos',
-  imports: [HlmAlert, HlmButton, HlmSeparator, NgIcon, RouterLink],
+  imports: [HlmAlertImports, HlmButton, HlmSeparator, NgIcon, RouterLink],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block', '[class.hidden]': '!drawn()' },
   template: `
@@ -50,17 +50,17 @@ const pageSize = 200;
               type="button"
               variant="ghost"
               size="xs"
-              class="-mr-2 gap-1"
+              class="-mr-2"
               aria-label="Add memo"
               (click)="add()"
             >
-              <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+              <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
               <span>Add</span>
             </button>
           }
         </header>
         @if (state().status === 'failed') {
-          <div hlmAlert variant="destructive">Could not load the memos.</div>
+          <div hlmAlert variant="destructive"><p hlmAlertDescription>Could not load the memos.</p></div>
         } @else if (!memos()?.length) {
           <p class="text-xs text-muted-foreground">No memos yet.</p>
         } @else {

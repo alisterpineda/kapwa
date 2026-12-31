@@ -10,7 +10,7 @@ import { PathMark } from './kinship-lines';
   template: `
     @for (mark of marks(); track mark.text) {
       <span class="flex max-w-full rounded-4xl bg-background">
-        <span hlmBadge variant="outline" class="block max-w-full truncate {{ mark.kind === 'challenged' ? 'border-warning/30 bg-warning/10 text-warning-foreground' : '' }}" [attr.title]="mark.text">{{ mark.text }}</span>
+        <span hlmBadge variant="outline" class="max-w-full {{ mark.kind === 'challenged' ? 'border-warning/30 bg-warning/10 text-warning-foreground' : '' }}" [attr.title]="mark.text"><span class="truncate">{{ mark.text }}</span></span>
       </span>
     }
   `,

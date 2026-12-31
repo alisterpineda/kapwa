@@ -2,9 +2,6 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
@@ -15,6 +12,7 @@ import { AssociationView } from '../core/models';
 import { associationRoles } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { citationPeople } from '../edit/new-citation-dialog';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
@@ -38,67 +36,62 @@ export interface AssociationContext {
   selector: 'app-association-dialog',
   imports: [
     CitationChooser,
+    EditDialogShell,
     PersonPicker,
     ReactiveFormsModule,
-    HlmAlert,
-    HlmButton,
     HlmFieldImports,
     HlmNativeSelectImports,
     HlmRadioGroupImports,
     HlmTextarea,
-    HlmDialogImports,
   ],
-  host: { class: 'grid gap-6' },
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ editing ? 'Edit association' : 'Add association' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      @if (!editing) {
-        <app-person-picker [describes]="false" />
-      }
-      <hlm-field>
-        <label hlmFieldLabel for="association-role">Role</label>
-        <hlm-native-select selectId="association-role" formControlName="role" [forceInvalid]="roleMissing()">
-          @if (!editing) {
-            <option hlmNativeSelectOption value="" disabled>Choose a role</option>
-          }
-          @for (role of roles; track role) {
-            <option hlmNativeSelectOption [value]="role">{{ roleLabel(role) }}</option>
-          }
-        </hlm-native-select>
-        @if (roleMissing()) {
-          <hlm-field-error forceShow>Choose a role.</hlm-field-error>
+    <app-edit-dialog-shell
+      [title]="editing ? 'Edit association' : 'Add association'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        @if (!editing) {
+          <app-person-picker [describes]="false" />
         }
-      </hlm-field>
-      @if (context.association; as association) {
-        <p class="association-people text-sm">{{ phrase(role(), $any(association.side)) }} {{ otherName() }}</p>
-      } @else if (asksSide()) {
-        <fieldset hlmFieldSet>
-          <legend hlmFieldLegend variant="label">{{ context.personName }} was</legend>
-          <hlm-radio-group name="association-side" [value]="side()" (valueChange)="side.set($any($event))">
-            @for (option of sides; track option) {
-              <hlm-field orientation="horizontal">
-                <hlm-radio [value]="option" [inputId]="'association-side-' + option"><hlm-radio-indicator indicator /></hlm-radio>
-                <label hlmFieldLabel class="font-normal" [for]="'association-side-' + option">{{ sideLabel(option) }}</label>
-              </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="association-role">Role</label>
+          <hlm-native-select selectId="association-role" formControlName="role" [forceInvalid]="roleMissing()">
+            @if (!editing) {
+              <option hlmNativeSelectOption value="" disabled>Choose a role</option>
             }
-          </hlm-radio-group>
-        </fieldset>
-      }
-      <hlm-field>
-        <label hlmFieldLabel for="association-notes">Notes</label>
-        <textarea hlmTextarea id="association-notes" rows="3" formControlName="notes"></textarea>
-      </hlm-field>
-      <app-citation-chooser [people]="people()" [links]="context.association?.citations ?? []" (wrote)="context.savedWhileOpen?.()" />
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+            @for (role of roles; track role) {
+              <option hlmNativeSelectOption [value]="role">{{ roleLabel(role) }}</option>
+            }
+          </hlm-native-select>
+          @if (roleMissing()) {
+            <hlm-field-error forceShow>Choose a role.</hlm-field-error>
+          }
+        </hlm-field>
+        @if (context.association; as association) {
+          <p class="association-people text-sm">{{ phrase(role(), $any(association.side)) }} {{ otherName() }}</p>
+        } @else if (asksSide()) {
+          <fieldset hlmFieldSet>
+            <legend hlmFieldLegend variant="label">{{ context.personName }} was</legend>
+            <hlm-radio-group name="association-side" [value]="side()" (valueChange)="side.set($any($event))">
+              @for (option of sides; track option) {
+                <hlm-field orientation="horizontal">
+                  <hlm-radio [value]="option" [inputId]="'association-side-' + option"><hlm-radio-indicator indicator /></hlm-radio>
+                  <label hlmFieldLabel class="font-normal" [for]="'association-side-' + option">{{ sideLabel(option) }}</label>
+                </hlm-field>
+              }
+            </hlm-radio-group>
+          </fieldset>
+        }
+        <hlm-field>
+          <label hlmFieldLabel for="association-notes">Notes</label>
+          <textarea hlmTextarea id="association-notes" rows="3" formControlName="notes"></textarea>
+        </hlm-field>
+        <app-citation-chooser [people]="people()" [links]="context.association?.citations ?? []" (wrote)="context.savedWhileOpen?.()" />
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class AssociationDialog implements EditDialog {

@@ -2,20 +2,20 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TreePersonView } from '../core/models';
 import { sexEdge } from '../tree/sex-edge';
-import { TreeAvatar } from '../tree/tree-avatar';
 import { KinAbout } from './kin-about';
 import { KinLine } from './kinship-lines';
+import { PersonAvatar } from './person-avatar';
 import { relatedName } from './person-lines';
 
 /** A person's box on a kinship chart, drawn as one in the tree is: their photo, name and a line about them. The name links to their page. */
 @Component({
   selector: 'app-kin-box',
-  imports: [RouterLink, KinAbout, TreeAvatar],
+  imports: [RouterLink, KinAbout, PersonAvatar],
   host: { class: 'block' },
   template: `
     <div class="kin-box flex h-full items-center gap-2.5 overflow-hidden rounded-lg border border-l-4 px-2.5 {{ look() }}">
       @if (photo()) {
-        <app-tree-avatar [person]="person()" />
+        <app-person-avatar [person]="person()" />
       }
       <div class="min-w-0 wrap-anywhere">
         <a class="line-clamp-2 text-sm font-semibold leading-5 no-underline hover:underline" [attr.title]="name()" [routerLink]="['/persons', person().personId]">{{ name() }}</a>

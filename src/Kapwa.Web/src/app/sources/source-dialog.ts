@@ -1,20 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
-import { dateFormsMessage } from './citation-form';
-import { dateSpelling, readableDate } from '../core/dates';
+import { dateFormsMessage, dateSpelling, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { DateView } from '../core/models';
 import { turnedPrivacy } from '../core/privacy';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { DateInput } from '../edit/date-input';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SaveState, textOrNull } from '../edit/save-state';
 
 /** A source's date as the dialog's box holds it. */
@@ -41,43 +38,40 @@ export function sourceDateOf(source: { date?: DateView | null }): SourceDate {
  */
 @Component({
   selector: 'app-source-dialog',
-  imports: [DateInput, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmSwitchImports, HlmTextarea, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [DateInput, EditDialogShell, ReactiveFormsModule, HlmFieldImports, HlmInput, HlmSwitchImports, HlmTextarea],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.sourceId === undefined ? 'New source' : 'Edit source' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="source-title">Title</label>
-        <input hlmInput id="source-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
-        @if (showBlankTitle()) {
-          <hlm-field-error forceShow>Enter a title.</hlm-field-error>
-        }
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="source-date">Date</label>
-        <app-date-input inputId="source-date" formControlName="date" />
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="source-notes">Notes</label>
-        <textarea hlmTextarea id="source-notes" rows="3" formControlName="notes"></textarea>
-      </hlm-field>
-      <hlm-field orientation="horizontal">
-        <hlm-field-content>
-          <label hlmFieldLabel class="cursor-pointer" for="source-private">Private</label>
-          <hlm-field-description>Only viewers, editors and admins see it, its citations and its files.</hlm-field-description>
-        </hlm-field-content>
-        <hlm-switch inputId="source-private" formControlName="isPrivate" />
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    <app-edit-dialog-shell
+      [title]="context.sourceId === undefined ? 'New source' : 'Edit source'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <hlm-field>
+          <label hlmFieldLabel for="source-title">Title</label>
+          <input hlmInput id="source-title" type="text" formControlName="title" [forceInvalid]="showBlankTitle()" />
+          @if (showBlankTitle()) {
+            <hlm-field-error forceShow>Enter a title.</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="source-date">Date</label>
+          <app-date-input inputId="source-date" formControlName="date" />
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="source-notes">Notes</label>
+          <textarea hlmTextarea id="source-notes" rows="3" formControlName="notes"></textarea>
+        </hlm-field>
+        <hlm-field orientation="horizontal">
+          <hlm-field-content>
+            <label hlmFieldLabel class="cursor-pointer" for="source-private">Private</label>
+            <hlm-field-description>Only viewers, editors and admins see it, its citations and its files.</hlm-field-description>
+          </hlm-field-content>
+          <hlm-switch inputId="source-private" formControlName="isPrivate" />
+        </hlm-field>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class SourceDialog implements EditDialog {

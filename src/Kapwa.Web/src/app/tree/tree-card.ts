@@ -11,8 +11,8 @@ import { Subject, map, merge } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { PersonView, TreePersonView } from '../core/models';
 import { Loaded, loadOn, readyValue } from '../core/route-load';
+import { PersonAvatar } from '../persons/person-avatar';
 import { relatedName } from '../persons/person-lines';
-import { TreeAvatar } from './tree-avatar';
 import { cardLifeLines, cardMilitaryService, cardOccupations, lifeLine } from './tree-lines';
 
 /**
@@ -22,12 +22,12 @@ import { cardLifeLines, cardMilitaryService, cardOccupations, lifeLine } from '.
  */
 @Component({
   selector: 'app-tree-card',
-  imports: [RouterLink, HlmButton, HlmPopoverImports, HlmSkeletonImports, NgIcon, TreeAvatar],
+  imports: [RouterLink, HlmButton, HlmPopoverImports, HlmSkeletonImports, NgIcon, PersonAvatar],
   providers: [provideIcons({ lucideLocateFixed, lucideUserRound })],
   host: { class: 'flex flex-col gap-3' },
   template: `
     <div class="flex items-center gap-3">
-      <app-tree-avatar [person]="person()" size="lg" />
+      <app-person-avatar [person]="person()" size="lg" />
       <div hlmPopoverHeader class="min-w-0">
         <h2 hlmPopoverTitle class="wrap-anywhere">{{ name() }}</h2>
         @for (line of life(); track line) {

@@ -7,6 +7,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { Subject, filter, map, merge, of, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
@@ -117,6 +118,7 @@ function failedComparison(error: unknown): Comparison {
     HlmButton,
     HlmFieldImports,
     HlmRadioGroupImports,
+    HlmSeparator,
     LoadFailed,
     MissingRecord,
     NameWithParts,
@@ -156,7 +158,7 @@ function failedComparison(error: unknown): Comparison {
                 </div>
               }
               @case ('failed') {
-                <div hlmAlert variant="destructive" role="alert">The comparison could not be loaded. Try again.</div>
+                <div hlmAlert variant="destructive"><p hlmAlertDescription>The comparison could not be loaded. Try again.</p></div>
                 <button hlmBtn type="button" variant="outline" size="sm" (click)="choose(null)">Choose someone else</button>
               }
               @case ('ready') {
@@ -189,7 +191,7 @@ function failedComparison(error: unknown): Comparison {
                   @if (ties().length > 0 || namedBoth().length > 0) {
                     <div hlmAlert class="check-first border-warning/30 bg-warning/10 text-warning-foreground" role="status">
                       <h2 hlmAlertTitle>Check before merging</h2>
-                      <div hlmAlertDescription class="space-y-1 text-warning-foreground">
+                      <div hlmAlertDescription class="text-warning-foreground [&_p:not(:last-child)]:mb-1">
                         @for (tie of ties(); track $index) {
                           <p class="whitespace-pre-line break-words">{{ tie }}</p>
                         }
@@ -204,7 +206,8 @@ function failedComparison(error: unknown): Comparison {
                   }
 
                   @if (rows().length > 0) {
-                    <div class="space-y-5 border-t border-border pt-4">
+                    <hlm-separator />
+                    <div class="space-y-5">
                       <h2 class="text-lg font-semibold leading-tight">Choose what to keep</h2>
                       @for (row of rows(); track row.field) {
                         <fieldset hlmFieldSet>
@@ -217,12 +220,12 @@ function failedComparison(error: unknown): Comparison {
                             (valueChange)="keep(row.field, $any($event))"
                           >
                             @for (option of row.options; track option.value) {
-                              <hlm-field orientation="horizontal" class="min-w-0 items-start">
+                              <hlm-field orientation="horizontal" class="min-w-0">
                                 <hlm-radio [value]="option.value" [inputId]="'merge-' + row.field + '-' + option.value">
                                   <hlm-radio-indicator indicator />
                                 </hlm-radio>
-                                <label hlmFieldLabel class="min-w-0 font-normal" [for]="'merge-' + row.field + '-' + option.value">
-                                  <span class="flex min-w-0 flex-col items-start gap-1 break-words">
+                                <hlm-field-content class="min-w-0">
+                                  <label hlmFieldLabel class="min-w-0 flex-col items-start gap-1 font-normal break-words" [for]="'merge-' + row.field + '-' + option.value">
                                     <span class="text-xs text-muted-foreground sm:sr-only">{{ option.mark }}</span>
                                     @switch (option.shown.kind) {
                                       @case ('text') {
@@ -239,8 +242,8 @@ function failedComparison(error: unknown): Comparison {
                                         <app-person-avatar [personId]="photo.personId" [photoKey]="photo.key" [name]="photo.name" size="xl" [alt]="'Photo of ' + photo.name" />
                                       }
                                     }
-                                  </span>
-                                </label>
+                                  </label>
+                                </hlm-field-content>
                               </hlm-field>
                             }
                             @if (row.field === 'notes') {
@@ -256,7 +259,8 @@ function failedComparison(error: unknown): Comparison {
                   }
 
                   <ng-container [ngTemplateOutlet]="refusal" />
-                  <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <hlm-separator />
+                  <div class="flex flex-wrap items-center justify-between gap-3">
                     <p class="summary text-sm text-muted-foreground">{{ summary() }}</p>
                     <div class="ml-auto flex gap-2">
                       <a hlmBtn variant="outline" [routerLink]="['/persons', preview.person.id]">Cancel</a>
@@ -276,7 +280,7 @@ function failedComparison(error: unknown): Comparison {
 
     <ng-template #refusal>
       @if (write().message(); as message) {
-        <div hlmAlert variant="destructive" role="alert">{{ message }}</div>
+        <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ message }}</p></div>
       }
     </ng-template>
   `,

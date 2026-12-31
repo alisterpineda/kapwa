@@ -1,9 +1,6 @@
 import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
@@ -15,6 +12,7 @@ import { parentChildTypes } from '../core/vocabulary';
 import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
 import { EditDialog, trackChanges } from './dialog-changes';
+import { EditDialogShell } from './edit-dialog-shell';
 import { RelationshipStatusField } from './relationship-status-field';
 import { PersonToName } from './new-citation-dialog';
 import { SavesWhileOpen, confirmRemovalIn } from './open-dialog';
@@ -54,45 +52,39 @@ export function relationshipContext(relationship: RelationshipView, person: Pers
  */
 @Component({
   selector: 'app-relationship-dialog',
-  imports: [CitationChooser, RelationshipStatusField, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmNativeSelectImports, HlmTextarea, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [CitationChooser, EditDialogShell, RelationshipStatusField, ReactiveFormsModule, HlmFieldImports, HlmNativeSelectImports, HlmTextarea],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Edit relationship</h2>
-      <p hlmDialogDescription>{{ shared }}</p>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <div class="grid items-start gap-4 sm:grid-cols-2">
+    <app-edit-dialog-shell
+      title="Edit relationship"
+      [description]="shared"
+      [message]="message()"
+      [saving]="saving()"
+      [deleteLabel]="context.citations ? 'Delete relationship' : null"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+      (deleted)="remove()"
+    >
+      <div class="contents" [formGroup]="form">
+        <div class="grid items-start gap-4 sm:grid-cols-2">
+          <hlm-field>
+            <label hlmFieldLabel for="relationship-type">Type</label>
+            <hlm-native-select selectId="relationship-type" formControlName="relationshipType">
+              @for (type of types; track type) {
+                <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
+              }
+            </hlm-native-select>
+          </hlm-field>
+          <app-relationship-status-field fieldId="relationship-status" [(value)]="status" />
+        </div>
         <hlm-field>
-          <label hlmFieldLabel for="relationship-type">Type</label>
-          <hlm-native-select selectId="relationship-type" formControlName="relationshipType">
-            @for (type of types; track type) {
-              <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
-            }
-          </hlm-native-select>
+          <label hlmFieldLabel for="relationship-notes">Notes</label>
+          <textarea hlmTextarea id="relationship-notes" rows="3" formControlName="notes"></textarea>
         </hlm-field>
-        <app-relationship-status-field fieldId="relationship-status" [(value)]="status" />
-      </div>
-      <hlm-field>
-        <label hlmFieldLabel for="relationship-notes">Notes</label>
-        <textarea hlmTextarea id="relationship-notes" rows="3" formControlName="notes"></textarea>
-      </hlm-field>
-      @if (context.citations; as citations) {
-        <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
-      }
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        @if (context.citations) {
-          <button hlmBtn type="button" variant="destructive" class="sm:mr-auto" [disabled]="saving()" (click)="remove()">
-            Delete relationship
-          </button>
+        @if (context.citations; as citations) {
+          <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
         }
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class RelationshipDialog implements EditDialog {

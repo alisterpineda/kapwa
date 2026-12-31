@@ -1,10 +1,10 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { KinshipConnectionView, KinshipView, TreePersonView } from '../core/models';
-import { TreeAvatar } from '../tree/tree-avatar';
 import { KinAbout } from './kin-about';
 import { KinMarks } from './kin-marks';
 import { KinLine, isCompared, kinLine, layPath, pathStops } from './kinship-lines';
+import { PersonAvatar } from './person-avatar';
 import { relatedName } from './person-lines';
 
 /**
@@ -14,7 +14,7 @@ import { relatedName } from './person-lines';
  */
 @Component({
   selector: 'app-kinship-path',
-  imports: [RouterLink, KinAbout, KinMarks, TreeAvatar],
+  imports: [RouterLink, KinAbout, KinMarks, PersonAvatar],
   host: { class: 'block' },
   template: `
     <ol>
@@ -29,7 +29,7 @@ import { relatedName } from './person-lines';
                 </div>
               }
               <div class="flex items-center gap-3">
-                <span class="flex rounded-full" [class]="compared(person) ? 'ring-2 ring-primary' : ''"><app-tree-avatar [person]="person" size="lg" /></span>
+                <span class="flex rounded-full" [class]="compared(person) ? 'ring-2 ring-primary' : ''"><app-person-avatar [person]="person" size="lg" /></span>
                 <div class="min-w-0 wrap-anywhere">
                   <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', person.personId]">{{ name(person) }}</a>
                   <app-kin-about class="block" [line]="about(person)" />

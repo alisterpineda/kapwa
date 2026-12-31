@@ -659,6 +659,41 @@ describe('CitationPage', () => {
     http.expectNone((r) => r.url === '/api/search');
   });
 
+  it('ignores Enter on stale hits while a new person search is pending', async () => {
+    const draw = async () => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    await typeName(0, 'Eleuterio Alagon', []);
+    openPopoverFrom(findButton(nameRow(0), 'Link person')!);
+    http
+      .expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Eleuterio Alagon')
+      .flush({ kind: 'person', truncated: false, results: [personHit('p1', 'Eleuterio Alagon'), personHit('p2', 'Antonio Alagon')] });
+    await draw();
+
+    const box = document.body.querySelector<HTMLInputElement>('.cdk-overlay-container input[data-slot="command-input"]')!;
+    const pressKey = async (key: string, keyCode: number) => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
+      await draw();
+    };
+
+    box.value = 'Antonio';
+    box.dispatchEvent(new Event('input'));
+    await draw();
+    const stale = commandItems().filter((item) => item.hasAttribute('data-person-option'));
+    expect(stale.every((item) => item.disabled && item.getAttribute('aria-selected') !== 'true')).toBe(true);
+    await pressKey('Enter', 13);
+    expect(findButton(nameRow(0), 'Link person')).toBeDefined();
+
+    const next = await vi.waitFor(() =>
+      http.expectOne((r) => r.url === '/api/search' && r.params.get('q') === 'Antonio' && r.params.get('kind') === 'person'),
+    );
+    next.flush({ kind: 'person', truncated: false, results: [personHit('p2', 'Antonio Alagon')] });
+    await draw();
+    await pressKey('Enter', 13);
+    expect(findButton(nameRow(0), 'Antonio Alagon')).toBeDefined();
+  });
+
   it('tells namesakes apart by their dates and parents when linking a name', async () => {
     await typeName(0, 'Eleuterio Alagon', []);
     openPopoverFrom(findButton(nameRow(0), 'Link person')!);
@@ -1833,7 +1868,7 @@ describe('CitationPage on an existing citation', () => {
       pressEdit(nameRow(0));
       expect(nameRow(0).querySelector<HTMLInputElement>('[data-name-box]')!.value).toBe('Mabel Venthorpe');
       expect(nameRow(0).querySelector<HTMLInputElement>('[data-notes-box]')!.value).toBe('the bride');
-      expect(nameRow(0).querySelector('app-person-picker')).not.toBeNull();
+      expect(nameRow(0).querySelector('app-citation-person-picker')).not.toBeNull();
       expect(nameRow(0).querySelector('select')).toBeNull();
       expect(nameRow(1).querySelector('input')).toBeNull();
       press('Add role', nameRow(0));
@@ -2021,7 +2056,7 @@ describe('CitationPage on an existing citation', () => {
     expect(names.textContent).toContain('Eleuterio Alagon');
     expect(names.querySelector('a[href="/persons/p1"]')).not.toBeNull();
     expect(names.querySelector('app-row-menu')).toBeNull();
-    expect(names.querySelector('app-person-picker')).toBeNull();
+    expect(names.querySelector('app-citation-person-picker')).toBeNull();
     expect(findButton(names, 'Yes, link')).toBeUndefined();
     expect(names.querySelectorAll('[data-name-row]').length).toBe(2);
   });

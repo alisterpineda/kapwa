@@ -14,7 +14,9 @@ import {
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
-import { HlmTooltip } from '@spartan-ng/helm/tooltip';
+import { HlmKbd } from '@spartan-ng/helm/kbd';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
+import { DEFAULT_TOOLTIP_CONTENT_CLASSES, HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { mediaUrl, thumbnailUrl } from '../core/api.service';
 import { downloadFile } from '../core/files';
 import { Keyboard } from '../core/keyboard';
@@ -98,7 +100,7 @@ type ViewerItem =
  */
 @Component({
   selector: 'app-image-viewer',
-  imports: [HlmBadge, HlmButton, HlmDropdownMenuImports, HlmTooltip, NgIcon, RowMenu],
+  imports: [HlmBadge, HlmButton, HlmDropdownMenuImports, HlmKbd, HlmSeparator, HlmTooltip, NgIcon, RowMenu],
   // From the wide layout the viewer fills the height its column leaves it, so a toolbar that wraps shrinks the frame
   // rather than pushing it below the window.
   host: { class: 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' },
@@ -130,7 +132,7 @@ type ViewerItem =
               <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Next" hlmTooltip="Next image" (click)="step(1)" [disabled]="activeIndex() === items().length - 1">
                 <ng-icon name="lucideChevronRight" />
               </button>
-              <div class="bg-border mx-1.5 h-4 w-px" aria-hidden="true"></div>
+              <hlm-separator orientation="vertical" decorative class="mx-1.5 h-4 data-vertical:self-center" />
             }
             <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" [hlmTooltip]="'Zoom out, or ' + modifier + ' + scroll'" (click)="zoom(1 / zoomStep)">
               <ng-icon name="lucideMinus" />
@@ -140,7 +142,7 @@ type ViewerItem =
               <ng-icon name="lucidePlus" />
             </button>
             <button hlmBtn variant="ghost" size="sm" type="button" (click)="reset()">Fit</button>
-            <div class="bg-border mx-1 h-4 w-px" aria-hidden="true"></div>
+            <hlm-separator orientation="vertical" decorative class="mx-1 h-4 data-vertical:self-center" />
             <button hlmBtn variant="ghost" size="icon-sm" type="button" aria-label="Rotate" hlmTooltip="Rotate 90°" (click)="rotate()">
               <ng-icon name="lucideRotateCw" />
             </button>
@@ -189,18 +191,22 @@ type ViewerItem =
           @if (hint()) {
             <p
               role="status"
-              class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-foreground px-3 py-1 text-xs text-background"
+              class="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit"
+              [class]="tooltipClasses"
             >
-              Hold {{ modifier }} and scroll to zoom
+              Hold <kbd hlmKbd class="bg-background/20 text-background">{{ modifier }}</kbd> and scroll to zoom
             </p>
           }
           <figcaption class="mt-1.5 flex min-h-7 items-center justify-between gap-2 text-xs" data-image-bar>
             <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
               @if (canEdit()) {
                 <button
+                  hlmBtn
+                  variant="ghost"
+                  size="xs"
                   type="button"
                   data-image-caption
-                  class="group -mx-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="group -mx-1 max-w-full px-1 text-left font-normal"
                   (click)="requestEdit()"
                 >
                   <span class="truncate" [class]="hasCustomName() ? 'font-medium text-foreground' : 'text-muted-foreground'">
@@ -208,7 +214,7 @@ type ViewerItem =
                   </span>
                   <ng-icon
                     name="lucidePencil"
-                    class="text-muted-foreground shrink-0 text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    class="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                     aria-hidden="true"
                   />
                 </button>
@@ -231,11 +237,10 @@ type ViewerItem =
                   variant="ghost"
                   size="sm"
                   data-image-download
-                  class="gap-1.5"
                   [href]="mediaUrl(stored.mediaId)"
                   [attr.download]="downloadName(stored)"
                 >
-                  <ng-icon name="lucideDownload" class="text-xs" aria-hidden="true" />
+                  <ng-icon name="lucideDownload" data-icon="inline-start" aria-hidden="true" />
                   <span>Download</span>
                 </a>
               }
@@ -253,7 +258,7 @@ type ViewerItem =
               <li class="shrink-0">
                 <button
                   type="button"
-                  class="bg-muted relative block size-11 cursor-pointer overflow-hidden rounded-md border transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="bg-muted relative block size-11 cursor-pointer overflow-hidden rounded-md border transition-opacity outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   [class]="i === activeIndex() ? 'border-foreground ring-1 ring-foreground opacity-100' : 'border-border opacity-65 hover:opacity-100'"
                   [attr.aria-label]="'Image ' + (i + 1) + ' of ' + items().length"
                   [attr.aria-current]="i === activeIndex() ? 'true' : null"
@@ -301,6 +306,7 @@ type ViewerItem =
   `,
 })
 export class ImageViewer {
+  protected readonly tooltipClasses = DEFAULT_TOOLTIP_CONTENT_CLASSES;
   readonly media = input<MediaView[]>([]);
   /** Images staged in the browser on a new citation, shown in place of stored media. */
   readonly pending = input<PendingImage[]>([]);

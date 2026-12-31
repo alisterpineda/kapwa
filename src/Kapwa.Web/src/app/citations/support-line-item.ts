@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { SessionService } from '../core/session.service';
@@ -14,7 +13,7 @@ import { SupportLine } from './supports';
  */
 @Component({
   selector: 'app-support-line',
-  imports: [HlmButton, HlmDropdownMenuImports, HlmFieldImports, RemovedMarker, RowMenu],
+  imports: [HlmDropdownMenuImports, HlmFieldImports, RemovedMarker, RowMenu],
   host: { class: 'grid min-w-0 gap-1' },
   template: `
     <div class="flex items-start gap-2" data-support [attr.id]="line().anchor ? 'link-' + line().citationLinkId : null">
@@ -23,7 +22,7 @@ import { SupportLine } from './supports';
       } @else {
         <p class="min-w-0 flex-1">
           @if (opens()) {
-            <button hlmBtn variant="link" type="button" class="text-foreground h-auto p-0 text-left font-normal whitespace-normal" (click)="opened.emit()">{{ line().text }}</button>
+            <button type="button" class="inline-link cursor-pointer rounded-xs text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" (click)="opened.emit()">{{ line().text }}</button>
           } @else {
             {{ line().text }}
           }

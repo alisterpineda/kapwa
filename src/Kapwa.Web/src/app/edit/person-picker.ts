@@ -12,6 +12,7 @@ import { hitDetails } from '../persons/person-lines';
 import type { PersonToName } from './new-citation-dialog';
 import { PersonForm } from './person-form';
 import { PersonHit } from './person-hit';
+import { PickedItem } from './picked-item';
 import { PickerSearch } from './picker-search';
 import { SearchList, highlightFirstAnswer } from './search-list';
 
@@ -27,7 +28,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-person-picker',
-  imports: [NgIcon, HlmAutocompleteImports, HlmButton, HlmFieldImports, PersonForm, PersonHit],
+  imports: [NgIcon, HlmAutocompleteImports, HlmButton, HlmFieldImports, PersonForm, PersonHit, PickedItem],
   providers: [provideIcons({ lucidePlus, lucideUser, lucideX })],
   host: { class: 'block' },
   template: `
@@ -36,7 +37,7 @@ let nextId = 0;
         <div class="flex items-center justify-between gap-2">
           <p class="text-sm font-medium">New person</p>
           <button hlmBtn type="button" variant="ghost" size="icon-xs" class="back" aria-label="Back to searching" (click)="back()">
-            <ng-icon name="lucideX" size="16" aria-hidden="true" />
+            <ng-icon name="lucideX" aria-hidden="true" />
           </button>
         </div>
         <app-person-form [name]="typed()" />
@@ -45,7 +46,7 @@ let nextId = 0;
       <hlm-field>
         <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
         @if (chosen(); as hit) {
-          <div class="picked border-input flex min-h-8 items-center gap-2 rounded-lg border py-0.5 pr-1 pl-2.5">
+          <app-picked-item>
             <ng-icon name="lucideUser" size="16" class="text-muted-foreground shrink-0" aria-hidden="true" />
             <div class="grid min-w-0 flex-1 text-sm">
               <span class="picked-name truncate">{{ nameOf(hit) }}</span>
@@ -54,9 +55,9 @@ let nextId = 0;
               }
             </div>
             <button hlmBtn type="button" variant="ghost" size="icon-xs" class="clear" aria-label="Clear the person" (click)="clear()">
-              <ng-icon name="lucideX" size="16" aria-hidden="true" />
+              <ng-icon name="lucideX" aria-hidden="true" />
             </button>
-          </div>
+          </app-picked-item>
         } @else {
           <hlm-autocomplete
             autoHighlight
@@ -70,7 +71,7 @@ let nextId = 0;
               @if (listShown()) {
                 <hlm-autocomplete-content>
                   @if (noOne()) {
-                    <p class="text-muted-foreground px-3 py-2 text-sm">No one in the tree by that name.</p>
+                    <hlm-autocomplete-status>No one in the tree by that name.</hlm-autocomplete-status>
                   }
                   <div hlmAutocompleteList [aria-label]="label()">
                     @for (option of options(); track $index) {

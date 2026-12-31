@@ -1,5 +1,4 @@
 import { Component, computed, input, output } from '@angular/core';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -10,6 +9,7 @@ import { FactDetailField } from '../edit/fact-detail-field';
 import { FactValueBox } from '../edit/fact-value-box';
 import { PlacePicker } from '../edit/place-picker';
 import { FactLine, NameRow, Problems, factDateKey, factKey, namedPeople, rowName } from './citation-form';
+import { InlineEditorCard } from './inline-editor-card';
 
 /**
  * The boxes of a fact written here: what its type takes, and who else it is about. A fact of a pair type asks for the
@@ -18,15 +18,16 @@ import { FactLine, NameRow, Problems, factDateKey, factKey, namedPeople, rowName
  */
 @Component({
   selector: 'app-new-fact-editor',
-  imports: [HlmButton, HlmCheckboxImports, HlmFieldImports, HlmNativeSelectImports, DateInput, FactDetailField, FactValueBox, PlacePicker],
-  host: { class: 'bg-muted/30 grid gap-3 rounded-md p-3 text-sm', 'data-fact-editor': '' },
+  imports: [HlmCheckboxImports, HlmFieldImports, HlmNativeSelectImports, DateInput, FactDetailField, FactValueBox, InlineEditorCard, PlacePicker],
+  host: { class: 'block', 'data-fact-editor': '' },
   template: `
-    <div class="flex items-center justify-between gap-2">
-      <span class="font-medium">{{ title() }}</span>
-      <button hlmBtn variant="ghost" size="sm" type="button" [attr.aria-label]="'Remove this ' + title().toLowerCase()" (click)="removed.emit()">
-        Remove
-      </button>
-    </div>
+    <app-inline-editor-card
+      [title]="title()"
+      [removeLabel]="'Remove this ' + title().toLowerCase()"
+      [error]="shown()[factKey(line())]"
+      (removed)="removed.emit()"
+      (done)="done.emit()"
+    >
 
     @if (pair()) {
       <div class="grid gap-3 sm:grid-cols-2">
@@ -80,13 +81,7 @@ import { FactLine, NameRow, Problems, factDateKey, factKey, namedPeople, rowName
         </div>
       </fieldset>
     }
-
-    @if (shown()[factKey(line())]; as text) {
-      <hlm-field-error forceShow>{{ text }}</hlm-field-error>
-    }
-    <div class="flex justify-end">
-      <button hlmBtn variant="outline" size="sm" type="button" (click)="done.emit()">Done</button>
-    </div>
+    </app-inline-editor-card>
   `,
 })
 export class NewFactEditor {

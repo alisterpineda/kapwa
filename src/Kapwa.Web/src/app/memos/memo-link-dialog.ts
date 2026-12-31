@@ -1,19 +1,18 @@
 import { Component, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
-import { Typeahead } from '../citations/typeahead';
+import { Typeahead } from '../edit/typeahead';
 import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { PersonView, MemoTarget } from '../core/models';
 import { CitationChooser } from '../edit/citation-chooser';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
 import { SaveState } from '../edit/save-state';
@@ -51,22 +50,23 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
   selector: 'app-memo-link-dialog',
   imports: [
     CitationChooser,
+    EditDialogShell,
     PersonPicker,
     MemoPicker,
     Typeahead,
-    HlmAlert,
-    HlmButton,
     HlmFieldImports,
     HlmNativeSelectImports,
     HlmRadioGroupImports,
-    HlmDialogImports,
+    HlmSpinner,
   ],
-  host: { class: 'grid gap-6' },
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Add link</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate (submit)="save($event)">
+    <app-edit-dialog-shell
+      title="Add link"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
       <hlm-field>
         <label hlmFieldLabel for="memo-link-kind">Link to</label>
         <hlm-native-select selectId="memo-link-kind" [value]="kind()" (valueChange)="chooseKind($any($event))">
@@ -84,7 +84,10 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
           @if (found(); as found) {
             @switch (found.status) {
               @case ('loading') {
-                <p class="text-sm text-muted-foreground">Loading…</p>
+                <p class="flex items-center gap-2 text-sm text-muted-foreground">
+                  <hlm-spinner aria-hidden="true" />
+                  <span>Loading…</span>
+                </p>
               }
               @case ('failed') {
                 <hlm-field-error forceShow>Could not load this person's facts and relationships.</hlm-field-error>
@@ -134,14 +137,7 @@ function rowsOf(person: PersonView): FactOrRelationship[] {
           <app-memo-picker [exclude]="context.memoId" (picked)="record.set($event.id)" (typed)="record.set(null)" />
         }
       }
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    </app-edit-dialog-shell>
   `,
 })
 export class MemoLinkDialog implements EditDialog {

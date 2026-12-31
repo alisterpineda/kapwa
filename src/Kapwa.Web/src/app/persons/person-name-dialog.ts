@@ -1,13 +1,10 @@
 import { Component, afterNextRender, inject, viewChild } from '@angular/core';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { Observable } from 'rxjs';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { NameView } from '../core/models';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { NameFields } from '../edit/person-form';
 import { SaveState } from '../edit/save-state';
 
@@ -20,22 +17,17 @@ export interface PersonNameContext {
 /** Adds a name to a person, or edits one. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-person-name-dialog',
-  imports: [NameFields, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
-  host: { class: 'grid gap-6' },
+  imports: [EditDialogShell, NameFields],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.name ? 'Edit name' : 'Add name' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate (submit)="save($event)">
+    <app-edit-dialog-shell
+      [title]="context.name ? 'Edit name' : 'Add name'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
       <app-name-fields typed />
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    </app-edit-dialog-shell>
   `,
 })
 export class PersonNameDialog implements EditDialog {

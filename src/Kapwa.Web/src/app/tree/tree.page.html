@@ -17,7 +17,7 @@
           <div class="flex h-8">
             <!-- Only once a branch has been opened or closed: until then the tree shows its first branches. -->
             @if (!firstBranches()) {
-              <button type="button" hlmBtn variant="outline" class="pointer-events-auto bg-background" hlmTooltip="Show the first branches again" (click)="reset()">
+              <button type="button" hlmBtn variant="outline" class="pointer-events-auto" hlmTooltip="Show the first branches again" (click)="reset()">
                 <ng-icon name="lucideRotateCcw" aria-hidden="true" />
                 Reset branches
               </button>
@@ -117,10 +117,10 @@
                       [attr.data-direction]="t.direction"
                       [attr.aria-expanded]="t.open"
                       [attr.aria-label]="toggleLabel(t)"
-                      [attr.title]="toggleLabel(t)"
+                      [hlmTooltip]="toggleLabel(t)"
                       (click)="toggle(node, t)"
                     >
-                      <ng-icon [name]="t.open ? 'lucideMinus' : 'lucidePlus'" [size]="t.direction === 'siblings' ? '14' : '16'" aria-hidden="true" />
+                      <ng-icon [name]="t.open ? 'lucideMinus' : 'lucidePlus'" aria-hidden="true" />
                       @if (t.direction === 'siblings') {
                         {{ siblingsText(t) }}
                       }

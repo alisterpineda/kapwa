@@ -4,12 +4,13 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideRotateCw, lucideUpload, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { Subscription } from 'rxjs';
 import { mediaUrl, thumbnailUrl } from '../core/api.service';
 import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
-import { downloadFile, fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, sameIds, shownFileName } from '../core/files';
+import { chosenFiles, downloadFile, droppedFiles, fileIconName, fileIcons, fileTypeLabel, formatBytes, imageTypes, pastedFiles, sameIds, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -84,7 +85,7 @@ interface UploadBatch {
  */
 @Component({
   selector: 'app-source-files',
-  imports: [HlmItemImports, HlmEmptyImports, HlmProgressImports, HlmButton, HlmDropdownMenuImports, HlmNativeSelectImports, NgIcon, RowMenu, FileSheet],
+  imports: [HlmItemImports, HlmEmptyImports, HlmProgressImports, HlmButton, HlmDropdownMenuImports, HlmLabel, HlmNativeSelectImports, NgIcon, RowMenu, FileSheet],
   providers: [
     provideIcons({
       ...fileIcons,
@@ -118,11 +119,11 @@ interface UploadBatch {
       </div>
       @if (session.canEdit()) {
         <div class="flex flex-wrap items-center gap-2">
-          <button hlmBtn type="button" variant="outline" size="sm" class="add-files gap-1.5" (click)="picker.click()">
-            <ng-icon name="lucideUpload" class="text-xs" aria-hidden="true" />
+          <button hlmBtn type="button" variant="outline" size="sm" class="add-files" (click)="picker.click()">
+            <ng-icon name="lucideUpload" data-icon="inline-start" aria-hidden="true" />
             <span>Add files</span>
           </button>
-          <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen(picker)" />
+          <input #picker type="file" multiple class="hidden" aria-label="Files for this source" (change)="chosen($event)" />
         </div>
       }
     </header>
@@ -132,7 +133,7 @@ interface UploadBatch {
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <span hlmItemTitle class="batch-summary">{{ batchSummary() }}</span>
             <span class="text-muted-foreground" aria-hidden="true">·</span>
-            <label class="flex items-center gap-1.5 text-muted-foreground">
+            <label hlmLabel class="font-normal text-muted-foreground">
               <span>Came from</span>
               <hlm-native-select size="sm" selectClass="from" [value]="batchHoldingId() ?? ''" (valueChange)="chooseBatchHolding($event ?? '')">
                 <option hlmNativeSelectOption value="" [selected]="batchHoldingId() === null">Unspecified</option>
@@ -152,19 +153,21 @@ interface UploadBatch {
       </div>
     }
     @if (files().length > 0 || uploads().length > 0) {
-      <ul class="divide-y divide-border/70 border-t border-border/70">
+      <ul hlmItemGroup class="divide-y divide-border/70 border-t border-border/70">
         @for (file of files(); track file.mediaId) {
-          <li class="file flex items-center gap-3 py-2.5">
+          <li hlmItem size="sm" class="file gap-3 rounded-none px-0 py-2.5">
             <button type="button" class="open-file group flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50" (click)="open(file)">
               @if (isImage(file) && !failedThumbnails().includes(file.mediaId)) {
-                <img class="size-9 shrink-0 rounded-md border border-border bg-muted object-cover" loading="lazy" alt="" [src]="thumbnail(file)" (error)="thumbnailFailed(file)" />
+                <span hlmItemMedia variant="image" class="border border-border bg-muted">
+                  <img loading="lazy" alt="" [src]="thumbnail(file)" (error)="thumbnailFailed(file)" />
+                </span>
               } @else {
-                <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <ng-icon [name]="iconName(file)" size="16" />
+                <span hlmItemMedia variant="icon" class="size-8 rounded-md border-0 bg-muted text-muted-foreground">
+                  <ng-icon [name]="iconName(file)" />
                 </span>
               }
-              <span class="min-w-0 flex-1 space-y-0.5">
-                <span class="file-title block break-words text-sm font-medium leading-snug group-hover:underline">{{ titleOf(file) }}</span>
+              <span hlmItemContent class="gap-0.5">
+                <span hlmItemTitle class="file-title block break-words leading-snug group-hover:underline">{{ titleOf(file) }}</span>
                 <span class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                   <span class="file-meta">{{ typeLabel(file.contentType) }}, {{ formatBytes(file.byteSize) }}</span>
                   @if (fromOf(file); as from) {
@@ -175,18 +178,20 @@ interface UploadBatch {
               </span>
             </button>
             @if (session.canEdit()) {
-              <app-row-menu [label]="'Actions for ' + titleOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
+              <div hlmItemActions>
+                <app-row-menu [label]="'Actions for ' + titleOf(file)" [menu]="fileMenu" [data]="{ $implicit: file }" />
+              </div>
             }
           </li>
         }
         @for (upload of uploads(); track upload.key) {
-          <li class="upload flex items-center gap-3 py-2.5" [attr.data-state]="upload.state">
-            <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-              <ng-icon [name]="upload.state === 'failed' ? 'lucideX' : 'lucideUpload'" size="16" />
+          <li hlmItem size="sm" class="upload gap-3 rounded-none px-0 py-2.5" [attr.data-state]="upload.state">
+            <span hlmItemMedia variant="icon" class="size-8 rounded-md border-0 bg-muted text-muted-foreground">
+              <ng-icon [name]="upload.state === 'failed' ? 'lucideX' : 'lucideUpload'" />
             </span>
-            <div class="min-w-0 flex-1">
+            <div hlmItemContent>
               <div class="flex items-baseline justify-between gap-3">
-                <span class="upload-name min-w-0 break-all text-sm font-medium">{{ upload.file.name || 'Unnamed file' }}</span>
+                <span hlmItemTitle class="upload-name min-w-0 break-all">{{ upload.file.name || 'Unnamed file' }}</span>
                 @if (upload.state === 'sending' || upload.state === 'waiting') {
                   <span class="upload-status shrink-0 text-xs text-muted-foreground tabular-nums" role="status">{{ statusOf(upload) }}</span>
                 }
@@ -199,22 +204,24 @@ interface UploadBatch {
                 <div class="upload-message text-xs" [class.text-destructive]="upload.state === 'failed'" [class.text-muted-foreground]="upload.state === 'duplicate'" [attr.role]="upload.state === 'failed' ? 'alert' : null">{{ text }}</div>
               }
             </div>
-            @if (upload.state === 'failed') {
-              <button hlmBtn type="button" variant="ghost" size="icon-sm" class="retry" [attr.aria-label]="'Try ' + (upload.file.name || 'the file') + ' again'" (click)="retry(upload)">
-                <ng-icon name="lucideRotateCw" />
+            <div hlmItemActions class="gap-1">
+              @if (upload.state === 'failed') {
+                <button hlmBtn type="button" variant="ghost" size="icon-sm" class="retry" [attr.aria-label]="'Try ' + (upload.file.name || 'the file') + ' again'" (click)="retry(upload)">
+                  <ng-icon name="lucideRotateCw" />
+                </button>
+              }
+              <button
+                hlmBtn
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                class="dismiss"
+                [attr.aria-label]="(upload.state === 'sending' || upload.state === 'waiting' ? 'Cancel ' : 'Dismiss ') + (upload.file.name || 'the file')"
+                (click)="dismiss(upload)"
+              >
+                <ng-icon name="lucideX" />
               </button>
-            }
-            <button
-              hlmBtn
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class="dismiss"
-              [attr.aria-label]="(upload.state === 'sending' || upload.state === 'waiting' ? 'Cancel ' : 'Dismiss ') + (upload.file.name || 'the file')"
-              (click)="dismiss(upload)"
-            >
-              <ng-icon name="lucideX" />
-            </button>
+            </div>
           </li>
         }
       </ul>
@@ -424,10 +431,8 @@ export class SourceFiles {
 
   // Adding files
 
-  protected chosen(picker: HTMLInputElement): void {
-    const files = Array.from(picker.files ?? []);
-    picker.value = '';
-    this.take(files);
+  protected chosen(event: Event): void {
+    this.take(chosenFiles(event));
   }
 
   protected onDragEnter(event: DragEvent): void {
@@ -454,17 +459,15 @@ export class SourceFiles {
   protected onDrop(event: DragEvent): void {
     this.dragDepth = 0;
     this.dragging.set(false);
-    const files = Array.from(event.dataTransfer?.files ?? []);
+    const files = droppedFiles(event);
     if (files.length > 0) {
-      event.preventDefault();
       this.take(files);
     }
   }
 
   protected onPaste(event: ClipboardEvent): void {
-    const files = Array.from(event.clipboardData?.files ?? []);
+    const files = pastedFiles(event);
     if (files.length > 0) {
-      event.preventDefault();
       this.take(files);
     }
   }

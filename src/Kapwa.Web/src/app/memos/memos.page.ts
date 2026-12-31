@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucidePlus, lucideX } from '@ng-icons/lucide';
+import { lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -10,7 +10,7 @@ import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { label } from '../core/labels';
-import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
+import { ColumnsMenu, ListEmpty, ListPager, ListSearch, ResetFilters, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
@@ -48,8 +48,8 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
 
 /** Lists the memos in the tree as a filterable, sortable, paged table. */
 @Component({
-  imports: [ListFailed, ColumnsMenu, DatePipe, FacetFilter, HlmBadge, HlmButton, HlmTableImports, ListEmpty, ListPager, ListSearch, NgIcon, RouterLink, SortHeader],
-  providers: [provideIcons({ lucidePlus, lucideX })],
+  imports: [ListFailed, ColumnsMenu, DatePipe, FacetFilter, HlmBadge, HlmButton, HlmTableImports, ListEmpty, ListPager, ListSearch, NgIcon, ResetFilters, RouterLink, SortHeader],
+  providers: [provideIcons({ lucidePlus })],
   template: `
     @let q = ctrl.query();
     <header class="mb-4 flex items-center justify-between gap-2">
@@ -70,9 +70,7 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
         (clear)="ctrl.clearSearch()"
       />
       <app-facet-filter label="State" [options]="stateOptions" [picked]="q.facets['state'] ?? []" (pickedChange)="ctrl.setFacet('state', $event)" />
-      @if (ctrl.narrowed()) {
-        <button hlmBtn variant="ghost" size="sm" type="button" (click)="ctrl.reset()">Reset<ng-icon name="lucideX" /></button>
-      }
+      <app-reset-filters [shown]="ctrl.narrowed()" (reset)="ctrl.reset()" />
       <app-columns-menu
         class="ms-auto"
         [columns]="ctrl.availableColumns()"
@@ -128,13 +126,13 @@ const defaultColumns: readonly ColumnKey[] = ['state', 'date'];
                         }
                         @case ('date') {
                           @if (memo.date) {
-                            <span class="whitespace-nowrap tabular-nums">{{ formatDate(memo.date) }}</span>
+                            <span class="tabular-nums">{{ formatDate(memo.date) }}</span>
                           } @else {
                             <span class="text-muted-foreground">—</span>
                           }
                         }
                         @case ('added') {
-                          <span class="text-muted-foreground whitespace-nowrap">{{ memo.addedAt | date: 'mediumDate' }}</span>
+                          <span class="text-muted-foreground">{{ memo.addedAt | date: 'mediumDate' }}</span>
                         }
                       }
                     </td>

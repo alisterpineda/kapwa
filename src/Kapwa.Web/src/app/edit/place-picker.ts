@@ -11,6 +11,7 @@ import { ApiService } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { PlacePathMatch } from '../core/models';
 import { PlaceChoice, existingPlace, placeName, placePath, resolvePlace } from './place-choice';
+import { PickedItem } from './picked-item';
 import { PickerSearch, TypedSearch } from './picker-search';
 import { SearchList, highlightFirstAnswer } from './search-list';
 
@@ -24,14 +25,14 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-place-picker',
-  imports: [NgIcon, HlmAutocompleteImports, HlmBadge, HlmButton, HlmFieldImports],
+  imports: [NgIcon, HlmAutocompleteImports, HlmBadge, HlmButton, HlmFieldImports, PickedItem],
   providers: [provideIcons({ lucideMapPin, lucidePlus, lucideX })],
   host: { class: 'block' },
   template: `
     <hlm-field>
       <label hlmFieldLabel [for]="inputId">{{ label() }}</label>
       @if (value(); as chosen) {
-        <div class="picked border-input flex min-h-8 items-center gap-2 rounded-lg border py-0.5 pr-1 pl-2.5">
+        <app-picked-item>
           <ng-icon name="lucideMapPin" size="16" class="text-muted-foreground shrink-0" aria-hidden="true" />
           <div class="grid min-w-0 flex-1 text-sm">
             <span class="flex items-center gap-2">
@@ -45,9 +46,9 @@ let nextId = 0;
             }
           </div>
           <button hlmBtn type="button" variant="ghost" size="icon-xs" class="clear" aria-label="Clear the place" (click)="clear()">
-            <ng-icon name="lucideX" size="16" aria-hidden="true" />
+            <ng-icon name="lucideX" aria-hidden="true" />
           </button>
-        </div>
+        </app-picked-item>
       } @else {
         <hlm-autocomplete
           autoHighlight

@@ -12,7 +12,7 @@ import { OpenPage } from './session-refusals';
   imports: [HlmAlertImports, HlmButton],
   host: { class: 'block' },
   template: `
-    <div hlmAlert variant="destructive" role="alert">
+    <div hlmAlert variant="destructive">
       <p hlmAlertDescription>Could not load {{ what() }}.</p>
       <div hlmAlertAction>
         <button hlmBtn variant="outline" size="xs" type="button" (click)="again.emit()">Try again</button>

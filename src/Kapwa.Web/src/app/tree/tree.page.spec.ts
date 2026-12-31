@@ -202,7 +202,7 @@ describe('TreePage', () => {
     const el = harness.routeNativeElement as HTMLElement;
     const father = atSlot(el, '2')!;
     expect(father.style.width).toBe('144px');
-    expect(father.querySelector('app-tree-avatar')).toBeNull();
+    expect(father.querySelector('app-person-avatar')).toBeNull();
     expect(father.querySelector('.tree-life')?.textContent).toBe('Born 1891');
     // The link to a third parent takes the line the years would.
     expect(atSlot(el, '3')!.querySelector('.tree-life')).toBeNull();

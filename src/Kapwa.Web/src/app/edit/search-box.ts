@@ -60,6 +60,7 @@ interface Option<T> {
           }
         </ng-template>
       </hlm-autocomplete>
+      <ng-content />
       @if (search().failed()) {
         <hlm-field-error forceShow>The search failed. Try again.</hlm-field-error>
       }

@@ -130,8 +130,8 @@
   .row-action {
     opacity: 0;
   }
-  :is(.life-row, .relationship-row, .name-row):hover .row-action,
-  :is(.life-row, .relationship-row, .name-row):focus-within .row-action,
+  :is(.life-row, .relationship-row, .name-row, .external-id-row):hover .row-action,
+  :is(.life-row, .relationship-row, .name-row, .external-id-row):focus-within .row-action,
   .row-action:focus-visible,
   .row-action:has([aria-expanded='true']) {
     opacity: 1;
@@ -141,13 +141,6 @@
 /* Keeps a field scrolled into view clear of the citation page's pinned save bar. */
 html:has([data-save-bar]) {
   scroll-padding-bottom: 4rem;
-}
-
-/* The grip on a resizable handle, as Spartan's nova style draws it. */
-@layer components {
-  .spartan-resizable-handle-icon {
-    @apply bg-border h-6 w-1 rounded-lg;
-  }
 }
 
 /* Ensure native select dropdown arrows stay hidden alongside Spartan's Lucide chevron. */

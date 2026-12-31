@@ -6,6 +6,7 @@ import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSheet, HlmSheetImports } from '@spartan-ng/helm/sheet';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { Subscription } from 'rxjs';
 import { mediaUrl } from '../core/api.service';
@@ -13,10 +14,10 @@ import { EditService, writeMessage } from '../core/edit.service';
 import { fileTypeLabel, formatBytes, sameIds, shownFileName } from '../core/files';
 import { HoldingView, MediaView } from '../core/models';
 import { SessionService } from '../core/session.service';
-import { FilePreview } from '../sources/file-preview';
+import { FilePreview } from './file-preview';
 import { confirmRemoveFile } from './remove-file';
 import { Confirmations } from '../edit/confirm-dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 
 /** What the server holds for a source file that the sheet changes: its name, its notes and the holdings it came from. */
 interface FileState {
@@ -32,13 +33,13 @@ interface FileState {
  */
 @Component({
   selector: 'app-file-sheet',
-  imports: [HlmAlert, HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmSheetImports, HlmTextarea, NgIcon, FilePreview],
+  imports: [HlmAlertImports, HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmSheetImports, HlmSpinner, HlmTextarea, NgIcon, FilePreview],
   providers: [provideIcons({ lucideDownload, lucideTrash })],
   template: `
     <hlm-sheet side="right" (closed)="closedSheet()">
-      <hlm-sheet-content *hlmSheetPortal="let ctx" class="file-sheet w-full gap-0 overflow-hidden">
+      <hlm-sheet-content *hlmSheetPortal="let ctx" class="file-sheet gap-0 overflow-hidden">
         @if (file(); as file) {
-          <div hlmSheetHeader class="shrink-0 gap-0.5 pr-12">
+          <div hlmSheetHeader class="shrink-0 pr-12">
             <h2 hlmSheetTitle class="break-words">{{ titleOf(file) }}</h2>
             <div class="flex items-baseline justify-between gap-3">
               <p hlmSheetDescription class="details">
@@ -56,7 +57,7 @@ interface FileState {
               <label hlmFieldLabel [for]="nameId">Name</label>
               <input
                 hlmInput
-                class="name-box w-full"
+                class="name-box"
                 maxlength="512"
                 [id]="nameId"
                 [value]="nameDraft()"
@@ -101,23 +102,26 @@ interface FileState {
               </fieldset>
             }
             @if (message(); as text) {
-              <div hlmAlert variant="destructive">{{ text }}</div>
+              <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
             }
           </div>
           <hlm-sheet-footer class="bg-muted/30 shrink-0 flex-row items-center justify-between border-t py-3">
             @if (session.canEdit()) {
-              <button hlmBtn type="button" variant="ghost" size="sm" class="sheet-remove text-destructive hover:text-destructive gap-1.5" (click)="remove(file)">
-                <ng-icon name="lucideTrash" class="text-xs" aria-hidden="true" />
+              <button hlmBtn type="button" variant="ghost" size="sm" class="sheet-remove text-destructive hover:text-destructive" (click)="remove(file)">
+                <ng-icon name="lucideTrash" data-icon="inline-start" aria-hidden="true" />
                 <span>Remove</span>
               </button>
             }
-            <a hlmBtn size="sm" class="sheet-download ml-auto gap-1.5" [href]="url(file)" [attr.download]="file.untrusted.name ?? ''">
-              <ng-icon name="lucideDownload" class="text-xs" aria-hidden="true" />
+            <a hlmBtn size="sm" class="sheet-download ml-auto" [href]="url(file)" [attr.download]="file.untrusted.name ?? ''">
+              <ng-icon name="lucideDownload" data-icon="inline-start" aria-hidden="true" />
               <span>Download</span>
             </a>
           </hlm-sheet-footer>
         } @else if (loading()) {
-          <p class="sheet-loading p-4 text-sm text-muted-foreground" role="status">Loading…</p>
+          <p class="sheet-loading flex items-center gap-2 p-4 text-sm text-muted-foreground" role="status">
+            <hlm-spinner aria-hidden="true" />
+            <span>Loading…</span>
+          </p>
         }
       </hlm-sheet-content>
     </hlm-sheet>

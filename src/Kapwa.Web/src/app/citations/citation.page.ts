@@ -3,23 +3,21 @@ import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed,
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideEllipsis, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
-import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmResizableImports } from '@spartan-ng/helm/resizable';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Observable, Subject, catchError, concatMap, filter, finalize, from, map, of, switchMap, toArray } from 'rxjs';
 import { DateInput } from '../edit/date-input';
-import { SourceDate, sourceDateOf } from '../citations/source-dialog';
+import { SourceDate, sourceDateOf } from '../sources/source-dialog';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { formatDate } from '../core/dates';
@@ -36,6 +34,7 @@ import { WebLink } from '../core/web-link';
 import { Confirmations } from '../edit/confirm-dialog';
 import { FactDialog, factContext } from '../edit/fact-dialog';
 import { askToConfirm, confirmThen, openEditDialog, openReloadingDialog } from '../edit/open-dialog';
+import { RecordActions } from '../edit/record-actions';
 import { RelationshipDialog, relationshipContext } from '../edit/relationship-dialog';
 import { factTitle, joinKnown, personName } from '../persons/person-lines';
 import { LinkedMemos } from '../memos/linked-memos';
@@ -77,7 +76,7 @@ import { ImagePanel } from './image-panel';
 import { ImageActionTarget, ImageCopy, PendingImage } from './image-viewer';
 import { SupportLine } from './supports';
 import { isDetailsProblem, isTextProblem } from './problem-places';
-import { Typeahead } from './typeahead';
+import { Typeahead } from '../edit/typeahead';
 import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmItemImports } from '@spartan-ng/helm/item';
 import { IssueNotice } from '../issues/issue-notice';
@@ -134,20 +133,19 @@ function holdsRepositoriesOrNotes(form: CitationForm): boolean {
     Typeahead,
     HlmBadge,
     HlmButton,
-    HlmButtonGroup,
     HlmCollapsibleImports,
     HlmDropdownMenuImports,
     HlmFieldImports,
     HlmInput,
     HlmLabel,
-    HlmNativeSelectImports,
     HlmResizableImports,
     HlmSwitchImports,
     HlmTextarea,
+    RecordActions,
     WebLink,
     LinkedMemos,
   ],
-  providers: [CitationPersons, provideIcons({ lucideChevronDown, lucideEllipsis, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePencil, lucidePlus })],
+  providers: [CitationPersons, provideIcons({ lucideChevronDown, lucideFileText, lucidePanelLeftClose, lucidePanelLeftOpen, lucidePlus })],
   templateUrl: './citation.page.html',
 })
 export class CitationPage {
@@ -742,10 +740,17 @@ export class CitationPage {
     const id = this.citationId();
     if (id !== null) {
       const context = { citationId: id, ...deletionCounts(this.loaded()) };
-      openEditDialog(this.dialogs, DeleteCitationDialog, context, () => {
-        this.forgetDraft();
-        void this.router.navigateByUrl('/citations');
-      });
+      openEditDialog(
+        this.dialogs,
+        DeleteCitationDialog,
+        context,
+        () => {
+          this.forgetDraft();
+          void this.router.navigateByUrl('/citations');
+        },
+        undefined,
+        { role: 'alertdialog', closeOnOutsidePointerEvents: false, showCloseButton: false },
+      );
     }
   }
 

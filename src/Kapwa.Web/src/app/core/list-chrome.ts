@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, output, untracked } from '@angular/core';
+import { Component, Signal, WritableSignal, computed, effect, input, output, untracked } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideArrowDown,
@@ -6,6 +6,7 @@ import {
   lucideChevronLeft,
   lucideChevronRight,
   lucideChevronsUpDown,
+  lucideListFilter,
   lucideSearch,
   lucideSearchX,
   lucideSettings2,
@@ -14,7 +15,8 @@ import {
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
-import { ListColumnDef, SortDir } from './list-query';
+import { FilterChip, FilterChipConfig, FilterPickOption } from './filter-chip';
+import { ListColumnDef, ListFilter, SortDir } from './list-query';
 import { PageNotice } from './page-notice';
 
 /** The toolbar search box shared by every list page. */
@@ -66,10 +68,8 @@ export class ListSearch {
     <button
       hlmBtn
       variant="ghost"
-      size="sm"
       type="button"
-      class="h-8"
-      [class]="numeric() ? '-me-2 px-2' : '-ms-2.5 px-2.5'"
+      [class]="numeric() ? '-me-2 px-2' : '-ms-2.5'"
       (click)="sorted.emit()"
     >
       {{ label() }}<ng-icon [name]="icon()" [class.text-muted-foreground]="!active()" />
@@ -97,7 +97,7 @@ export class SortHeader {
     </button>
     <ng-template #menu>
       <hlm-dropdown-menu class="min-w-52">
-        <div hlmDropdownMenuLabel class="text-muted-foreground text-xs font-normal">Shown columns</div>
+        <div hlmDropdownMenuLabel>Shown columns</div>
         @for (column of columns(); track column.key) {
           <button hlmDropdownMenuCheckbox type="button" keepOpen [checked]="shown().includes(column.key)" (triggered)="toggle.emit(column.key)">
             <hlm-dropdown-menu-checkbox-indicator />
@@ -201,4 +201,96 @@ export class ListEmpty {
   /** What to say when the list holds nothing, where "No … yet." does not fit. */
   readonly none = input<string>();
   readonly reset = output<void>();
+}
+
+/** The "Filter" dropdown button shared by list pages with addable filter chips. */
+@Component({
+  selector: 'app-add-filter-menu',
+  imports: [HlmButton, HlmDropdownMenuImports, NgIcon],
+  providers: [provideIcons({ lucideListFilter })],
+  host: { class: 'contents' },
+  template: `
+    @if (addable().length > 0) {
+      <button hlmBtn variant="outline" size="sm" type="button" [hlmDropdownMenuTrigger]="menu" align="start">
+        <ng-icon name="lucideListFilter" data-icon="inline-start" aria-hidden="true" />Filter
+      </button>
+      <ng-template #menu>
+        <hlm-dropdown-menu class="min-w-48">
+          <div hlmDropdownMenuLabel>Filter by</div>
+          @for (kind of addable(); track kind) {
+            <button hlmDropdownMenuItem type="button" (triggered)="added.emit(kind)">{{ configs()[kind].title }}</button>
+          }
+        </hlm-dropdown-menu>
+      </ng-template>
+    }
+  `,
+})
+export class AddFilterMenu {
+  readonly addable = input.required<readonly string[]>();
+  readonly configs = input.required<Record<string, FilterChipConfig>>();
+  readonly added = output<string>();
+}
+
+/** The toolbar "Reset" button shown while any search or filter narrows a list. */
+@Component({
+  selector: 'app-reset-filters',
+  imports: [HlmButton, NgIcon],
+  providers: [provideIcons({ lucideX })],
+  host: { class: 'contents' },
+  template: `
+    @if (shown()) {
+      <button hlmBtn variant="ghost" size="sm" type="button" (click)="reset.emit()">
+        Reset<ng-icon name="lucideX" data-icon="inline-end" aria-hidden="true" />
+      </button>
+    }
+  `,
+})
+export class ResetFilters {
+  readonly shown = input.required<boolean>();
+  readonly reset = output<void>();
+}
+
+/** Controller shape required by `FilterChipList` (fulfilled by `createListController`). */
+export interface FilterChipController<K extends string = string> {
+  readonly chips: Signal<readonly { key: string; filter: ListFilter<K> }[]>;
+  readonly openFilter: WritableSignal<string | null>;
+  readonly pickFind: WritableSignal<string>;
+  readonly knownLabels: Signal<ReadonlyMap<string, string>>;
+  optionsFor(key: string, kind: K): FilterPickOption[] | null;
+  changeFilter(key: string, next: ListFilter<K>): void;
+  removeFilter(key: string): void;
+}
+
+/** The row of active filter chips below a list page's toolbar. */
+@Component({
+  selector: 'app-filter-chip-list',
+  imports: [FilterChip],
+  host: { class: 'contents' },
+  template: `
+    @let c = ctrl();
+    @if (c.chips().length > 0) {
+      <ul class="flex flex-wrap gap-2" aria-label="Filters">
+        @for (chip of c.chips(); track chip.key) {
+          <li
+            appFilterChip
+            [filter]="chip.filter"
+            [config]="configs()[chip.filter.kind]"
+            [options]="c.optionsFor(chip.key, chip.filter.kind)"
+            [labels]="c.knownLabels()"
+            [open]="c.openFilter() === chip.key"
+            [find]="c.openFilter() === chip.key ? c.pickFind() : ''"
+            (openChange)="c.openFilter.set($event ? chip.key : null); c.pickFind.set('')"
+            (findChange)="c.pickFind.set($event)"
+            (changed)="c.changeFilter(chip.key, $any($event))"
+            (removed)="c.removeFilter(chip.key)"
+          ></li>
+        }
+      </ul>
+    }
+  `,
+})
+export class FilterChipList {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  readonly ctrl = input.required<FilterChipController<any>>();
+  readonly configs = input.required<Record<string, FilterChipConfig>>();
 }

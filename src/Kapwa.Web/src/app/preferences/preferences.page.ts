@@ -1,6 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
@@ -31,7 +31,7 @@ function selfOf(person: RelatedPersonView | null | undefined): Self | null {
 
 /** The signed-in reader's own preferences, one card for each area: for now who they are in the tree alone. */
 @Component({
-  imports: [HlmAlert, HlmButton, HlmCardImports, LinkedPerson, ListFailed, PersonPicker, SaveFooter, SelfSuggestion],
+  imports: [HlmAlertImports, HlmButton, HlmCardImports, LinkedPerson, ListFailed, PersonPicker, SaveFooter, SelfSuggestion],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -73,7 +73,7 @@ function selfOf(person: RelatedPersonView | null | undefined): Self | null {
                 </div>
               }
               @if (message(); as text) {
-                <div hlmAlert variant="destructive" class="mt-4">{{ text }}</div>
+                <div hlmAlert variant="destructive" class="mt-4"><p hlmAlertDescription>{{ text }}</p></div>
               }
             </div>
 

@@ -1,10 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis, lucidePencil } from '@ng-icons/lucide';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
@@ -20,6 +16,7 @@ import { RailNotes } from '../core/rail-notes';
 import { loadMergeableByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
+import { RecordActions } from '../edit/record-actions';
 import { MergePlaceDialog } from './merge-place-dialog';
 import { PlaceDialog } from './place-dialog';
 import { PlaceFacts, PlaceScope } from './place-facts';
@@ -33,15 +30,12 @@ import { IssueNotice } from '../issues/issue-notice';
     LoadFailed,
     MissingRecord,
     RouterLink,
-    NgIcon,
-    HlmButton,
-    HlmButtonGroup,
     HlmDropdownMenuImports,
     HlmSeparator,
     PlaceFacts,
     RailNotes,
+    RecordActions,
   ],
-  providers: [provideIcons({ lucideEllipsis, lucidePencil })],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -69,25 +63,12 @@ import { IssueNotice } from '../issues/issue-notice';
               <p class="counts text-xs text-muted-foreground">{{ counts() }}</p>
             </div>
             @if (session.canEdit()) {
-              <div hlmButtonGroup class="shrink-0">
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(place)">
-                  <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
-                  <span>Edit</span>
-                </button>
-                <button
-                  hlmBtn
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  class="row-menu"
-                  [attr.aria-label]="'More actions for ' + place.untrusted.name"
-                  [hlmDropdownMenuTrigger]="placeMenu"
-                  [hlmDropdownMenuTriggerData]="{ $implicit: place }"
-                  align="end"
-                >
-                  <ng-icon name="lucideEllipsis" />
-                </button>
-              </div>
+              <app-record-actions
+                [moreLabel]="'More actions for ' + place.untrusted.name"
+                [menu]="placeMenu"
+                [menuData]="{ $implicit: place }"
+                (edited)="edit(place)"
+              />
             }
           </header>
           <app-issue-notice type="place" [recordId]="place.id" class="mb-6 block" />

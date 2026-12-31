@@ -1,15 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { Router } from '@angular/router';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideX } from '@ng-icons/lucide';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmNativeSelect, HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
-import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
+import { ColumnsMenu, ListEmpty, ListPager, ListSearch, ResetFilters, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
@@ -54,17 +51,15 @@ const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
     ColumnsMenu,
     DatePipe,
     FacetFilter,
-    HlmButton,
     HlmNativeSelectImports,
     HlmTableImports,
     ListEmpty,
     ListFailed,
     ListPager,
     ListSearch,
-    NgIcon,
+    ResetFilters,
     SortHeader,
   ],
-  providers: [provideIcons({ lucideX })],
   template: `
     @let q = ctrl.query();
     <h1 class="mb-4 text-2xl font-semibold">Users</h1>
@@ -83,9 +78,7 @@ const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
         (clear)="ctrl.clearSearch()"
       />
       <app-facet-filter label="Role" [options]="roleOptions()" [picked]="q.facets['role'] ?? []" (pickedChange)="ctrl.setFacet('role', $event)" />
-      @if (ctrl.narrowed()) {
-        <button hlmBtn variant="ghost" size="sm" type="button" (click)="ctrl.reset()">Reset<ng-icon name="lucideX" /></button>
-      }
+      <app-reset-filters [shown]="ctrl.narrowed()" (reset)="ctrl.reset()" />
       <app-columns-menu
         class="ms-auto"
         [columns]="ctrl.availableColumns()"
@@ -146,7 +139,7 @@ const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
                           }
                         }
                         @case ('created') {
-                          <span class="text-muted-foreground whitespace-nowrap">{{ user.createdAt | date: 'mediumDate' }}</span>
+                          <span class="text-muted-foreground">{{ user.createdAt | date: 'mediumDate' }}</span>
                         }
                       }
                     </td>

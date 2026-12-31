@@ -1,7 +1,7 @@
 import { Component, OnInit, effect, input, output, signal, untracked } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideTrash2 } from '@ng-icons/lucide';
-import { HlmAlert, HlmAlertDescription } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
@@ -17,7 +17,7 @@ import { Problems, TextForm, emptyTranslation, isBlank, nextKey, openingTab, tab
  */
 @Component({
   selector: 'app-citation-text',
-  imports: [HlmTabsImports, HlmTextarea, HlmAlert, HlmAlertDescription, HlmButton, HlmFieldImports, LanguagePicker, NgIcon],
+  imports: [HlmTabsImports, HlmTextarea, HlmAlertImports, HlmButton, HlmFieldImports, LanguagePicker, NgIcon],
   providers: [provideIcons({ lucideTrash2 })],
   host: { class: 'flex min-h-0 flex-1 flex-col' },
   template: `
@@ -33,7 +33,7 @@ import { Problems, TextForm, emptyTranslation, isBlank, nextKey, openingTab, tab
           <app-language-picker [taken]="taken()" (picked)="add($event)" />
         }
       </div>
-      <div hlmTabsContent="transcription" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+      <div hlmTabsContent="transcription" class="flex min-h-0 flex-col gap-2 overflow-y-auto">
         @if (canEdit()) {
           <textarea
             hlmTextarea
@@ -54,14 +54,16 @@ import { Problems, TextForm, emptyTranslation, isBlank, nextKey, openingTab, tab
         }
       </div>
       @for (row of text().translations; track row.key) {
-        <div [hlmTabsContent]="row.language" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        <div [hlmTabsContent]="row.language" class="flex min-h-0 flex-col gap-2 overflow-y-auto">
           @if (row.changed && !row.stillMatches) {
-            <div hlmAlert data-transcription-changed>
+            <div hlmAlert class="has-data-[slot=alert-action]:pe-28" data-transcription-changed>
               <p hlmAlertDescription>The transcription has changed since this translation was saved.</p>
               @if (canEdit()) {
-                <button hlmBtn variant="secondary" size="xs" type="button" class="mt-1 justify-self-start" (click)="stillMatches(row.key)">
-                  Still matches
-                </button>
+                <div hlmAlertAction>
+                  <button hlmBtn variant="secondary" size="xs" type="button" (click)="stillMatches(row.key)">
+                    Still matches
+                  </button>
+                </div>
               }
             </div>
           }
@@ -78,8 +80,8 @@ import { Problems, TextForm, emptyTranslation, isBlank, nextKey, openingTab, tab
               <hlm-field-error forceShow>{{ message }}</hlm-field-error>
             }
             <div>
-              <button hlmBtn variant="ghost" size="sm" type="button" class="gap-1" (click)="remove(row.key)">
-                <ng-icon name="lucideTrash2" aria-hidden="true" />Remove translation
+              <button hlmBtn variant="ghost" size="sm" type="button" (click)="remove(row.key)">
+                <ng-icon name="lucideTrash2" data-icon="inline-start" aria-hidden="true" />Remove translation
               </button>
             </div>
           } @else {

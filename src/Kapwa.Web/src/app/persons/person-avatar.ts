@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { photoUrl } from '../core/api.service';
 import { nameInitials, unnamedPersonName } from '../core/labels';
+import { TreePersonView } from '../core/models';
 import { AppTheme } from '../core/theme';
 import { avatarMarble } from './avatar-marble';
 
@@ -50,11 +51,16 @@ export class PersonAvatar {
   private readonly theme = inject(AppTheme);
   protected readonly uid = `pa${++PersonAvatar.nextUid}`;
 
-  readonly personId = input.required<string>();
+  readonly person = input<TreePersonView | null>(null);
+  readonly personId = input<string | null>(null);
   readonly photoKey = input<string | null | undefined>(null);
   readonly name = input<string | null | undefined>(null);
   readonly size = input<PersonAvatarSize>('default');
   readonly alt = input<string>('');
+
+  private readonly resolvedId = computed(() => this.person()?.personId ?? this.personId() ?? '');
+  private readonly resolvedPhotoKey = computed(() => this.person()?.photoKey ?? this.photoKey());
+  private readonly resolvedName = computed(() => this.person()?.untrusted.nameAsWritten ?? this.name());
 
   protected readonly hlmSize = computed<'sm' | 'default' | 'lg'>(() => {
     const size = this.size();
@@ -75,14 +81,15 @@ export class PersonAvatar {
   });
 
   protected readonly initials = computed(() => {
-    const raw = this.name();
+    const raw = this.resolvedName();
     return nameInitials(raw === unnamedPersonName ? null : raw);
   });
 
   protected readonly photo = computed(() => {
-    const key = this.photoKey();
-    return key ? photoUrl(this.personId(), key) : null;
+    const key = this.resolvedPhotoKey();
+    const id = this.resolvedId();
+    return key && id ? photoUrl(id, key) : null;
   });
 
-  protected readonly marble = computed(() => avatarMarble(this.personId(), this.theme.dark()));
+  protected readonly marble = computed(() => avatarMarble(this.resolvedId(), this.theme.dark()));
 }

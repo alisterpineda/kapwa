@@ -1,21 +1,24 @@
 import { Component, computed, input, output } from '@angular/core';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { relationshipTypeLabel } from '../core/labels';
 import { parentChildTypes } from '../core/vocabulary';
 import { FamilyLine, NameRow, Problems, familyKey, namedPeople, rowName } from './citation-form';
+import { InlineEditorCard } from './inline-editor-card';
 
 /** The boxes of a parent and child written here: the child, up to two parents and the type of the tie. */
 @Component({
   selector: 'app-new-relationship-editor',
-  imports: [HlmButton, HlmFieldImports, HlmNativeSelectImports],
-  host: { class: 'bg-muted/30 grid gap-3 rounded-md p-3 text-sm', 'data-relationship-editor': '' },
+  imports: [HlmFieldImports, HlmNativeSelectImports, InlineEditorCard],
+  host: { class: 'block', 'data-relationship-editor': '' },
   template: `
-    <div class="flex items-center justify-between gap-2">
-      <span class="font-medium">Parents and child</span>
-      <button hlmBtn variant="ghost" size="sm" type="button" aria-label="Remove this relationship" (click)="removed.emit()">Remove</button>
-    </div>
+    <app-inline-editor-card
+      title="Parents and child"
+      removeLabel="Remove this relationship"
+      [error]="shown()[familyKey(line())]"
+      (removed)="removed.emit()"
+      (done)="done.emit()"
+    >
 
     <div class="grid gap-3 sm:grid-cols-3">
       <hlm-field>
@@ -59,13 +62,7 @@ import { FamilyLine, NameRow, Problems, familyKey, namedPeople, rowName } from '
         <hlm-field-description>New</hlm-field-description>
       }
     </hlm-field>
-
-    @if (shown()[familyKey(line())]; as text) {
-      <hlm-field-error forceShow>{{ text }}</hlm-field-error>
-    }
-    <div class="flex justify-end">
-      <button hlmBtn variant="outline" size="sm" type="button" (click)="done.emit()">Done</button>
-    </div>
+    </app-inline-editor-card>
   `,
 })
 export class NewRelationshipEditor {

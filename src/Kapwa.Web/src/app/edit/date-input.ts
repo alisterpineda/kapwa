@@ -3,7 +3,9 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideChevronDown, lucideX } from '@ng-icons/lucide';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import {
   DatePrecision,
   DateQualifier,
@@ -13,7 +15,6 @@ import {
   detectDateShortcut,
   isPlausibleDatePrefix,
 } from '../core/dates';
-import { HlmFieldImports } from '@spartan-ng/helm/field';
 
 const precisionLabels: Record<DatePrecision, string | null> = {
   year: 'Year only',
@@ -29,7 +30,7 @@ const precisionLabels: Record<DatePrecision, string | null> = {
  */
 @Component({
   selector: 'app-date-input',
-  imports: [HlmFieldImports, HlmDropdownMenuImports, HlmInputGroupImports, NgIcon],
+  imports: [HlmFieldImports, HlmDropdownMenuImports, HlmInputGroupImports, HlmSeparator, NgIcon],
   providers: [
     provideIcons({ lucideCheck, lucideChevronDown, lucideX }),
     {
@@ -47,15 +48,13 @@ const precisionLabels: Record<DatePrecision, string | null> = {
       (focusin)="onFocusIn()"
       (focusout)="onFocusOut($event)"
     >
-      <div hlmInputGroupAddon align="inline-start" class="border-input/70 border-r pe-1.5">
+      <div hlmInputGroupAddon align="inline-start" class="pe-1.5">
         <button
           hlmInputGroupButton
-          type="button"
-          size="xs"
           data-date-qualifier
           aria-label="Date qualifier"
           [disabled]="disabled()"
-          [class]="qualifier() === 'exact' ? 'text-muted-foreground hover:text-foreground' : 'text-foreground font-medium'"
+          [class]="qualifier() === 'exact' ? 'text-muted-foreground' : 'text-foreground'"
           [hlmDropdownMenuTrigger]="qualifierMenu"
           align="start"
         >
@@ -63,6 +62,7 @@ const precisionLabels: Record<DatePrecision, string | null> = {
           <ng-icon name="lucideChevronDown" class="opacity-60" />
         </button>
       </div>
+      <hlm-separator orientation="vertical" decorative class="h-4 data-vertical:self-center" />
 
       <input
         #startInput
@@ -80,13 +80,12 @@ const precisionLabels: Record<DatePrecision, string | null> = {
       />
 
       @if (qualifier() === 'between') {
-        <span class="text-muted-foreground select-none px-1 text-sm" aria-hidden="true">–</span>
+        <span hlmInputGroupText class="select-none px-1" aria-hidden="true">–</span>
         <input
           #endInput
           hlmInputGroupInput
           type="text"
           autocomplete="off"
-          class="ps-1.5"
           data-date-end
           aria-label="End date"
           placeholder="To (e.g. 1918)"
@@ -102,11 +101,10 @@ const precisionLabels: Record<DatePrecision, string | null> = {
         <div hlmInputGroupAddon align="inline-end">
           <button
             hlmInputGroupButton
-            type="button"
             size="icon-xs"
             data-date-clear
             aria-label="Clear date"
-            class="text-muted-foreground hover:text-foreground"
+            class="text-muted-foreground"
             (click)="clear()"
           >
             <ng-icon name="lucideX" />
@@ -116,7 +114,7 @@ const precisionLabels: Record<DatePrecision, string | null> = {
     </div>
 
     @if (composed().readable; as shown) {
-      <p class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm" data-date-preview>
+      <p hlmFieldDescription class="flex flex-wrap items-center gap-x-1.5" data-date-preview>
         <span>Shown as {{ shown }}</span>
         @if (precisionLabel(); as precision) {
           <span aria-hidden="true">·</span>
@@ -126,23 +124,16 @@ const precisionLabels: Record<DatePrecision, string | null> = {
     } @else if (showError()) {
       <hlm-field-error forceShow data-date-error>{{ composed().error }}</hlm-field-error>
     } @else if (typingHint(); as hint) {
-      <p class="text-muted-foreground text-sm" data-date-hint>{{ hint }}</p>
+      <p hlmFieldDescription data-date-hint>{{ hint }}</p>
     }
 
     <ng-template #qualifierMenu>
       <hlm-dropdown-menu class="w-52">
         @for (option of qualifiers; track option.value) {
-          <button
-            hlmDropdownMenuItem
-            type="button"
-            class="flex items-center justify-between gap-2"
-            (triggered)="pickQualifier(option.value)"
-          >
-            <span class="flex items-center gap-2">
-              <ng-icon name="lucideCheck" class="size-3.5" [class.opacity-0]="qualifier() !== option.value" />
-              <span>{{ option.label }}</span>
-            </span>
-            <span class="text-muted-foreground text-xs">{{ option.hint }}</span>
+          <button hlmDropdownMenuItem type="button" (triggered)="pickQualifier(option.value)">
+            <ng-icon name="lucideCheck" class="size-3.5" [class.opacity-0]="qualifier() !== option.value" />
+            <span>{{ option.label }}</span>
+            <hlm-dropdown-menu-shortcut class="tracking-normal">{{ option.hint }}</hlm-dropdown-menu-shortcut>
           </button>
         }
       </hlm-dropdown-menu>

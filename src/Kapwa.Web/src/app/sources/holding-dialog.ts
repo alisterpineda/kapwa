@@ -1,13 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { noRepositoryMessage } from '../citations/citation-form';
-import { Typeahead } from '../citations/typeahead';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
+import { Typeahead } from '../edit/typeahead';
 import { EditService } from '../core/edit.service';
 import { HoldingView, SearchHit } from '../core/models';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
@@ -25,20 +23,22 @@ export interface HoldingContext {
  */
 @Component({
   selector: 'app-holding-dialog',
-  imports: [ReactiveFormsModule, Typeahead, HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput],
-  host: { class: 'grid gap-6' },
+  imports: [ReactiveFormsModule, EditDialogShell, Typeahead, HlmFieldImports, HlmInput],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.holding ? 'Edit note and link' : 'Add repository' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      @if (context.holding; as holding) {
-        <hlm-field>
-          <span hlmFieldTitle>Repository</span>
-          <p class="holding-repository text-sm">{{ holding.untrusted.repositoryName }}</p>
-        </hlm-field>
-      } @else {
-        <div class="grid gap-1.5">
+    <app-edit-dialog-shell
+      [title]="context.holding ? 'Edit note and link' : 'Add repository'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        @if (context.holding; as holding) {
+          <hlm-field>
+            <span hlmFieldTitle>Repository</span>
+            <p class="holding-repository text-sm">{{ holding.untrusted.repositoryName }}</p>
+          </hlm-field>
+        } @else {
           <app-typeahead
             kind="repository"
             label="Repository"
@@ -48,28 +48,22 @@ export interface HoldingContext {
             (typed)="typed($event)"
             (picked)="picked($event)"
             (extraPicked)="added($event)"
-          />
-          @if (!chosen() && repositoryName().trim() !== '') {
-            <hlm-field-error forceShow>{{ noRepositoryMessage }}</hlm-field-error>
-          }
-        </div>
-      }
-      <hlm-field>
-        <label hlmFieldLabel for="holding-note">Note</label>
-        <input hlmInput id="holding-note" type="text" formControlName="note" placeholder="Original register, microfilm 007768845" />
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="holding-url">Link</label>
-        <input hlmInput id="holding-url" type="text" formControlName="url" placeholder="https://" />
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+          >
+            @if (!chosen() && repositoryName().trim() !== '') {
+              <hlm-field-error forceShow>{{ noRepositoryMessage }}</hlm-field-error>
+            }
+          </app-typeahead>
+        }
+        <hlm-field>
+          <label hlmFieldLabel for="holding-note">Note</label>
+          <input hlmInput id="holding-note" type="text" formControlName="note" placeholder="Original register, microfilm 007768845" />
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="holding-url">Link</label>
+          <input hlmInput id="holding-url" type="text" formControlName="url" placeholder="https://" />
+        </hlm-field>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class HoldingDialog implements EditDialog {

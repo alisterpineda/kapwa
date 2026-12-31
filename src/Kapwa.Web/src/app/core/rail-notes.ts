@@ -9,7 +9,7 @@ import { Component, input } from '@angular/core';
   host: { class: 'space-y-2', '[attr.aria-labelledby]': 'headingId()' },
   template: `
     <h2 [id]="headingId()" class="text-sm font-semibold">Notes</h2>
-    <p class="notes whitespace-pre-line text-xs leading-relaxed text-muted-foreground">{{ notes() }}</p>
+    <p class="notes text-xs leading-relaxed text-muted-foreground">{{ notes() }}</p>
   `,
 })
 export class RailNotes {

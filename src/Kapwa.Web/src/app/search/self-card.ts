@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideX } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { ApiService } from '../core/api.service';
@@ -20,7 +20,7 @@ import { SelfSuggestion, suggestionTitle } from '../preferences/self-suggestion'
  */
 @Component({
   selector: 'app-self-card',
-  imports: [HlmAlert, HlmButton, HlmCardImports, NgIcon, RouterLink, SelfSuggestion],
+  imports: [HlmAlertImports, HlmButton, HlmCardImports, NgIcon, RouterLink, SelfSuggestion],
   providers: [provideIcons({ lucideX })],
   host: { class: 'block' },
   template: `
@@ -50,7 +50,7 @@ import { SelfSuggestion, suggestionTitle } from '../preferences/self-suggestion'
             <app-self-suggestion class="max-w-md" [suggestion]="suggestion" (picked)="pick($event)" (showAll)="showAll()" />
           }
           @if (message(); as text) {
-            <div hlmAlert variant="destructive" class="mt-4">{{ text }}</div>
+            <div hlmAlert variant="destructive" class="mt-4"><p hlmAlertDescription>{{ text }}</p></div>
           }
         </div>
       </section>

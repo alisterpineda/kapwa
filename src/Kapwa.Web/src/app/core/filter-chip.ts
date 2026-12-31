@@ -7,10 +7,10 @@ import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { normalizeText, sameText } from './dates';
 import { ListFilter, isListFilterFilled, parseFilterYear } from './list-query';
-import { segmentedItem, segmentedTrack } from './segmented';
 
 /** One selectable option inside a pick-list filter chip. */
 export interface FilterPickOption {
@@ -72,7 +72,7 @@ let nextChipId = 0;
  */
 @Component({
   selector: 'li[appFilterChip]',
-  imports: [HlmButton, HlmButtonGroup, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmPopoverImports, HlmToggleGroupImports, NgIcon],
+  imports: [HlmButton, HlmButtonGroup, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmPopoverImports, HlmSpinner, HlmToggleGroupImports, NgIcon],
   providers: [provideIcons({ lucideX })],
   template: `
     @let f = filter();
@@ -86,7 +86,7 @@ let nextChipId = 0;
       [state]="open() ? 'open' : 'closed'"
       (stateChanged)="openChange.emit($event === 'open')"
     >
-      <button #chipTrigger hlmBtn hlmPopoverTrigger variant="outline" size="sm" type="button" class="gap-1.5 font-normal" [class.bg-accent]="open()">
+      <button #chipTrigger hlmBtn hlmPopoverTrigger variant="outline" size="sm" type="button" class="gap-1.5 font-normal">
         <span class="font-medium">{{ cfg.title }}</span>{{ ' ' }}<span class="text-muted-foreground">{{ phrase() }}</span>
         @if (valueText(); as value) {
           {{ ' ' }}<span [class]="isFilled(f) ? 'font-medium' : 'text-muted-foreground italic'">{{ value }}</span>
@@ -103,26 +103,24 @@ let nextChipId = 0;
       >
         <ng-icon name="lucideX" />
       </button>
-      <hlm-popover-content class="w-72 gap-2.5 p-3" *hlmPopoverPortal="let ctx">
+      <hlm-popover-content class="p-3" *hlmPopoverPortal="let ctx">
         <hlm-toggle-group
           class="w-full"
-          [class]="segmentedTrack"
           type="single"
+          variant="outline"
           size="sm"
-          spacing="0.5"
           [nullable]="false"
           [value]="f.op"
           (valueChange)="setOp($any($event))"
           [attr.aria-label]="cfg.title + ' matches'"
         >
           @for (op of opList(); track op.value) {
-            <button hlmToggleGroupItem class="flex-1" [class]="segmentedItem" type="button" [value]="op.value">{{ op.label }}</button>
+            <button hlmToggleGroupItem class="flex-1" type="button" [value]="op.value">{{ op.label }}</button>
           }
         </hlm-toggle-group>
         @if (f.mode === 'pick') {
           <input
             hlmInput
-            class="h-8"
             type="search"
             [placeholder]="cfg.pick?.findPlaceholder ?? 'Find…'"
             [attr.aria-label]="cfg.pick?.findAriaLabel ?? cfg.pick?.findPlaceholder ?? 'Find'"
@@ -130,7 +128,10 @@ let nextChipId = 0;
             (input)="find.set($any($event.target).value)"
           />
           @if (options() === null) {
-            <p class="text-muted-foreground text-sm">{{ cfg.pick?.loadingText ?? 'Loading…' }}</p>
+            <p class="flex items-center gap-2 text-muted-foreground text-sm">
+              <hlm-spinner aria-hidden="true" />
+              <span>{{ cfg.pick?.loadingText ?? 'Loading…' }}</span>
+            </p>
           } @else {
             <ul class="grid max-h-64 gap-2.5 overflow-y-auto" [attr.aria-label]="cfg.pick?.listAriaLabel ?? cfg.title">
               @for (option of shownOptions(); track option.value) {
@@ -157,13 +158,13 @@ let nextChipId = 0;
               @if (f.op === 'between' || f.op === 'after') {
                 <hlm-field class="flex-1 gap-1">
                   <label hlmFieldLabel class="text-xs" [for]="id + '-from'">{{ f.op === 'after' ? 'After' : 'From' }}</label>
-                  <input hlmInput [id]="id + '-from'" class="h-8" inputmode="numeric" placeholder="Year" [value]="f.from ?? ''" (change)="setYear('from', $any($event.target).value)" />
+                  <input hlmInput [id]="id + '-from'" inputmode="numeric" placeholder="Year" [value]="f.from ?? ''" (change)="setYear('from', $any($event.target).value)" />
                 </hlm-field>
               }
               @if (f.op === 'between' || f.op === 'before') {
                 <hlm-field class="flex-1 gap-1">
                   <label hlmFieldLabel class="text-xs" [for]="id + '-to'">{{ f.op === 'before' ? 'Before' : 'To' }}</label>
-                  <input hlmInput [id]="id + '-to'" class="h-8" inputmode="numeric" placeholder="Year" [value]="f.to ?? ''" (change)="setYear('to', $any($event.target).value)" />
+                  <input hlmInput [id]="id + '-to'" inputmode="numeric" placeholder="Year" [value]="f.to ?? ''" (change)="setYear('to', $any($event.target).value)" />
                 </hlm-field>
               }
             </div>
@@ -196,8 +197,6 @@ export class FilterChip {
   readonly find = model('');
 
   protected readonly id = `chip-${nextChipId++}`;
-  protected readonly segmentedTrack = segmentedTrack;
-  protected readonly segmentedItem = segmentedItem;
   protected readonly isFilled = isListFilterFilled;
 
   protected readonly opList = computed(() => ops[this.filter().mode]);

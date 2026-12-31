@@ -1,5 +1,5 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -14,7 +14,7 @@ import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
 
 /** The settings of the instance itself, which an admin sets: for now the site's name alone. */
 @Component({
-  imports: [HlmAlert, HlmButton, HlmCardImports, HlmFieldImports, HlmInput, ListFailed, SaveFooter],
+  imports: [HlmAlertImports, HlmButton, HlmCardImports, HlmFieldImports, HlmInput, ListFailed, SaveFooter],
   host: {
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
@@ -50,7 +50,7 @@ import { HasUnsavedChanges } from '../core/unsaved-changes.guard';
                 </hlm-field-description>
               </hlm-field>
               @if (message(); as text) {
-                <div hlmAlert variant="destructive" class="mt-4">{{ text }}</div>
+                <div hlmAlert variant="destructive" class="mt-4"><p hlmAlertDescription>{{ text }}</p></div>
               }
             </div>
 

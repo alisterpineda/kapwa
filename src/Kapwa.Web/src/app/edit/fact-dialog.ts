@@ -1,10 +1,6 @@
 import { Component, afterNextRender, inject, viewChild } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { switchMap } from 'rxjs';
 import { readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
@@ -13,6 +9,7 @@ import { FactBox, factBoxes } from '../core/vocabulary';
 import { Confirmations } from './confirm-dialog';
 import { CitationChooser } from './citation-chooser';
 import { EditDialog, trackChanges } from './dialog-changes';
+import { EditDialogShell } from './edit-dialog-shell';
 import { FactFields, factFieldsForm } from './fact-fields';
 import { existingPlace } from './place-choice';
 import { relatedName } from '../persons/person-lines';
@@ -67,31 +64,25 @@ export function factContext(fact: FactView, title: string, personId: string): Fa
  */
 @Component({
   selector: 'app-fact-dialog',
-  imports: [CitationChooser, FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
-  host: { class: 'grid gap-6' },
+  imports: [CitationChooser, EditDialogShell, FactFields, ReactiveFormsModule],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Edit {{ context.title.toLowerCase() }}</h2>
-      <p hlmDialogDescription>{{ shared }}</p>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
-      @if (context.citations; as citations) {
-        <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
-      }
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        @if (context.citations) {
-          <button hlmBtn type="button" variant="destructive" class="sm:mr-auto" [disabled]="saving()" (click)="remove()">
-            Delete fact
-          </button>
+    <app-edit-dialog-shell
+      [title]="'Edit ' + context.title.toLowerCase()"
+      [description]="shared"
+      [message]="message()"
+      [saving]="saving()"
+      [deleteLabel]="context.citations ? 'Delete fact' : null"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+      (deleted)="remove()"
+    >
+      <div class="contents" [formGroup]="form">
+        <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
+        @if (context.citations; as citations) {
+          <app-citation-chooser [people]="context.people ?? []" [links]="citations" (wrote)="context.savedWhileOpen?.()" />
         }
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class FactDialog implements EditDialog {

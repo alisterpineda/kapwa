@@ -2,9 +2,9 @@ import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+import { PersonAvatar } from '../persons/person-avatar';
 import { lifeYears, relatedName } from '../persons/person-lines';
 import { sexEdge } from './sex-edge';
-import { TreeAvatar } from './tree-avatar';
 import { TreeCard } from './tree-card';
 import { PersonNode } from './tree-layout';
 import { lifeLine } from './tree-lines';
@@ -16,7 +16,7 @@ import { lifeLine } from './tree-lines';
  */
 @Component({
   selector: 'app-tree-box',
-  imports: [RouterLink, HlmButton, HlmPopoverImports, TreeAvatar, TreeCard],
+  imports: [RouterLink, HlmButton, HlmPopoverImports, PersonAvatar, TreeCard],
   host: { class: 'block h-full' },
   template: `
     <div hlmPopover align="start" sideOffset="6" class="block h-full" (stateChanged)="$event === 'open' && opened.emit()">
@@ -49,7 +49,7 @@ import { lifeLine } from './tree-lines';
           [attr.aria-label]="node().name"
         >
           @if (!narrow()) {
-            <app-tree-avatar [person]="node().person" />
+            <app-person-avatar [person]="node().person" />
           }
           <span class="flex min-w-0 flex-1 flex-col items-start">
             <span class="line-clamp-2 max-w-full text-sm font-semibold leading-5 wrap-anywhere" [attr.title]="name()">{{ name() }}</span>

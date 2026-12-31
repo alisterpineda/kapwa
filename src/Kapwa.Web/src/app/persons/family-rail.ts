@@ -5,6 +5,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { coupleMarks } from '../core/couples';
 import { kinWord, label } from '../core/labels';
@@ -12,7 +13,7 @@ import { CitationLinkView, CoupleView, NewRelative, PersonView, RelationshipView
 import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
 import { coupleFactTypes } from './couple-fact-dialog';
-import { EvidencePanel, EvidenceToggle, OpenRows, evidenceLabel } from './evidence';
+import { EvidencePanel, EvidenceToggle, evidenceLabel } from './evidence';
 import { MemoLine } from './memo-line';
 import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
 
@@ -23,7 +24,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu, MemoLine],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmCollapsibleImports, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu, MemoLine],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
@@ -32,7 +33,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
         <h2 class="text-sm font-semibold">Family</h2>
         @if (session.canEdit()) {
           <button hlmBtn type="button" variant="ghost" size="xs" class="add-relative" [hlmDropdownMenuTrigger]="addMenu" align="end">
-            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+            <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
             <span>Add relative</span>
           </button>
         }
@@ -80,7 +81,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
                   <ng-container *ngTemplateOutlet="tieRow; context: { $implicit: rel, kin: kinWord('child', rel.otherPerson.sex) }" />
                 }
               } @else {
-                @for (family of familyList(); track $index) {
+                @for (family of familyList(); track familyKey(family)) {
                   <div class="family-unit py-1">
                     @switch (family.kind) {
                       @case ('couple') {
@@ -113,7 +114,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
     </section>
 
     <ng-template #tieRow let-rel let-kin="kin">
-      <article class="relationship-row py-1.5" [id]="'relationship-' + rel.id">
+      <article hlmCollapsible class="relationship-row py-1.5" [id]="'relationship-' + rel.id">
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             <div class="text-sm leading-snug">
@@ -123,7 +124,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
             <div class="meta text-xs text-muted-foreground">
               {{ tieMeta(rel, kin) }}
               @if (evidenceOf(rel.citations, rel.untrusted.notes); as evidence) {
-                {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: rel.id, text: evidence }" />
+                {{ ' · ' }}<app-evidence-toggle [text]="evidence" />
               }
               @if (rel.unsourced) {
                 {{ ' · ' }}<span class="uncited">no citation</span>
@@ -137,15 +138,17 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
             <button hlmBtn type="button" variant="ghost" size="xs" class="row-action" [attr.aria-label]="'Edit relationship with ' + name(rel.otherPerson)" (click)="edit.emit(rel)">Edit</button>
           }
         </div>
-        @if (isOpen(rel.id)) {
-          <ng-container *ngTemplateOutlet="panel; context: { links: rel.citations, notes: rel.untrusted.notes }" />
+        @if (evidenceOf(rel.citations, rel.untrusted.notes)) {
+          <app-evidence-panel [links]="rel.citations" [notes]="rel.untrusted.notes" [backing]="backing()" />
         }
         <app-memo-line [memos]="memos()" by="relationshipIds" [recordId]="rel.id" />
       </article>
     </ng-template>
 
     <ng-template #spouseRow let-family>
-      <article class="spouse-row py-1">
+      @let evidence = coupleEvidence(family.couple);
+      @let evidenceText = evidenceOf(evidence.links, evidence.notes);
+      <article hlmCollapsible class="spouse-row py-1">
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             <div class="text-sm leading-snug">
@@ -154,10 +157,8 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
             </div>
             <div class="meta text-xs text-muted-foreground">
               {{ spouseMeta(family.couple) }}
-              @if (coupleEvidence(family.couple); as evidence) {
-                @if (evidenceOf(evidence.links, evidence.notes); as text) {
-                  {{ ' · ' }}<ng-container *ngTemplateOutlet="toggle; context: { key: coupleKey(family.couple), text: text }" />
-                }
+              @if (evidenceText) {
+                {{ ' · ' }}<app-evidence-toggle [text]="evidenceText" />
               }
             </div>
           </div>
@@ -165,8 +166,8 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
             <app-row-menu [label]="'Actions for ' + name(family.couple.person)" [menu]="coupleMenu" [data]="{ $implicit: family.couple }" />
           }
         </div>
-        @if (isOpen(coupleKey(family.couple))) {
-          <ng-container *ngTemplateOutlet="panel; context: { links: coupleEvidence(family.couple).links, notes: coupleEvidence(family.couple).notes }" />
+        @if (evidenceText) {
+          <app-evidence-panel [links]="evidence.links" [notes]="evidence.notes" [backing]="backing()" />
         }
       </article>
     </ng-template>
@@ -190,14 +191,6 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
       @if (lifeYears(life); as text) {
         {{ ' ' }}<span class="years text-xs tabular-nums text-muted-foreground">{{ text }}</span>
       }
-    </ng-template>
-
-    <ng-template #toggle let-key="key" let-text="text">
-      <app-evidence-toggle [text]="text" [open]="isOpen(key)" (flip)="flip(key)" />
-    </ng-template>
-
-    <ng-template #panel let-links="links" let-notes="notes">
-      <app-evidence-panel [links]="links" [notes]="notes" [backing]="backing()" />
     </ng-template>
 
     <ng-template #coupleMenu let-couple>
@@ -231,9 +224,6 @@ export class FamilyRail {
   readonly addCoupleFact = output<{ couple: CoupleView; type: string }>();
   protected readonly coupleFactTypes = coupleFactTypes;
 
-  /** The ties whose evidence is open, by relationship, or by couple. */
-  private readonly open = new OpenRows();
-
   protected readonly parents = computed(() => this.person().relationships.filter((r) => r.role === 'child'));
   protected readonly showSiblings = computed(() => hasParent(this.person()));
   protected readonly siblings = computed(() => siblingRows(this.person()));
@@ -259,6 +249,17 @@ export class FamilyRail {
   protected readonly lifeYears = lifeYears;
   protected readonly name = relatedName;
 
+  /** Stable identity for a family unit so couple collapsible state stays with its couple across reloads. */
+  protected familyKey(family: Family): string {
+    if (family.kind === 'couple') {
+      return `couple:${family.couple.person.personId}:${family.couple.relation}:${family.couple.factIds.join(',')}`;
+    }
+    if (family.kind === 'coParents') {
+      return `coParents:${family.coParents.map((p) => p.personId).join(',')}`;
+    }
+    return 'unrecorded';
+  }
+
   /** A tie's second line before its evidence: the kin word, the type when not birth, and whether it is disproven. */
   protected tieMeta(rel: RelationshipView, kin: string): string {
     return joinKnown([kin, rel.relationshipType !== 'birth' ? label(rel.relationshipType) : null, rel.status === 'disproven' ? 'disproven' : null]);
@@ -276,23 +277,10 @@ export class FamilyRail {
     return { links: firstLinkPerCitation(facts.flatMap((f) => f.citations)), notes: notes.length > 0 ? notes.join('\n\n') : null };
   }
 
-  protected coupleKey(couple: CoupleView): string {
-    return `couple-${couple.factIds.join('-')}-${couple.person.personId}`;
-  }
-
   /** A sibling's second line: the kin word, the parents shared when not all, and the ties' types. */
   protected siblingMeta(row: SiblingRow): string {
     return joinKnown([kinWord('sibling', row.sibling.sex), row.through ? `through ${row.through}` : null, ...row.types]);
   }
 
-
   protected readonly evidenceOf = evidenceLabel;
-
-  protected isOpen(key: string): boolean {
-    return this.open.isOpen(key);
-  }
-
-  protected flip(key: string): void {
-    this.open.flip(key);
-  }
 }

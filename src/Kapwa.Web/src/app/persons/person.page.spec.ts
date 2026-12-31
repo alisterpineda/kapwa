@@ -2358,6 +2358,33 @@ describe('PersonPage', () => {
         const del = await pendingRequest(http, '/api/associations/a1');
         expect(del.request.method).toBe('DELETE');
       });
+
+      it('does not leave the next association expanded after deleting an expanded one', async () => {
+        const maria: RelatedPersonView = { personId: 'p6', sex: 'female', untrusted: { nameAsWritten: 'Maria Lopez' }, life: null };
+        const a1 = record('a1', 'employer', 'about', pedro, 'First note.');
+        const a2 = record('a2', 'employer', 'held', maria, 'Second note.');
+        const el = await open(person({ associations: [a1, a2] }));
+        const rows = () => Array.from(el.querySelectorAll('app-associations-rail .association-record'));
+        expect(rows()).toHaveLength(2);
+
+        rows()[0].querySelector<HTMLButtonElement>('button.evidence-toggle')!.click();
+        TestBed.tick();
+        expect(rows()[0].querySelector('.evidence .notes')?.textContent?.trim()).toBe('First note.');
+        expect(rows()[1].querySelector('.evidence .notes')).toBeNull();
+
+        menuItem(rows()[0], 'Delete association')!.click();
+        await settle(el);
+        buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
+        const del = await pendingRequest(http, '/api/associations/a1');
+        del.flush(null, noContent);
+        (await pendingRequest(http, url)).flush(person({ associations: [a2] }));
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+
+        expect(rows()).toHaveLength(1);
+        expect(rows()[0].querySelector('button.evidence-toggle')?.getAttribute('aria-expanded')).toBe('false');
+        expect(rows()[0].querySelector('.evidence .notes')).toBeNull();
+      });
     });
 
     it('adds a divorce to a couple from its line', async () => {
@@ -2392,6 +2419,48 @@ describe('PersonPage', () => {
       expect(post.request.body).toEqual({ type: 'divorce', value: null, date: '1930', placeId: null, notes: 'decree', otherPersonId: 'p4' });
       post.flush({ factId: 'f9', citationLinkIds: [] });
       (await pendingRequest(http, url)).flush(person());
+    });
+
+    it('does not leave the next couple expanded after removing an expanded couple on reload', async () => {
+      const aleja: RelatedPersonView = { personId: 'p4', sex: 'female', untrusted: { nameAsWritten: 'Aleja Ramasola' }, life: null };
+      const lia: RelatedPersonView = { personId: 'p9', sex: 'female', untrusted: { nameAsWritten: 'Lia Soriano' }, life: null };
+      const marriage = fact('m1', 'marriage', 'event', {
+        notes: 'First ceremony.',
+        participants: [participant('p1', 'spouse', 'Juan Cruz', 'male'), participant('p4', 'spouse', 'Aleja Ramasola', 'female')],
+      });
+      const partnership = fact('pt1', 'partnership', 'state', {
+        notes: 'Second union.',
+        participants: [participant('p1', 'partner', 'Juan Cruz', 'male'), participant('p9', 'partner', 'Lia Soriano', 'female')],
+      });
+      const liaCouple = { person: lia, relation: 'partner' as const, marks: [mark('pt1', 'partnership', '1920')], factIds: ['pt1'] };
+      const el = await open(
+        person({
+          facts: [marriage, partnership],
+          couples: [{ person: aleja, relation: 'spouse', marks: [mark('m1', 'marriage', '1914')], factIds: ['m1'] }, liaCouple],
+        }),
+      );
+      const spouses = () => Array.from(el.querySelectorAll('app-family-rail article.spouse-row'));
+      expect(spouses()).toHaveLength(2);
+
+      spouses()[0].querySelector<HTMLButtonElement>('button.evidence-toggle')!.click();
+      TestBed.tick();
+      expect(spouses()[0].querySelector('.evidence .notes')?.textContent?.trim()).toBe('First ceremony.');
+      expect(spouses()[1].querySelector('.evidence .notes')).toBeNull();
+
+      rowAction(el.querySelector('#fact-m1')!).click();
+      await settle(el);
+      buttonIn(document.body.querySelector('app-fact-dialog')!, 'Delete fact').click();
+      await dialogDrawn(confirmDialog);
+      buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
+      const del = await pendingRequest(http, '/api/facts/m1');
+      del.flush(null, noContent);
+      (await pendingRequest(http, url)).flush(person({ facts: [partnership], couples: [liaCouple] }));
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+
+      expect(spouses()).toHaveLength(1);
+      expect(spouses()[0].querySelector('button.evidence-toggle')?.getAttribute('aria-expanded')).toBe('false');
+      expect(spouses()[0].querySelector('.evidence .notes')).toBeNull();
     });
 
     it('offers Add parent, Add spouse or partner and Add child in the Add relative menu and nowhere in the groups', async () => {

@@ -1,15 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { catchError, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { sameText } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { PlacePageView } from '../core/models';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { PlaceChoice } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { SaveState } from '../edit/save-state';
@@ -36,36 +35,35 @@ export function namesThatMove(name: string, alternativeNames: string[], kept: { 
  */
 @Component({
   selector: 'app-merge-place-dialog',
-  imports: [HlmItemImports, HlmAlert, HlmButton, HlmDialogImports, PlacePicker],
-  host: { class: 'grid gap-6' },
+  imports: [EditDialogShell, HlmItemImports, HlmAlertImports, PlacePicker],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Merge {{ context.name }} into another place</h2>
-      <p hlmDialogDescription>Its facts, places and names move to the place you choose, and this place is removed.</p>
-    </hlm-dialog-header>
-    <app-place-picker label="Place that stays" [allowNew]="false" [(value)]="chosen" />
-    @if (chosen()) {
-      @if (loadFailed()) {
-        <div hlmAlert variant="destructive" role="alert">The place could not be loaded. Try again.</div>
-      } @else if (kept(); as place) {
-        <div hlmItem variant="muted" class="kept">
-          <div hlmItemContent>
-            <span hlmItemTitle>{{ place.untrusted.name }}</span>
-            @if (place.ancestors.length > 0) {
-              <p hlmItemDescription>In {{ aboveNames() }}</p>
-            }
-            <p hlmItemDescription class="moves">{{ moves() }}</p>
+    <app-edit-dialog-shell
+      [title]="'Merge ' + context.name + ' into another place'"
+      description="Its facts, places and names move to the place you choose, and this place is removed."
+      [message]="message()"
+      [saving]="saving()"
+      saveLabel="Merge"
+      [saveDisabled]="!kept()"
+      (saved)="merge()"
+      (cancelled)="ref.close(undefined)"
+    >
+      <app-place-picker label="Place that stays" [allowNew]="false" [(value)]="chosen" />
+      @if (chosen()) {
+        @if (loadFailed()) {
+          <div hlmAlert variant="destructive"><p hlmAlertDescription>The place could not be loaded. Try again.</p></div>
+        } @else if (kept(); as place) {
+          <div hlmItem variant="muted" class="kept">
+            <div hlmItemContent>
+              <span hlmItemTitle>{{ place.untrusted.name }}</span>
+              @if (place.ancestors.length > 0) {
+                <p hlmItemDescription>In {{ aboveNames() }}</p>
+              }
+              <p hlmItemDescription class="moves">{{ moves() }}</p>
+            </div>
           </div>
-        </div>
+        }
       }
-    }
-    @if (message(); as text) {
-      <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-    }
-    <hlm-dialog-footer>
-      <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-      <button hlmBtn type="button" [disabled]="saving() || !kept()" (click)="merge()">Merge</button>
-    </hlm-dialog-footer>
+    </app-edit-dialog-shell>
   `,
 })
 export class MergePlaceDialog implements EditDialog {

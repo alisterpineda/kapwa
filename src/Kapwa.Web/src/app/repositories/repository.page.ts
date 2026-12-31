@@ -1,9 +1,5 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis, lucidePencil } from '@ng-icons/lucide';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { Subject } from 'rxjs';
@@ -21,13 +17,13 @@ import { WebLink, webHostLabel } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
+import { RecordActions } from '../edit/record-actions';
 import { RepositoryDialog } from './repository-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 /** One repository, its notes, and every source held there, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, RailNotes, WebLink, LinkedMemos],
-  providers: [provideIcons({ lucideEllipsis, lucidePencil })],
+  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, HlmDropdownMenuImports, RailNotes, RecordActions, WebLink, LinkedMemos],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -50,25 +46,12 @@ import { IssueNotice } from '../issues/issue-notice';
               </p>
             </div>
             @if (session.canEdit()) {
-              <div hlmButtonGroup class="shrink-0">
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(repository)">
-                  <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
-                  <span>Edit</span>
-                </button>
-                <button
-                  hlmBtn
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  class="row-menu"
-                  [attr.aria-label]="'More actions for ' + repository.untrusted.name"
-                  [hlmDropdownMenuTrigger]="repositoryMenu"
-                  [hlmDropdownMenuTriggerData]="{ $implicit: repository }"
-                  align="end"
-                >
-                  <ng-icon name="lucideEllipsis" />
-                </button>
-              </div>
+              <app-record-actions
+                [moreLabel]="'More actions for ' + repository.untrusted.name"
+                [menu]="repositoryMenu"
+                [menuData]="{ $implicit: repository }"
+                (edited)="edit(repository)"
+              />
             }
           </header>
           <app-issue-notice type="repository" [recordId]="repository.id" class="mb-6 block" />

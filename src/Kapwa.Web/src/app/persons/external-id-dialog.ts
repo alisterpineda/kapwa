@@ -3,9 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { Observable, map } from 'rxjs';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -14,6 +12,7 @@ import { label } from '../core/labels';
 import { ExternalIdView, NewExternalId } from '../core/models';
 import { externalIdSystems } from '../core/vocabulary';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SaveState } from '../edit/save-state';
 import { externalIdProblem, suggestedExternalId } from './external-ids';
 
@@ -31,42 +30,39 @@ export interface ExternalIdContext {
  */
 @Component({
   selector: 'app-external-id-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, HlmNativeSelectImports],
-  host: { class: 'grid gap-6' },
+  imports: [ReactiveFormsModule, EditDialogShell, HlmButton, HlmFieldImports, HlmInput, HlmNativeSelectImports],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.externalId ? 'Edit external ID' : 'Add external ID' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="external-id-system">System</label>
-        <hlm-native-select selectId="external-id-system" formControlName="system">
-          @for (system of systems; track system) {
-            <option hlmNativeSelectOption [value]="system">{{ label(system) }}</option>
+    <app-edit-dialog-shell
+      [title]="context.externalId ? 'Edit external ID' : 'Add external ID'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <hlm-field>
+          <label hlmFieldLabel for="external-id-system">System</label>
+          <hlm-native-select selectId="external-id-system" formControlName="system">
+            @for (system of systems; track system) {
+              <option hlmNativeSelectOption [value]="system">{{ label(system) }}</option>
+            }
+          </hlm-native-select>
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="external-id-value">ID</label>
+          <input hlmInput id="external-id-value" type="text" autocomplete="off" formControlName="value" [forceInvalid]="!!problem()" />
+          @if (problem(); as text) {
+            <hlm-field-error forceShow class="problem">{{ text }}</hlm-field-error>
           }
-        </hlm-native-select>
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="external-id-value">ID</label>
-        <input hlmInput id="external-id-value" type="text" autocomplete="off" formControlName="value" [forceInvalid]="!!problem()" />
-        @if (problem(); as text) {
-          <hlm-field-error forceShow class="problem">{{ text }}</hlm-field-error>
-        }
-        @if (suggestion(); as id) {
-          <p hlmFieldDescription class="suggestion">
-            Did you mean
-            <button hlmBtn type="button" variant="link" class="h-auto p-0" (click)="take(id)">{{ id }}</button>?
-          </p>
-        }
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+          @if (suggestion(); as id) {
+            <p hlmFieldDescription class="suggestion">
+              Did you mean
+              <button hlmBtn type="button" variant="link" class="h-auto p-0" (click)="take(id)">{{ id }}</button>?
+            </p>
+          }
+        </hlm-field>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class ExternalIdDialog implements EditDialog {

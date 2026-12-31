@@ -1,15 +1,12 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { switchMap } from 'rxjs';
 import { EditService } from '../core/edit.service';
 import { label } from '../core/labels';
 import { factBoxes, factTypeDefinitions } from '../core/vocabulary';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { FactFields, factFieldsForm } from '../edit/fact-fields';
 import { SaveState } from '../edit/save-state';
 
@@ -32,22 +29,19 @@ export interface CoupleFactContext {
 /** Adds a marriage, engagement, separation or other fact of a couple, with both people in its role. Closes with `true` once the server has saved it. */
 @Component({
   selector: 'app-couple-fact-dialog',
-  imports: [FactFields, ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [EditDialogShell, FactFields, ReactiveFormsModule],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Add {{ typeLabel }} for {{ context.names }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    <app-edit-dialog-shell
+      [title]="'Add ' + typeLabel + ' for ' + context.names"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <app-fact-fields [form]="form" [type]="context.type" [boxes]="boxes" />
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class CoupleFactDialog implements EditDialog {

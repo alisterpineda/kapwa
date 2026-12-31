@@ -1,8 +1,8 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { ApiService } from '../core/api.service';
 import { SearchHit } from '../core/models';
-import { PickerSearch } from '../edit/picker-search';
-import { SearchBox } from '../edit/search-box';
+import { PickerSearch } from './picker-search';
+import { SearchBox } from './search-box';
 
 /**
  * A search box that looks for records while the user types and offers what it finds in a list beneath. An optional
@@ -24,7 +24,9 @@ import { SearchBox } from '../edit/search-box';
       (picked)="picked.emit($event)"
       (extraPicked)="extraPicked.emit($event)"
       (typed)="typed.emit($event)"
-    />
+    >
+      <ng-content />
+    </app-search-box>
   `,
 })
 export class Typeahead {

@@ -12,10 +12,10 @@ import { NameView } from '../core/models';
     <span class="flex flex-wrap items-center gap-1.5 text-sm font-medium leading-snug">
       <span>{{ name().untrusted.nameAsWritten }}</span>
       @if (preferred()) {
-        <span hlmBadge variant="secondary" class="font-normal">Preferred</span>
+        <span hlmBadge variant="secondary">Preferred</span>
       }
       @if (name().type; as type) {
-        <span hlmBadge variant="outline" class="name-type font-normal">{{ nameTypeLabel(type) }}</span>
+        <span hlmBadge variant="outline" class="name-type">{{ nameTypeLabel(type) }}</span>
       }
     </span>
     @if (name().parts.length > 0) {

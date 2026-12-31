@@ -3,15 +3,14 @@ import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { switchMap } from 'rxjs';
 import { EditService } from '../core/edit.service';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { existingPlace } from '../edit/place-choice';
 import { PlacePicker } from '../edit/place-picker';
 import { SaveState, textOrNull } from '../edit/save-state';
@@ -27,54 +26,51 @@ export interface PlaceContext {
  */
 @Component({
   selector: 'app-place-dialog',
-  imports: [ReactiveFormsModule, NgIcon, PlacePicker, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
+  imports: [ReactiveFormsModule, NgIcon, EditDialogShell, PlacePicker, HlmButton, HlmFieldImports, HlmInput, HlmTextarea],
   providers: [provideIcons({ lucidePlus })],
-  host: { class: 'grid gap-6' },
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.place ? 'Edit place' : 'New place' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="place-name">Name</label>
-        <input hlmInput id="place-name" type="text" formControlName="name" [forceInvalid]="showBlankName()" />
-        @if (showBlankName()) {
-          <hlm-field-error forceShow>Enter a name.</hlm-field-error>
-        }
-      </hlm-field>
-      <div class="grid gap-3" role="group" aria-labelledby="place-other-names-label">
-        <div class="flex items-center justify-between gap-2">
-          <span hlmFieldTitle id="place-other-names-label">Other names</span>
-          <button hlmBtn type="button" variant="ghost" size="xs" class="gap-1" (click)="addOther()">
-            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
-            <span>Add another name</span>
-          </button>
-        </div>
-        @if (others.controls.length > 0) {
-          <div formArrayName="others" class="grid gap-2">
-            @for (other of others.controls; track other; let i = $index) {
-              <div class="flex items-center gap-1.5">
-                <input hlmInput class="min-w-0 flex-1" type="text" aria-label="Other name" [formControlName]="i" />
-                <button hlmBtn type="button" variant="ghost" size="sm" class="shrink-0" (click)="makeMain(i)">Make main</button>
-                <button hlmBtn type="button" variant="ghost" size="sm" class="hover:text-destructive shrink-0" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
-              </div>
-            }
+    <app-edit-dialog-shell
+      [title]="context.place ? 'Edit place' : 'New place'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <hlm-field>
+          <label hlmFieldLabel for="place-name">Name</label>
+          <input hlmInput id="place-name" type="text" formControlName="name" [forceInvalid]="showBlankName()" />
+          @if (showBlankName()) {
+            <hlm-field-error forceShow>Enter a name.</hlm-field-error>
+          }
+        </hlm-field>
+        <fieldset hlmFieldSet class="gap-3" role="group" aria-labelledby="place-other-names-label">
+          <div class="flex items-center justify-between gap-2">
+            <legend hlmFieldLegend variant="label" id="place-other-names-label" class="mb-0">Other names</legend>
+            <button hlmBtn type="button" variant="ghost" size="xs" (click)="addOther()">
+              <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
+              <span>Add another name</span>
+            </button>
           </div>
-        }
+          @if (others.controls.length > 0) {
+            <div formArrayName="others" class="grid gap-2">
+              @for (other of others.controls; track other; let i = $index) {
+                <div class="flex items-center gap-1.5">
+                  <input hlmInput class="flex-1" type="text" aria-label="Other name" [formControlName]="i" />
+                  <button hlmBtn type="button" variant="ghost" size="sm" (click)="makeMain(i)">Make main</button>
+                  <button hlmBtn type="button" variant="ghost" size="sm" class="hover:text-destructive" aria-label="Remove other name" (click)="removeOther(i)">Remove</button>
+                </div>
+              }
+            </div>
+          }
+        </fieldset>
+        <app-place-picker label="Inside" />
+        <hlm-field>
+          <label hlmFieldLabel for="place-notes">Notes</label>
+          <textarea hlmTextarea id="place-notes" rows="3" formControlName="notes"></textarea>
+        </hlm-field>
       </div>
-      <app-place-picker label="Inside" />
-      <hlm-field>
-        <label hlmFieldLabel for="place-notes">Notes</label>
-        <textarea hlmTextarea id="place-notes" rows="3" formControlName="notes"></textarea>
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    </app-edit-dialog-shell>
   `,
 })
 export class PlaceDialog implements EditDialog {

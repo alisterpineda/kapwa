@@ -3,13 +3,14 @@ import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { associationPhrase, joinedList, label, rolePluralLabel } from '../core/labels';
 import { AssociationView, PersonView } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { RowMenu } from '../edit/row-menu';
-import { EvidencePanel, EvidenceToggle, OpenRows, evidenceLabel } from './evidence';
+import { EvidencePanel, EvidenceToggle, evidenceLabel } from './evidence';
 import { backingOf, relatedName, yearOf } from './person-lines';
 
 /**
@@ -20,7 +21,7 @@ import { backingOf, relatedName, yearOf } from './person-lines';
  */
 @Component({
   selector: 'app-associations-rail',
-  imports: [RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, EvidencePanel, EvidenceToggle, RowMenu],
+  imports: [RouterLink, NgIcon, HlmButton, HlmCollapsibleImports, HlmDropdownMenuImports, HlmSeparator, EvidencePanel, EvidenceToggle, RowMenu],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
@@ -31,25 +32,26 @@ import { backingOf, relatedName, yearOf } from './person-lines';
           <h2 class="text-sm font-semibold">Associations</h2>
           @if (session.canEdit()) {
             <button hlmBtn type="button" variant="ghost" size="xs" (click)="add.emit()">
-              <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+              <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
               <span>Add association</span>
             </button>
           }
         </header>
         @if (person().associations.length > 0) {
           <ul class="divide-y divide-border/70">
-            @for (line of person().associations; track $index) {
+            @for (line of person().associations; track lineKey(line)) {
               @if (line.kind === 'association' && line.otherPerson) {
-                <li class="association association-record py-1.5 first:pt-0 last:pb-0">
+                @let evidence = evidenceOf(line);
+                <li hlmCollapsible class="association association-record py-1.5 first:pt-0 last:pb-0">
                   <div class="flex items-start gap-2">
                     <div class="min-w-0 flex-1">
                       <div class="association-text text-sm leading-snug">
                         {{ phrase(line) }}
                         <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', line.otherPerson.personId]">{{ name(line.otherPerson) }}</a>
                       </div>
-                      @if (evidenceOf(line); as evidence) {
+                      @if (evidence) {
                         <div class="meta text-xs text-muted-foreground">
-                          <app-evidence-toggle [text]="evidence" [open]="isOpen(line)" (flip)="flip(line)" />
+                          <app-evidence-toggle [text]="evidence" />
                         </div>
                       }
                     </div>
@@ -57,7 +59,7 @@ import { backingOf, relatedName, yearOf } from './person-lines';
                       <app-row-menu [label]="'Actions for ' + phrase(line) + ' ' + name(line.otherPerson)" [menu]="recordMenu" [data]="{ $implicit: line }" />
                     }
                   </div>
-                  @if (isOpen(line)) {
+                  @if (evidence) {
                     <app-evidence-panel [links]="line.citations" [notes]="line.untrusted.notes" [backing]="backing()" />
                   }
                 </li>
@@ -108,8 +110,14 @@ export class AssociationsRail {
   protected readonly backing = computed(() => backingOf(this.person()));
   protected readonly name = relatedName;
 
-  /** The association records whose evidence is open, by association ID. */
-  private readonly open = new OpenRows();
+  /** Stable identity for an association or citation-role line so collapsible state stays with its row. */
+  protected lineKey(line: AssociationView): string {
+    if (line.associationId) {
+      return `assoc:${line.associationId}`;
+    }
+    const names = line.names.map((n) => n.citationNameId).join(',');
+    return `role:${line.side}:${line.citationId ?? ''}:${line.citationNameId ?? ''}:${line.role}:${names}`;
+  }
 
   /** What an association record says before the other person's name, from this person's side. */
   protected phrase(line: AssociationView): string {
@@ -119,16 +127,6 @@ export class AssociationsRail {
   /** What an association record's evidence toggle says, or null when it has no citations and no notes. */
   protected evidenceOf(line: AssociationView): string | null {
     return evidenceLabel(line.citations, line.untrusted.notes);
-  }
-
-  protected isOpen(line: AssociationView): boolean {
-    return line.associationId !== null && this.open.isOpen(line.associationId);
-  }
-
-  protected flip(line: AssociationView): void {
-    if (line.associationId !== null) {
-      this.open.flip(line.associationId);
-    }
   }
 
   protected pluralRole(line: AssociationView): string {

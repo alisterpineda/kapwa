@@ -3,14 +3,14 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideUser } from '@ng-icons/lucide';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBadge } from '@spartan-ng/helm/badge';
-import { HlmCard } from '@spartan-ng/helm/card';
+import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { AudienceSettingsView } from '../core/models';
 
 /** Compact live sample of how one living person appears under the current audience settings. */
 @Component({
   selector: 'app-audience-preview',
-  imports: [NgIcon, HlmAvatarImports, HlmBadge, HlmCard, HlmSeparator],
+  imports: [NgIcon, HlmAvatarImports, HlmBadge, HlmCardImports, HlmSeparator],
   providers: [provideIcons({ lucideUser })],
   template: `
     <div class="space-y-3 lg:sticky lg:top-6">
@@ -18,8 +18,8 @@ import { AudienceSettingsView } from '../core/models';
 
       @let visible = value().level === 'visible';
 
-      <div hlmCard class="gap-0 py-0">
-        <div class="flex items-center gap-3 p-3.5">
+      <div hlmCard size="sm">
+        <div hlmCardHeader class="flex flex-row items-center gap-3">
           <span hlmAvatar size="lg" aria-hidden="true">
             <span hlmAvatarFallback>
               @if (visible) {
@@ -42,14 +42,16 @@ import { AudienceSettingsView } from '../core/models';
 
         <hlm-separator />
 
-        <dl class="space-y-2 p-3.5 text-xs">
-          @for (row of rows(); track row.label) {
-            <div class="flex items-center justify-between gap-2">
-              <dt class="text-muted-foreground">{{ row.label }}</dt>
-              <dd [class]="row.shown ? '' : 'text-muted-foreground'">{{ row.shown ? 'Shown' : 'Hidden' }}</dd>
-            </div>
-          }
-        </dl>
+        <div hlmCardContent>
+          <dl class="space-y-2 text-xs">
+            @for (row of rows(); track row.label) {
+              <div class="flex items-center justify-between gap-2">
+                <dt class="text-muted-foreground">{{ row.label }}</dt>
+                <dd [class]="row.shown ? '' : 'text-muted-foreground'">{{ row.shown ? 'Shown' : 'Hidden' }}</dd>
+              </div>
+            }
+          </dl>
+        </div>
       </div>
     </div>
   `,

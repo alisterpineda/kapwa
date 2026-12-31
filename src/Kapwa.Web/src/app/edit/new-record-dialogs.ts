@@ -1,5 +1,5 @@
 import type { ComponentType } from '@angular/cdk/portal';
-import { SourceContext, SourceDialog } from '../citations/source-dialog';
+import { SourceContext, SourceDialog } from '../sources/source-dialog';
 import { MemoContext, MemoDialog } from '../memos/memo-dialog';
 import { NewPersonDialog } from '../persons/new-person-dialog';
 import { PlaceContext, PlaceDialog } from '../places/place-dialog';

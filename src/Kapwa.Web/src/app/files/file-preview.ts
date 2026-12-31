@@ -1,5 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
+import { HlmEmptyImports } from '@spartan-ng/helm/empty';
+import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { Subscription } from 'rxjs';
 import { ApiService, mediaUrl } from '../core/api.service';
 import { asText, fileIconName, fileIcons, fileTypeLabel, imageTypes, textPreviewBytes } from '../core/files';
@@ -15,7 +17,7 @@ type Shown = { kind: 'image' } | { kind: 'loading' } | { kind: 'text'; text: str
  */
 @Component({
   selector: 'app-file-preview',
-  imports: [NgIcon],
+  imports: [HlmEmptyImports, HlmSkeletonImports, NgIcon],
   providers: [provideIcons(fileIcons)],
   host: { class: 'block' },
   template: `
@@ -34,13 +36,20 @@ type Shown = { kind: 'image' } | { kind: 'loading' } | { kind: 'text'; text: str
         <pre class="preview-text max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted p-3 font-mono text-xs">{{ text() }}</pre>
       }
       @case ('loading') {
-        <div class="flex h-32 items-center justify-center rounded-md border border-border bg-muted text-xs text-muted-foreground" role="status">Loading the preview…</div>
+        <div role="status" aria-label="Loading the preview">
+          <hlm-skeleton class="h-32 w-full rounded-md" />
+          <span class="sr-only">Loading the preview…</span>
+        </div>
       }
       @default {
-        <div class="no-preview flex h-32 flex-col items-center justify-center gap-2 rounded-md border border-border bg-muted p-4 text-center text-xs text-muted-foreground">
-          <ng-icon [name]="iconName()" size="24" />
-          <span>{{ noPreview() }} Download it to open it.</span>
-        </div>
+        <hlm-empty class="no-preview min-h-32 border bg-muted p-4">
+          <hlm-empty-header>
+            <hlm-empty-media variant="icon">
+              <ng-icon [name]="iconName()" />
+            </hlm-empty-media>
+            <p hlmEmptyDescription>{{ noPreview() }} Download it to open it.</p>
+          </hlm-empty-header>
+        </hlm-empty>
       }
     }
   `,

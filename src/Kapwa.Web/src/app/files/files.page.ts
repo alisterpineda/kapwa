@@ -2,17 +2,13 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideListFilter, lucideX } from '@ng-icons/lucide';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { fileTypeLabel, formatBytes, shownFileName } from '../core/files';
-import { FilterChip, FilterChipConfig } from '../core/filter-chip';
-import { ColumnsMenu, ListEmpty, ListPager, ListSearch, SortHeader } from '../core/list-chrome';
+import { FilterChipConfig } from '../core/filter-chip';
+import { AddFilterMenu, ColumnsMenu, FilterChipList, ListEmpty, ListPager, ListSearch, ResetFilters, SortHeader } from '../core/list-chrome';
 import { ListControllerColumn, createListController } from '../core/list-controller';
 import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
@@ -90,23 +86,21 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
  */
 @Component({
   imports: [
+    AddFilterMenu,
     ColumnsMenu,
     DatePipe,
     FacetFilter,
     FileSheet,
-    FilterChip,
-    HlmButton,
-    HlmDropdownMenuImports,
+    FilterChipList,
     HlmTableImports,
     ListEmpty,
     ListFailed,
     ListPager,
     ListSearch,
-    NgIcon,
+    ResetFilters,
     RouterLink,
     SortHeader,
   ],
-  providers: [provideIcons({ lucideListFilter, lucideX })],
   template: `
     @let q = ctrl.query();
     <header class="mb-4 flex items-center justify-between gap-2">
@@ -125,14 +119,8 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
           (clear)="ctrl.clearSearch()"
         />
         <app-facet-filter label="Type" [options]="typeOptions()" [picked]="q.facets['type'] ?? []" (pickedChange)="ctrl.setFacet('type', $event)" />
-        @if (ctrl.addable().length > 0) {
-          <button hlmBtn variant="outline" size="sm" type="button" [hlmDropdownMenuTrigger]="addMenu" align="start">
-            <ng-icon name="lucideListFilter" />Filter
-          </button>
-        }
-        @if (ctrl.narrowed()) {
-          <button hlmBtn variant="ghost" size="sm" type="button" (click)="ctrl.reset()">Reset<ng-icon name="lucideX" /></button>
-        }
+        <app-add-filter-menu [addable]="ctrl.addable()" [configs]="filterConfigs" (added)="ctrl.addFilter($any($event))" />
+        <app-reset-filters [shown]="ctrl.narrowed()" (reset)="ctrl.reset()" />
         <app-columns-menu
           class="ms-auto"
           [columns]="ctrl.availableColumns()"
@@ -141,25 +129,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
           (resetToDefault)="ctrl.resetColumns()"
         />
       </div>
-      @if (ctrl.chips().length > 0) {
-        <ul class="flex flex-wrap gap-2" aria-label="Filters">
-          @for (chip of ctrl.chips(); track chip.key) {
-            <li
-              appFilterChip
-              [filter]="chip.filter"
-              [config]="filterConfigs[chip.filter.kind]"
-              [options]="ctrl.optionsFor(chip.key, chip.filter.kind)"
-              [labels]="ctrl.knownLabels()"
-              [open]="ctrl.openFilter() === chip.key"
-              [find]="ctrl.openFilter() === chip.key ? ctrl.pickFind() : ''"
-              (openChange)="ctrl.openFilter.set($event ? chip.key : null); ctrl.pickFind.set('')"
-              (findChange)="ctrl.pickFind.set($event)"
-              (changed)="ctrl.changeFilter(chip.key, $any($event))"
-              (removed)="ctrl.removeFilter(chip.key)"
-            ></li>
-          }
-        </ul>
-      }
+      <app-filter-chip-list [ctrl]="ctrl" [configs]="filterConfigs" />
     </div>
 
     @let state = loaded();
@@ -203,10 +173,10 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
                     <td hlmTd [class.text-end]="column.numeric" [class.tabular-nums]="column.numeric" [class.whitespace-normal]="column.key === 'source' || column.key === 'repository'">
                       @switch (column.key) {
                         @case ('type') {
-                          <span class="whitespace-nowrap">{{ fileTypeLabel(file.contentType) }}</span>
+                          <span>{{ fileTypeLabel(file.contentType) }}</span>
                         }
                         @case ('size') {
-                          <span class="whitespace-nowrap">{{ formatBytes(file.byteSize) }}</span>
+                          <span>{{ formatBytes(file.byteSize) }}</span>
                         }
                         @case ('source') {
                           <a class="font-medium no-underline hover:underline" [routerLink]="['/sources', file.sourceId]">{{ file.untrusted.sourceTitle }}</a>
@@ -215,7 +185,7 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
                           <span [class.text-muted-foreground]="file.untrusted.repositoryNames.length === 0">{{ file.untrusted.repositoryNames.join(', ') || '—' }}</span>
                         }
                         @case ('uploaded') {
-                          <span class="text-muted-foreground whitespace-nowrap">{{ file.uploadedAt | date: 'mediumDate' }}</span>
+                          <span class="text-muted-foreground">{{ file.uploadedAt | date: 'mediumDate' }}</span>
                         }
                       }
                     </td>
@@ -238,15 +208,6 @@ const filterConfigs: Record<FilterKind, FilterChipConfig> = {
       (changed)="changed()"
       (failed)="toasts.error($event.title, $event.description)"
     />
-
-    <ng-template #addMenu>
-      <hlm-dropdown-menu class="min-w-48">
-        <div hlmDropdownMenuLabel class="text-muted-foreground text-xs font-normal">Filter by</div>
-        @for (kind of ctrl.addable(); track kind) {
-          <button hlmDropdownMenuItem type="button" (triggered)="ctrl.addFilter(kind)">{{ filterConfigs[kind].title }}</button>
-        }
-      </hlm-dropdown-menu>
-    </ng-template>
   `,
 })
 export class FilesPage {

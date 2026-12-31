@@ -2,9 +2,11 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { label } from '../core/labels';
 import { FactView, PersonView, RelationshipView } from '../core/models';
 import { factTypes } from '../core/vocabulary';
@@ -25,7 +27,7 @@ type Linkable =
  */
 @Component({
   selector: 'app-link-panel',
-  imports: [NgIcon, HlmButton, HlmCommandImports, HlmPopoverImports],
+  imports: [NgIcon, HlmAlertImports, HlmButton, HlmCommandImports, HlmPopoverImports, HlmSkeletonImports],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'bg-muted/30 grid gap-2 rounded-md p-3 text-sm wrap-anywhere', 'data-link-panel': '' },
   template: `
@@ -33,7 +35,11 @@ type Linkable =
       @let read = person();
       @switch (read.status) {
         @case ('loading') {
-          <p class="text-muted-foreground" role="status">Loading…</p>
+          <div class="grid gap-1.5" role="status">
+            <hlm-skeleton class="h-4 w-48" />
+            <hlm-skeleton class="h-4 w-36" />
+            <span class="sr-only">Loading…</span>
+          </div>
         }
         @case ('ready') {
           @let found = linkable(read.value);
@@ -59,9 +65,11 @@ type Linkable =
           }
         }
         @default {
-          <div class="flex flex-wrap items-center gap-2">
-            <p>Could not load what the tree holds.</p>
-            <button hlmBtn variant="outline" size="xs" type="button" (click)="retry()">Try again</button>
+          <div hlmAlert variant="destructive">
+            <p hlmAlertDescription>Could not load what the tree holds.</p>
+            <div hlmAlertAction>
+              <button hlmBtn variant="outline" size="xs" type="button" (click)="retry()">Try again</button>
+            </div>
           </div>
         }
       }

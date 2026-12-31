@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { EditService } from '../core/edit.service';
@@ -18,7 +18,7 @@ export interface DeleteCitationContext extends DeletionCounts {
 /** Asks whether to delete a stored citation, and what to do with what only it supports. Closes with `true` once it is deleted. */
 @Component({
   selector: 'app-delete-citation-dialog',
-  imports: [HlmRadioGroupImports, HlmFieldImports, HlmAlert, HlmButton, HlmDialogImports],
+  imports: [HlmRadioGroupImports, HlmFieldImports, HlmAlertImports, HlmButton, HlmDialogImports],
   host: { class: 'grid gap-6' },
   template: `
     <hlm-dialog-header>
@@ -44,7 +44,7 @@ export interface DeleteCitationContext extends DeletionCounts {
       </fieldset>
     }
     @if (message(); as text) {
-      <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
+      <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
     }
     <hlm-dialog-footer>
       <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>

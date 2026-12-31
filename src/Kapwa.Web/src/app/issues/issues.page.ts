@@ -2,8 +2,6 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideX } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
@@ -16,13 +14,12 @@ import { countText } from '../core/counts';
 import { EditService, writeMessage } from '../core/edit.service';
 import { FacetFilter, FacetOption } from '../core/facet-filter';
 import { IssueUpdates } from '../core/issue-updates';
-import { ListEmpty, ListPager, ListSearch } from '../core/list-chrome';
+import { ListEmpty, ListPager, ListSearch, ResetFilters } from '../core/list-chrome';
 import { createListController } from '../core/list-controller';
 import { ListFailed } from '../core/list-failed';
 import { LoadedList, createListLoader } from '../core/list-loader';
 import { ListQuerySpec, listQueryParams } from '../core/list-query';
 import { IssueListResult, IssueView } from '../core/models';
-import { segmentedItem, segmentedTrack } from '../core/segmented';
 import { serverCode } from '../core/server-message';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
@@ -101,11 +98,10 @@ function counted(count: number, sent: number): string {
     ListFailed,
     ListPager,
     ListSearch,
-    NgIcon,
+    ResetFilters,
     RouterLink,
     RowMenu,
   ],
-  providers: [provideIcons({ lucideX })],
   template: `
     @let q = ctrl.query();
     <header class="mb-4">
@@ -138,22 +134,19 @@ function counted(count: number, sent: number): string {
         (pickedChange)="ctrl.setFacet('category', $event)"
       />
       <app-facet-filter label="Kind" [options]="kindOptions" [picked]="q.facets['kind'] ?? []" (pickedChange)="ctrl.setFacet('kind', $event)" />
-      @if (ctrl.narrowed()) {
-        <button hlmBtn variant="ghost" size="sm" type="button" (click)="ctrl.reset()">Reset<ng-icon name="lucideX" /></button>
-      }
+      <app-reset-filters [shown]="ctrl.narrowed()" (reset)="ctrl.reset()" />
       <hlm-toggle-group
         class="ms-auto"
-        [class]="segmentedTrack"
         type="single"
+        variant="outline"
         size="sm"
-        spacing="0.5"
         [nullable]="false"
         [value]="issueState()"
         (valueChange)="show($any($event))"
         aria-label="Which issues to show"
       >
-        <button hlmToggleGroupItem [class]="segmentedItem" type="button" value="open">Open</button>
-        <button hlmToggleGroupItem [class]="segmentedItem" type="button" value="dismissed">Dismissed</button>
+        <button hlmToggleGroupItem type="button" value="open">Open</button>
+        <button hlmToggleGroupItem type="button" value="dismissed">Dismissed</button>
       </hlm-toggle-group>
     </div>
 
@@ -279,8 +272,6 @@ export class IssuesPage {
   protected readonly categoryLabels = issueCategoryLabels;
   protected readonly problemOf = issueProblem;
   protected readonly recordOf = issueRecord;
-  protected readonly segmentedTrack = segmentedTrack;
-  protected readonly segmentedItem = segmentedItem;
 
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,

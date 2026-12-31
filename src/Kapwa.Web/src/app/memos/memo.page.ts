@@ -2,10 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis, lucideLink, lucidePencil } from '@ng-icons/lucide';
+import { lucideLink } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { Subject } from 'rxjs';
@@ -21,6 +20,7 @@ import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { Confirmations } from '../edit/confirm-dialog';
 import { confirmThen, openEditDialog, openReloadingDialog } from '../edit/open-dialog';
+import { RecordActions } from '../edit/record-actions';
 import { RowMenu } from '../edit/row-menu';
 import { factText, joinKnown, relatedName } from '../persons/person-lines';
 import { citationsByNumber, memoMeta } from './memo-lines';
@@ -89,8 +89,8 @@ function railOf(memo: MemoView): RailSection[] {
 
 /** One memo: its text, the citations the text cites by number, and everything else it links to. */
 @Component({
-  imports: [IssueNotice, LoadFailed, MissingRecord, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, MemoText, RowMenu],
-  providers: [provideIcons({ lucideEllipsis, lucideLink, lucidePencil })],
+  imports: [IssueNotice, LoadFailed, MissingRecord, NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmDropdownMenuImports, MemoText, RecordActions, RowMenu],
+  providers: [provideIcons({ lucideLink })],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -121,28 +121,16 @@ function railOf(memo: MemoView): RailSection[] {
               }
             </div>
             @if (session.canEdit()) {
-              <div hlmButtonGroup class="shrink-0">
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(memo)">
-                  <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
-                  <span>Edit</span>
-                </button>
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="addLink(memo)">
-                  <ng-icon name="lucideLink" class="text-xs" aria-hidden="true" />
+              <app-record-actions
+                [moreLabel]="'More actions for ' + memo.untrusted.title"
+                [menu]="memoMenu"
+                (edited)="edit(memo)"
+              >
+                <button hlmBtn type="button" variant="outline" size="sm" (click)="addLink(memo)">
+                  <ng-icon name="lucideLink" data-icon="inline-start" aria-hidden="true" />
                   <span>Add link</span>
                 </button>
-                <button
-                  hlmBtn
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  class="row-menu"
-                  [attr.aria-label]="'More actions for ' + memo.untrusted.title"
-                  [hlmDropdownMenuTrigger]="memoMenu"
-                  align="end"
-                >
-                  <ng-icon name="lucideEllipsis" />
-                </button>
-              </div>
+              </app-record-actions>
             }
           </header>
           <app-issue-notice type="memo" [recordId]="memo.id" class="mb-6 block" />

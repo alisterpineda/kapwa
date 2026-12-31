@@ -1,5 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmSkeletonImports } from '@spartan-ng/helm/skeleton';
 import { HlmSliderImports } from '@spartan-ng/helm/slider';
 import { PhotoFrameView } from '../core/models';
 import { PixelFrame, fromFractions, initialFrame, minFrameSize, moveFrame, toFractions, zoomFrame } from './photo-frame';
@@ -17,11 +19,11 @@ export interface FramedPhoto {
  */
 @Component({
   selector: 'app-photo-framer',
-  imports: [HlmAlert, HlmSliderImports],
+  imports: [HlmAlertImports, HlmFieldImports, HlmSkeletonImports, HlmSliderImports],
   host: { class: 'grid gap-3' },
   template: `
     @if (failed()) {
-      <div hlmAlert variant="destructive">Could not load this image.</div>
+      <div hlmAlert variant="destructive"><p hlmAlertDescription>Could not load this image.</p></div>
     } @else if (loaded(); as image) {
       <div
         class="bg-muted relative mx-auto max-h-[50vh] w-full max-w-lg touch-none overflow-hidden select-none"
@@ -44,8 +46,8 @@ export interface FramedPhoto {
           (pointercancel)="dragEnd($event)"
         ></div>
       </div>
-      <div class="flex items-center gap-3 text-sm">
-        <span aria-hidden="true">Zoom</span>
+      <hlm-field orientation="horizontal">
+        <span hlmFieldTitle aria-hidden="true">Zoom</span>
         <hlm-slider
           class="min-w-0 flex-1"
           aria-label="Zoom"
@@ -56,9 +58,12 @@ export interface FramedPhoto {
           [disabled]="!canZoom()"
           (valueChange)="zoomTo($event, image)"
         />
-      </div>
+      </hlm-field>
     } @else {
-      <p class="text-muted-foreground text-sm" role="status">Loading the image…</p>
+      <div role="status" aria-label="Loading the image">
+        <hlm-skeleton class="mx-auto h-48 w-full max-w-lg rounded-md" />
+        <span class="sr-only">Loading the image…</span>
+      </div>
     }
     <ng-content />
   `,

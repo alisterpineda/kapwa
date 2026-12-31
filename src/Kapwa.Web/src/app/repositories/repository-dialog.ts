@@ -1,15 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { EditService } from '../core/edit.service';
 import { RepositoryDetails } from '../core/models';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SaveState, textOrNull } from '../edit/save-state';
 
 /** The repository being edited, or nothing for a new one. */
@@ -23,36 +21,33 @@ export interface RepositoryContext {
  */
 @Component({
   selector: 'app-repository-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmFieldImports, HlmInput, HlmTextarea, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [ReactiveFormsModule, EditDialogShell, HlmFieldImports, HlmInput, HlmTextarea],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ context.repository ? 'Edit repository' : 'New repository' }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="repository-name">Name</label>
-        <input hlmInput id="repository-name" type="text" formControlName="name" [forceInvalid]="showBlankName()" />
-        @if (showBlankName()) {
-          <hlm-field-error forceShow>Enter a name.</hlm-field-error>
-        }
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="repository-url">Link</label>
-        <input hlmInput id="repository-url" type="text" formControlName="url" />
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="repository-notes">Notes</label>
-        <textarea hlmTextarea id="repository-notes" rows="3" formControlName="notes"></textarea>
-      </hlm-field>
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    <app-edit-dialog-shell
+      [title]="context.repository ? 'Edit repository' : 'New repository'"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <hlm-field>
+          <label hlmFieldLabel for="repository-name">Name</label>
+          <input hlmInput id="repository-name" type="text" formControlName="name" [forceInvalid]="showBlankName()" />
+          @if (showBlankName()) {
+            <hlm-field-error forceShow>Enter a name.</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="repository-url">Link</label>
+          <input hlmInput id="repository-url" type="text" formControlName="url" />
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="repository-notes">Notes</label>
+          <textarea hlmTextarea id="repository-notes" rows="3" formControlName="notes"></textarea>
+        </hlm-field>
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class RepositoryDialog implements EditDialog {

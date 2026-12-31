@@ -3,6 +3,8 @@ import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideChevronRight } from '@ng-icons/lucide';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { ClampedNotes } from './clamped-notes';
 import { label } from '../core/labels';
 import { PersonView } from '../core/models';
@@ -32,7 +34,7 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
  */
 @Component({
   selector: 'app-citations-view',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, ClampedNotes],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmButton, HlmCollapsibleImports, ClampedNotes],
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="citations-view">
@@ -44,26 +46,30 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
           <ng-container *ngTemplateOutlet="citationRow; context: { $implicit: card }" />
         }
         @if (namingRows().length > 0) {
-          <div class="naming-only grid grid-cols-[4rem_minmax(0,1fr)] gap-4 py-3">
-            <div></div>
-            <button
-              type="button"
-              class="naming-toggle inline-flex items-center gap-1 justify-self-start text-left text-xs text-muted-foreground hover:text-foreground hover:underline"
-              [attr.aria-expanded]="namingShown()"
-              aria-controls="named-in"
-              (click)="namingShown.set(!namingShown())"
-            >
-              <ng-icon [name]="namingShown() ? 'lucideChevronDown' : 'lucideChevronRight'" aria-hidden="true" />
-              {{ namingLine() }}
-            </button>
-          </div>
-          @if (namingShown()) {
-            <div id="named-in" class="named-in divide-y divide-border/70">
-              @for (row of namingRows(); track row.citationId) {
-                <ng-container *ngTemplateOutlet="citationRow; context: { $implicit: row }" />
-              }
+          <hlm-collapsible class="block" [expanded]="namingShown()" (expandedChange)="namingShown.set($event)">
+            <div class="naming-only grid grid-cols-[4rem_minmax(0,1fr)] gap-4 py-3">
+              <div></div>
+              <button
+                hlmCollapsibleTrigger
+                hlmBtn
+                variant="link"
+                type="button"
+                class="naming-toggle h-auto justify-self-start gap-1 p-0 text-left text-xs font-normal text-muted-foreground hover:text-foreground"
+              >
+                <ng-icon [name]="namingShown() ? 'lucideChevronDown' : 'lucideChevronRight'" class="text-xs" aria-hidden="true" />
+                {{ namingLine() }}
+              </button>
             </div>
-          }
+            <hlm-collapsible-content id="named-in" class="block">
+              @if (namingShown()) {
+                <div class="named-in divide-y divide-border/70">
+                  @for (row of namingRows(); track row.citationId) {
+                    <ng-container *ngTemplateOutlet="citationRow; context: { $implicit: row }" />
+                  }
+                </div>
+              }
+            </hlm-collapsible-content>
+          </hlm-collapsible>
         }
       </div>
     </section>

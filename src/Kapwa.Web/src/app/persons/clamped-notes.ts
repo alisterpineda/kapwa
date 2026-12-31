@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, input, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronDown } from '@ng-icons/lucide';
+import { HlmButton } from '@spartan-ng/helm/button';
 
 /**
  * A fact's or relationship's notes cut to three lines, with a button that shows the rest. The button shows only when the notes run
@@ -8,25 +9,26 @@ import { lucideChevronDown } from '@ng-icons/lucide';
  */
 @Component({
   selector: 'app-clamped-notes',
-  imports: [NgIcon],
+  imports: [HlmButton, NgIcon],
   providers: [provideIcons({ lucideChevronDown })],
   host: { class: 'block' },
   template: `
     <p
       #text
-      class="notes whitespace-pre-line text-sm text-muted-foreground"
+      class="notes text-sm text-muted-foreground"
       [class]="{ 'line-clamp-3': !expanded(), 'mask-b-from-[calc(100%-1lh)]': overflows() && !expanded() }"
     >{{ notes() }}</p>
     @if (overflows()) {
       <button
+        hlmBtn
+        variant="link"
         type="button"
-        class="notes-toggle mt-0.5 inline-flex items-center gap-1 rounded-sm text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="notes-toggle mt-0.5 h-auto gap-1 p-0 text-foreground"
         [attr.aria-expanded]="expanded()"
         (click)="expanded.set(!expanded())"
       >{{ expanded() ? 'Show less' : 'Show more' }}<ng-icon
           name="lucideChevronDown"
-          size="14"
-          class="transition-transform"
+          class="text-sm transition-transform"
           [class.rotate-180]="expanded()"
           aria-hidden="true"
         /></button>

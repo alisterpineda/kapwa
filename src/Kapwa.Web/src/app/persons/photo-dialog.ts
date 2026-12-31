@@ -1,13 +1,14 @@
 import { Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideFileImage } from '@ng-icons/lucide';
+import { lucideFileImage, lucideSearch } from '@ng-icons/lucide';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 import {
   BehaviorSubject,
   Observable,
@@ -21,7 +22,7 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
-import { ApiService, mediaUrl, photoUrl, thumbnailUrl } from '../core/api.service';
+import { ApiService, mediaUrl, thumbnailUrl } from '../core/api.service';
 import { EditService } from '../core/edit.service';
 import { chosenFile, droppedFile, imageTypes, notAnImageMessage, pastedFile, shownFileName } from '../core/files';
 import { PersonPhotoView, PhotoChoice, PhotoChoiceKind, PhotoChoicesResult, PhotoFrameView, SearchHit } from '../core/models';
@@ -29,10 +30,10 @@ import { readPreference, writePreference } from '../core/preferences';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
 import { confirmRemovalIn } from '../edit/open-dialog';
 import { SaveState } from '../edit/save-state';
+import { PersonAvatar } from './person-avatar';
 import { PhotoFramer } from './photo-framer';
 import { PhotoImaging } from './photo-imaging';
 import { Confirmations } from '../edit/confirm-dialog';
-import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmEmptyImports } from '@spartan-ng/helm/empty';
 
 export interface PhotoDialogContext {
@@ -74,8 +75,8 @@ type Choices =
 /** Chooses, frames and removes a person's photo. Closes with `true` once the server has changed it. */
 @Component({
   selector: 'app-photo-dialog',
-  imports: [HlmEmptyImports, HlmAvatarImports, HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, NgIcon, PhotoFramer],
-  providers: [provideIcons({ lucideFileImage })],
+  imports: [HlmEmptyImports, HlmAlertImports, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, HlmInputGroupImports, NgIcon, PersonAvatar, PhotoFramer],
+  providers: [provideIcons({ lucideFileImage, lucideSearch })],
   host: { class: 'grid gap-6', '(document:paste)': 'onPaste($event)' },
   template: `
     <hlm-dialog-header>
@@ -95,7 +96,7 @@ type Choices =
             @if (target(); as chosenSource) {
               <p>
                 {{ 'The original is saved to ' + chosenSource.title }}
-                <button hlmBtn type="button" variant="link" size="sm" (click)="target.set(null)">
+                <button hlmBtn type="button" variant="link" size="sm" class="h-auto p-0" (click)="target.set(null)">
                   Use a new source
                 </button>
               </p>
@@ -105,7 +106,6 @@ type Choices =
                 <input
                   hlmInput
                   id="photo-new-source-title"
-                  class="w-full"
                   aria-label="Source title"
                   autocomplete="off"
                   [value]="newTitle()"
@@ -132,14 +132,12 @@ type Choices =
         }
       </app-photo-framer>
       @if (refusal(); as text) {
-        <div hlmAlert variant="destructive">{{ text }}</div>
+        <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
       }
     } @else {
       @if (context.photo; as photo) {
         <div class="flex items-center gap-4">
-          <span hlmAvatar class="size-20">
-            <img hlmAvatarImage [src]="photoUrl(context.personId, photo.key)" [alt]="'Photo of ' + context.personName" />
-          </span>
+          <app-person-avatar [personId]="context.personId" [photoKey]="photo.key" [name]="context.personName" size="xl" [alt]="'Photo of ' + context.personName" />
           <div class="flex flex-wrap items-center gap-2">
             @if (photo.originalRemoved) {
               <span class="text-muted-foreground text-sm">Original removed</span>
@@ -188,22 +186,26 @@ type Choices =
         </hlm-empty-content>
       </hlm-empty>
       @if (refusal(); as text) {
-        <div hlmAlert variant="destructive">{{ text }}</div>
+        <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
       }
       <div class="grid gap-3">
-        <input
-          hlmInput
-          class="w-full"
-          type="search"
-          aria-label="Search images"
-          placeholder="Search images by name or source"
-          autocomplete="off"
-          (input)="search($event)"
-        />
+        <hlm-input-group>
+          <input
+            hlmInputGroupInput
+            type="search"
+            aria-label="Search images"
+            placeholder="Search images by name or source"
+            autocomplete="off"
+            (input)="search($event)"
+          />
+          <hlm-input-group-addon>
+            <ng-icon name="lucideSearch" aria-hidden="true" />
+          </hlm-input-group-addon>
+        </hlm-input-group>
         @let found = choices();
         @switch (found.status) {
           @case ('failed') {
-            <div hlmAlert variant="destructive">Could not load the images. Try again.</div>
+            <div hlmAlert variant="destructive"><p hlmAlertDescription>Could not load the images. Try again.</p></div>
           }
           @case ('ready') {
             @if (found.result.choices.length === 0) {
@@ -215,7 +217,7 @@ type Choices =
                     <button
                       type="button"
                       data-photo-tile
-                      class="focus-visible:ring-ring/50 grid w-full min-w-0 gap-1 rounded-md p-1 text-left focus-visible:ring-[3px]"
+                      class="hover:bg-muted focus-visible:ring-ring/50 grid w-full min-w-0 gap-1 rounded-md p-1 text-left transition-colors outline-none focus-visible:ring-[3px]"
                       (click)="pick(item)"
                     >
                       @if (failedThumbnails().includes(item.id)) {
@@ -250,7 +252,7 @@ type Choices =
       </div>
     }
     @if (write.message(); as text) {
-      <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
+      <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
     }
     <hlm-dialog-footer>
       @if (framing()) {
@@ -298,7 +300,6 @@ export class PhotoDialog implements EditDialog {
   protected readonly thumbnailUrl = thumbnailUrl;
   /** The choices whose thumbnail did not load, shown by an icon instead. */
   protected readonly failedThumbnails = signal<string[]>([]);
-  protected readonly photoUrl = photoUrl;
 
   protected thumbnailFailed(id: string): void {
     this.failedThumbnails.update((ids) => [...ids, id]);

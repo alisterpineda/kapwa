@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideImage, lucidePlus } from '@ng-icons/lucide';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmAlertImports } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmEmptyImports } from '@spartan-ng/helm/empty';
 import { ImageActionTarget, ImageCopy, ImageViewer, PendingImage } from '../citations/image-viewer';
@@ -17,7 +17,7 @@ import { MediaView } from '../core/models';
  */
 @Component({
   selector: 'app-image-panel',
-  imports: [NgTemplateOutlet, HlmAlert, HlmButton, HlmEmptyImports, ImageViewer, NgIcon],
+  imports: [NgTemplateOutlet, HlmAlertImports, HlmButton, HlmEmptyImports, ImageViewer, NgIcon],
   providers: [provideIcons({ lucideImage, lucidePlus })],
   host: { '(document:paste)': 'onPaste($event)' },
   template: `
@@ -34,9 +34,9 @@ import { MediaView } from '../core/models';
       />
       <ng-template #tools>
         @if (canEdit()) {
-          <button hlmBtn variant="outline" size="sm" type="button" class="gap-1.5" [disabled]="busy()" (click)="picker.click()">
+          <button hlmBtn variant="outline" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
             @if (holdsImage()) {
-              <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+              <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
               <span>Add image</span>
             } @else {
               <span>Choose images</span>
@@ -68,8 +68,8 @@ import { MediaView } from '../core/models';
         </app-image-viewer>
       } @else if (compact()) {
         @if (canEdit()) {
-          <button hlmBtn variant="ghost" size="sm" type="button" class="gap-1.5" [disabled]="busy()" (click)="picker.click()">
-            <ng-icon name="lucideImage" aria-hidden="true" />
+          <button hlmBtn variant="ghost" size="sm" type="button" [disabled]="busy()" (click)="picker.click()">
+            <ng-icon name="lucideImage" data-icon="inline-start" aria-hidden="true" />
             <span>Add image</span>
           </button>
         }
@@ -90,7 +90,7 @@ import { MediaView } from '../core/models';
         </hlm-empty>
       }
       @if (message(); as text) {
-        <div hlmAlert variant="destructive" class="mt-2">{{ text }}</div>
+        <div hlmAlert variant="destructive" class="mt-2"><p hlmAlertDescription>{{ text }}</p></div>
       }
     </div>
   `,

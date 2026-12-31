@@ -72,14 +72,14 @@ const hasText = (part: PartGroup): boolean => part.controls.value.value.trim() !
                 <option hlmNativeSelectOption [value]="type">{{ label(type) }}</option>
               }
             </hlm-native-select>
-            <input hlmInput class="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0" type="text" aria-label="Part value" formControlName="value" />
-            <button hlmBtn type="button" variant="ghost" size="sm" class="hover:text-destructive shrink-0" aria-label="Remove part" (click)="removePart(part)">Remove</button>
+            <input hlmInput class="order-last basis-full sm:order-none sm:flex-1 sm:basis-0" type="text" aria-label="Part value" formControlName="value" />
+            <button hlmBtn type="button" variant="ghost" size="sm" class="hover:text-destructive" aria-label="Remove part" (click)="removePart(part)">Remove</button>
           </div>
         }
         <div class="flex items-center justify-between gap-2">
           <p hlmFieldDescription class="text-xs">Used to sort and filter people.</p>
-          <button hlmBtn type="button" variant="ghost" size="xs" class="gap-1" (click)="addPart()">
-            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+          <button hlmBtn type="button" variant="ghost" size="xs" (click)="addPart()">
+            <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
             <span>Add part</span>
           </button>
         </div>

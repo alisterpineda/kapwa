@@ -1,8 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -11,6 +9,7 @@ import { EditService } from '../core/edit.service';
 import { fileTypeLabel, formatBytes } from '../core/files';
 import { MediaView } from '../core/models';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { SaveState, textOrNull } from '../edit/save-state';
 import { ImageCopy, ImageDimensions, PendingImage } from './image-viewer';
 
@@ -26,50 +25,47 @@ export type CitationImageDialogResult = true | { name: string | null };
  */
 @Component({
   selector: 'app-citation-image-dialog',
-  imports: [ReactiveFormsModule, HlmAlert, HlmButton, HlmDialogImports, HlmFieldImports, HlmInput, HlmNativeSelectImports],
-  host: { class: 'grid gap-6' },
+  imports: [ReactiveFormsModule, EditDialogShell, HlmDialogImports, HlmFieldImports, HlmInput, HlmNativeSelectImports],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>Image details</h2>
+    <app-edit-dialog-shell
+      title="Image details"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
       @if (detailsLine) {
-        <p hlmDialogDescription class="break-all">{{ detailsLine }}</p>
+        <p dialogDescription hlmDialogDescription class="break-all">{{ detailsLine }}</p>
       }
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <hlm-field>
-        <label hlmFieldLabel for="citation-image-name">Name</label>
-        <input
-          hlmInput
-          id="citation-image-name"
-          type="text"
-          maxlength="512"
-          formControlName="name"
-          [placeholder]="originalFileName ?? 'Image name'"
-        />
-        @if (originalFileName) {
-          <hlm-field-description>Leave blank to use the original file name.</hlm-field-description>
-        }
-      </hlm-field>
-      @if (copies.length > 0) {
+      <div class="contents" [formGroup]="form">
         <hlm-field>
-          <label hlmFieldLabel for="citation-image-copy">Came from</label>
-          <hlm-native-select selectId="citation-image-copy" data-image-copy formControlName="citationHoldingId">
-            <option hlmNativeSelectOption value="">Not said</option>
-            @for (copy of copies; track copy.id) {
-              <option hlmNativeSelectOption [value]="copy.id">{{ copy.name }}</option>
-            }
-          </hlm-native-select>
-          <hlm-field-description>The repository copy of this citation the image was taken from.</hlm-field-description>
+          <label hlmFieldLabel for="citation-image-name">Name</label>
+          <input
+            hlmInput
+            id="citation-image-name"
+            type="text"
+            maxlength="512"
+            formControlName="name"
+            [placeholder]="originalFileName ?? 'Image name'"
+          />
+          @if (originalFileName) {
+            <hlm-field-description>Leave blank to use the original file name.</hlm-field-description>
+          }
         </hlm-field>
-      }
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+        @if (copies.length > 0) {
+          <hlm-field>
+            <label hlmFieldLabel for="citation-image-copy">Came from</label>
+            <hlm-native-select selectId="citation-image-copy" data-image-copy formControlName="citationHoldingId">
+              <option hlmNativeSelectOption value="">Not said</option>
+              @for (copy of copies; track copy.id) {
+                <option hlmNativeSelectOption [value]="copy.id">{{ copy.name }}</option>
+              }
+            </hlm-native-select>
+            <hlm-field-description>The repository copy of this citation the image was taken from.</hlm-field-description>
+          </hlm-field>
+        }
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class CitationImageDialog implements EditDialog {

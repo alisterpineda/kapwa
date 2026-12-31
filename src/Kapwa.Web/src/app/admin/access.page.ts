@@ -7,6 +7,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSwitch, HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { ApiService } from '../core/api.service';
@@ -78,6 +79,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
     HlmCardImports,
     HlmFieldImports,
     HlmInputGroupImports,
+    HlmSeparator,
     HlmSwitchImports,
     HlmTabsImports,
     ListFailed,
@@ -105,7 +107,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
             <div hlmCardHeader>
                 <div class="flex items-center gap-2">
                   <h2 hlmCardTitle id="public-access-heading">Public access</h2>
-                  <span hlmBadge variant="secondary" class="gap-1.5">
+                  <span hlmBadge variant="secondary">
                     <span
                       class="size-1.5 rounded-full"
                       [class]="on ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
@@ -142,7 +144,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
             @if (message(); as text) {
               <div hlmCardContent>
-                <div hlmAlert variant="destructive">{{ text }}</div>
+                <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
               </div>
             }
           </section>
@@ -162,10 +164,9 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      class="gap-1.5"
                       (click)="resetToDefaults()"
                     >
-                      <ng-icon name="lucideRotateCcw" class="text-xs" aria-hidden="true" />
+                      <ng-icon name="lucideRotateCcw" data-icon="inline-start" aria-hidden="true" />
                       <span>Reset to defaults</span>
                     </button>
                   }
@@ -183,7 +184,8 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                   </hlm-field-content>
                   <hlm-switch inputId="infers-deaths" [checked]="infersDeaths()" (checkedChange)="infersDeaths.set($event)" />
                 </hlm-field>
-                <hlm-field orientation="horizontal" class="border-border border-t pt-5">
+                <hlm-separator />
+                <hlm-field orientation="horizontal">
                   <hlm-field-content>
                     <label hlmFieldLabel for="recent-death-years">Treat recent deaths as living</label>
                     <hlm-field-description>
@@ -216,11 +218,11 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
               <div class="px-4 pt-4">
                   <hlm-tabs-list>
-                    <button hlmTabsTrigger="public" type="button" class="gap-1.5 px-3">
+                    <button hlmTabsTrigger="public" type="button" class="px-3">
                       <span>Public</span>
                       <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(publicSettings().level) }}</span>
                     </button>
-                    <button hlmTabsTrigger="guests" type="button" class="gap-1.5 px-3">
+                    <button hlmTabsTrigger="guests" type="button" class="px-3">
                       <span>Guests</span>
                       <span class="text-muted-foreground text-xs font-normal">{{ levelLabel(guests().level) }}</span>
                     </button>
@@ -233,7 +235,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                 </p>
               }
 
-              <div hlmTabsContent="public" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              <div hlmTabsContent="public" class="grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div class="p-4 lg:col-span-7">
                   <app-audience-fields audience="Public" [memosListed]="memosListed()" [(value)]="publicSettings" />
                 </div>
@@ -242,7 +244,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
                 </div>
               </div>
 
-              <div hlmTabsContent="guests" class="mt-0 grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              <div hlmTabsContent="guests" class="grid divide-y lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div class="p-4 lg:col-span-7">
                   <app-audience-fields audience="Guests" [memosListed]="memosListed()" [(value)]="guests" />
                 </div>
@@ -254,7 +256,7 @@ function levelLabel(level: AudienceSettingsView['level']): string {
 
             @if (livingMessage(); as text) {
               <div hlmCardContent class="border-t py-3">
-                <div hlmAlert variant="destructive">{{ text }}</div>
+                <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
               </div>
             }
 

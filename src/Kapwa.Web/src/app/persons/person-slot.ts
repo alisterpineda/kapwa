@@ -13,7 +13,7 @@ import { ApiService } from '../core/api.service';
 import { SearchHit, TreePersonView } from '../core/models';
 import { PersonHit } from '../edit/person-hit';
 import { PickerSearch } from '../edit/picker-search';
-import { TreeAvatar } from '../tree/tree-avatar';
+import { PersonAvatar } from './person-avatar';
 import { lifeYears, relatedName } from './person-lines';
 
 /** Who was chosen for a slot, with what the search said of them; null for the user, whom no search found. */
@@ -31,7 +31,7 @@ const keepEvery = () => true;
  */
 @Component({
   selector: 'app-person-slot',
-  imports: [HlmAvatarImports, HlmButton, HlmCommandImports, HlmFieldImports, HlmPopoverImports, HlmSkeletonImports, NgIcon, PersonHit, TreeAvatar],
+  imports: [HlmAvatarImports, HlmButton, HlmCommandImports, HlmFieldImports, HlmPopoverImports, HlmSkeletonImports, NgIcon, PersonAvatar, PersonHit],
   providers: [provideIcons({ lucideChevronDown, lucideUserRound })],
   host: { class: 'block min-w-0' },
   template: `
@@ -48,7 +48,7 @@ const keepEvery = () => true;
           [attr.aria-label]="label() + ': ' + (name() ?? 'choose a person')"
         >
           @if (person(); as person) {
-            <app-tree-avatar [person]="person" />
+            <app-person-avatar [person]="person" />
           } @else {
             <span hlmAvatar aria-hidden="true"><span hlmAvatarFallback><ng-icon name="lucideUserRound" /></span></span>
           }
@@ -67,26 +67,30 @@ const keepEvery = () => true;
         <hlm-popover-content class="min-w-72 p-0" [style.width.px]="width()" *hlmPopoverPortal="let ctx">
           <hlm-command [filter]="keepEvery" [search]="query()" (searchChange)="type($event)">
             <hlm-command-input placeholder="Search people by name" />
-            <hlm-command-list aria-label="People in the tree" class="p-1">
-              @if (offersSelf()) {
-                <button hlmCommandItem class="you" value="you" (selected)="pick({ id: selfId()!, hit: null })">
-                  <ng-icon name="lucideUserRound" aria-hidden="true" />
-                  You
-                </button>
-              }
-              @for (hit of hits(); track hit.id) {
-                <button hlmCommandItem data-person-option [value]="hit.id" [disabled]="pending()" (selected)="pick({ id: hit.id, hit })">
-                  <app-person-hit [hit]="hit" />
-                </button>
+            <hlm-command-list aria-label="People in the tree">
+              @if (offersSelf() || hits().length > 0) {
+                <hlm-command-group>
+                  @if (offersSelf()) {
+                    <button hlmCommandItem class="you" value="you" (selected)="pick({ id: selfId()!, hit: null })">
+                      <ng-icon name="lucideUserRound" aria-hidden="true" />
+                      You
+                    </button>
+                  }
+                  @for (hit of hits(); track hit.id) {
+                    <button hlmCommandItem data-person-option [value]="hit.id" [disabled]="pending()" (selected)="pick({ id: hit.id, hit })">
+                      <app-person-hit [hit]="hit" />
+                    </button>
+                  }
+                </hlm-command-group>
               }
               @if (search.failed()) {
                 <hlm-field-error forceShow class="block px-2 py-1.5">The search failed. Try again.</hlm-field-error>
               } @else if (typed().length < 2) {
-                <p class="text-muted-foreground px-2 py-1.5 text-sm">Type at least two letters of a name.</p>
+                <div hlmCommandEmpty>Type at least two letters of a name.</div>
               } @else if (!pending() && hits().length === 0) {
-                <p class="text-muted-foreground px-2 py-1.5 text-sm">No one else in the tree by that name.</p>
+                <div hlmCommandEmpty>No one else in the tree by that name.</div>
               } @else if (search.truncated()) {
-                <p class="text-muted-foreground px-2 py-1.5 text-xs">More matches than shown. Narrow the search.</p>
+                <p class="text-muted-foreground border-t px-2.5 py-2 text-xs">More matches than shown. Narrow the search.</p>
               }
             </hlm-command-list>
           </hlm-command>

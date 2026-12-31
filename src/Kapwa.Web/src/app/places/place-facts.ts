@@ -12,7 +12,6 @@ import { ListFailed } from '../core/list-failed';
 import { ListParams, createListLoader } from '../core/list-loader';
 import { parsePage } from '../core/list-query';
 import { PlacePageView } from '../core/models';
-import { segmentedItem, segmentedTrack } from '../core/segmented';
 import { CitationChip } from '../persons/citation-chip';
 import { relatedName } from '../persons/person-lines';
 import { dateCellText, distinctCitationLinks, whoOf } from './place-lines';
@@ -39,19 +38,18 @@ export type PlaceScope = 'here' | 'within';
           @if (offersScope()) {
             <hlm-toggle-group
               class="facts-scope"
-              [class]="segmentedTrack"
               type="single"
+              variant="outline"
               size="sm"
-              spacing="0.5"
               [nullable]="false"
               [value]="scope()"
               (valueChange)="setScope($any($event))"
               aria-label="Which facts to show"
             >
-              <button hlmToggleGroupItem [class]="segmentedItem" type="button" value="here">
+              <button hlmToggleGroupItem type="button" value="here">
                 <span>Here</span>{{ ' ' }}<span class="text-muted-foreground tabular-nums">{{ place().factCount }}</span>
               </button>
-              <button hlmToggleGroupItem [class]="segmentedItem" type="button" value="within">
+              <button hlmToggleGroupItem type="button" value="within">
                 <span>Including places within</span>{{ ' ' }}<span class="text-muted-foreground tabular-nums">{{ place().withPlacesWithin.factCount }}</span>
               </button>
             </hlm-toggle-group>
@@ -63,12 +61,12 @@ export type PlaceScope = 'here' | 'within';
             type="button"
             variant="ghost"
             size="xs"
-            class="sort-date shrink-0 gap-1"
+            class="sort-date"
             [attr.aria-label]="ascending() ? 'Date, oldest first. Switch to newest first' : 'Date, newest first. Switch to oldest first'"
             (click)="flipOrder()"
           >
             <span>Date</span>
-            <ng-icon [name]="ascending() ? 'lucideChevronUp' : 'lucideChevronDown'" class="text-xs" aria-hidden="true" />
+            <ng-icon [name]="ascending() ? 'lucideChevronUp' : 'lucideChevronDown'" data-icon="inline-end" aria-hidden="true" />
           </button>
         }
       </header>
@@ -226,8 +224,6 @@ export class PlaceFacts {
   /** The facts whose citations are all shown as chips. */
   protected readonly expanded = signal<ReadonlySet<string>>(new Set());
 
-  protected readonly segmentedTrack = segmentedTrack;
-  protected readonly segmentedItem = segmentedItem;
   protected readonly label = label;
   protected readonly dateCellText = dateCellText;
   protected readonly whoOf = whoOf;

@@ -1,21 +1,21 @@
 import { Component, ElementRef, Injector, afterNextRender, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { noSourceMessage } from '../citations/citation-form';
-import { Typeahead } from '../citations/typeahead';
+import { PickedItem } from './picked-item';
+import { Typeahead } from './typeahead';
 import { ApiService } from '../core/api.service';
 import { dateFormsMessage, dateSpelling, readableDate } from '../core/dates';
 import { EditService } from '../core/edit.service';
 import { CitationListItem, CitationSaveRequest, CitationView, SearchHit } from '../core/models';
 import { DateInput } from './date-input';
 import { EditDialog, trackChanges } from './dialog-changes';
+import { EditDialogShell } from './edit-dialog-shell';
 import { SaveState, textOrNull } from './save-state';
 
 /** A person a citation should name, as the dialogs say them. */
@@ -72,24 +72,26 @@ function listItem(view: CitationView): CitationListItem {
  */
 @Component({
   selector: 'app-new-citation-dialog',
-  imports: [DateInput, ReactiveFormsModule, Typeahead, HlmAlert, HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput, HlmDialogImports],
-  host: { class: 'grid gap-6' },
+  imports: [DateInput, EditDialogShell, ReactiveFormsModule, PickedItem, Typeahead, HlmButton, HlmCheckboxImports, HlmFieldImports, HlmInput],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>New citation</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      @if (source(); as chosen) {
-        @if (chosen.mode === 'existing') {
-          <hlm-field aria-labelledby="new-citation-source-label">
-            <span hlmFieldTitle id="new-citation-source-label">Source</span>
-            <div class="border-input flex min-h-8 items-center gap-2 rounded-lg border py-0.5 ps-2.5 pe-1 text-sm" data-chosen-source>
-              <span class="min-w-0 flex-1 truncate font-medium">{{ chosen.title }}</span>
-              <button hlmBtn type="button" variant="ghost" size="xs" aria-label="Change source" (click)="changeSource()">Change</button>
-            </div>
-          </hlm-field>
-        } @else {
-          <div class="grid gap-1.5">
+    <app-edit-dialog-shell
+      title="New citation"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        @if (source(); as chosen) {
+          @if (chosen.mode === 'existing') {
+            <hlm-field aria-labelledby="new-citation-source-label">
+              <span hlmFieldTitle id="new-citation-source-label">Source</span>
+              <app-picked-item data-chosen-source>
+                <span class="min-w-0 flex-1 truncate font-medium">{{ chosen.title }}</span>
+                <button hlmBtn type="button" variant="ghost" size="xs" aria-label="Change source" (click)="changeSource()">Change</button>
+              </app-picked-item>
+            </hlm-field>
+          } @else {
             <app-typeahead
               kind="source"
               label="Source"
@@ -99,66 +101,60 @@ function listItem(view: CitationView): CitationListItem {
               (typed)="source.set({ mode: 'none', title: $event })"
               (picked)="picked($event)"
               (extraPicked)="source.set({ mode: 'new', title: $event })"
-            />
-            @if (chosen.mode === 'new') {
-              <hlm-field-description>A new source, "{{ chosen.title }}", is made when you save.</hlm-field-description>
-            }
-          </div>
-        }
-      }
-      <hlm-field>
-        <label hlmFieldLabel for="new-citation-locator">Where in the source</label>
-        <input
-          hlmInput
-          id="new-citation-locator"
-          type="text"
-          placeholder="p. 42, entry 7"
-          formControlName="locator"
-          [attr.cdkFocusInitial]="context.source ? '' : null"
-        />
-      </hlm-field>
-      <hlm-field>
-        <label hlmFieldLabel for="new-citation-date">Record date</label>
-        <app-date-input inputId="new-citation-date" formControlName="date" />
-      </hlm-field>
-      @if (context.people.length > 0) {
-        <hlm-field aria-labelledby="new-citation-names-label">
-          <span hlmFieldTitle id="new-citation-names-label">Names on this record</span>
-          @for (person of context.people; track person.id) {
-            <div class="grid gap-1" [attr.data-name-for]="person.id">
-              <div class="flex items-center gap-2">
-                <hlm-checkbox
-                  [aria-label]="'Name ' + person.name"
-                  [checked]="naming().includes(person.id)"
-                  (checkedChange)="toggle(person.id, $event)"
-                />
-                <input
-                  hlmInput
-                  type="text"
-                  class="h-8 flex-1"
-                  autocomplete="off"
-                  [attr.aria-label]="person.name + ', as the record writes it'"
-                  [value]="writtenAs()[person.id]"
-                  [disabled]="!naming().includes(person.id)"
-                  (input)="spell(person.id, $event)"
-                />
-              </div>
-              @if (naming().includes(person.id) && writtenAs()[person.id].trim() !== person.name) {
-                <p class="text-muted-foreground ps-6 text-xs">For {{ person.name }}</p>
+            >
+              @if (chosen.mode === 'new') {
+                <hlm-field-description>A new source, "{{ chosen.title }}", is made when you save.</hlm-field-description>
               }
-            </div>
+            </app-typeahead>
           }
-          <hlm-field-description>As the record writes them. Add other names on the citation's page.</hlm-field-description>
+        }
+        <hlm-field>
+          <label hlmFieldLabel for="new-citation-locator">Where in the source</label>
+          <input
+            hlmInput
+            id="new-citation-locator"
+            type="text"
+            placeholder="p. 42, entry 7"
+            formControlName="locator"
+            [attr.cdkFocusInitial]="context.source ? '' : null"
+          />
         </hlm-field>
-      }
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+        <hlm-field>
+          <label hlmFieldLabel for="new-citation-date">Record date</label>
+          <app-date-input inputId="new-citation-date" formControlName="date" />
+        </hlm-field>
+        @if (context.people.length > 0) {
+          <hlm-field aria-labelledby="new-citation-names-label">
+            <span hlmFieldTitle id="new-citation-names-label">Names on this record</span>
+            @for (person of context.people; track person.id) {
+              <div class="grid gap-1" [attr.data-name-for]="person.id">
+                <div class="flex items-center gap-2">
+                  <hlm-checkbox
+                    [aria-label]="'Name ' + person.name"
+                    [checked]="naming().includes(person.id)"
+                    (checkedChange)="toggle(person.id, $event)"
+                  />
+                  <input
+                    hlmInput
+                    type="text"
+                    class="flex-1"
+                    autocomplete="off"
+                    [attr.aria-label]="person.name + ', as the record writes it'"
+                    [value]="writtenAs()[person.id]"
+                    [disabled]="!naming().includes(person.id)"
+                    (input)="spell(person.id, $event)"
+                  />
+                </div>
+                @if (naming().includes(person.id) && writtenAs()[person.id].trim() !== person.name) {
+                  <p class="text-muted-foreground ps-6 text-xs">For {{ person.name }}</p>
+                }
+              </div>
+            }
+            <hlm-field-description>As the record writes them. Add other names on the citation's page.</hlm-field-description>
+          </hlm-field>
+        }
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class NewCitationDialog implements EditDialog {

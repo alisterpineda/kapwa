@@ -33,8 +33,8 @@ import { SharedPasswordContext, SharedPasswordDialog } from './shared-password-d
         <h2 hlmCardTitle id="shared-passwords-heading">Shared passwords</h2>
         <p hlmCardDescription>Anyone with one of these can read the tree without an account. You can't tell who used it.</p>
         <div hlmCardAction>
-          <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="add()">
-            <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+          <button hlmBtn type="button" variant="outline" size="sm" (click)="add()">
+            <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
             <span>Add password</span>
           </button>
         </div>

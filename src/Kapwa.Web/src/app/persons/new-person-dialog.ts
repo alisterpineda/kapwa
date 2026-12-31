@@ -1,34 +1,26 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmFieldGroup } from '@spartan-ng/helm/field';
 import { EditService } from '../core/edit.service';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { PersonForm, PersonNotesField } from '../edit/person-form';
 import { SaveState } from '../edit/save-state';
 
 /** Creates a person, with notes on them if any are given. Closes with the person's ID once the server has saved them. */
 @Component({
   selector: 'app-new-person-dialog',
-  imports: [PersonForm, PersonNotesField, HlmAlert, HlmButton, HlmDialogImports, HlmFieldGroup],
-  host: { class: 'grid gap-6' },
+  imports: [EditDialogShell, PersonForm, PersonNotesField],
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>New person</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate (submit)="save($event)">
+    <app-edit-dialog-shell
+      title="New person"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
       <app-person-form />
       <app-person-notes-field />
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+    </app-edit-dialog-shell>
   `,
 })
 export class NewPersonDialog implements EditDialog {

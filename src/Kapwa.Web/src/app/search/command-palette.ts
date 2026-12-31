@@ -27,6 +27,7 @@ import { Router } from '@angular/router';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import { BrnCommand } from '@spartan-ng/brain/command';
 import { HlmCommandImports } from '@spartan-ng/helm/command';
+import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { ApiService } from '../core/api.service';
 import { formatDate } from '../core/dates';
 import { shownFileName } from '../core/files';
@@ -172,7 +173,7 @@ const keepsRow = (value: string, search: string): boolean => {
  */
 @Component({
   selector: 'app-command-palette',
-  imports: [HlmCommandImports, NgIcon],
+  imports: [HlmCommandImports, HlmSpinner, NgIcon],
   providers: [
     provideIcons({
       lucideArrowRight,
@@ -192,7 +193,7 @@ const keepsRow = (value: string, search: string): boolean => {
     <hlm-command-dialog
       title="Search"
       description="Search the tree and jump to a result"
-      dialogContentClass="w-[min(36rem,calc(100vw-2rem))] p-0"
+      dialogContentClass="w-[min(36rem,calc(100vw-2rem))]"
       [state]="opened() ? 'open' : 'closed'"
       (stateChange)="onStateChange($event)"
     >
@@ -201,7 +202,10 @@ const keepsRow = (value: string, search: string): boolean => {
         <hlm-command-list>
           @switch (state()) {
             @case ('loading') {
-              <p class="text-muted-foreground px-3 py-2 text-sm">Searching…</p>
+              <p class="flex items-center gap-2 text-muted-foreground px-3 py-2 text-sm">
+                <hlm-spinner aria-hidden="true" />
+                <span>Searching…</span>
+              </p>
             }
             @case ('failed') {
               <p class="text-muted-foreground px-3 py-2 text-sm">The search failed. Try again.</p>

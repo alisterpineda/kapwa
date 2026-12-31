@@ -1,15 +1,14 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideEllipsis, lucidePencil, lucidePlus } from '@ng-icons/lucide';
+import { lucidePlus } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { Subject } from 'rxjs';
-import { SourceDialog, sourceDateOf } from '../citations/source-dialog';
+import { SourceDialog, sourceDateOf } from './source-dialog';
 import { ApiService } from '../core/api.service';
 import { countText } from '../core/counts';
 import { EditService } from '../core/edit.service';
@@ -24,6 +23,7 @@ import { Toasts } from '../core/toasts';
 import { WebLink, webHostLabel } from '../core/web-link';
 import { loadByRoute, namePageWhenLoaded, readyValue } from '../core/route-load';
 import { confirmThen, openEditDialog } from '../edit/open-dialog';
+import { RecordActions } from '../edit/record-actions';
 import { RowMenu } from '../edit/row-menu';
 import { HoldingDialog } from './holding-dialog';
 import { SourceFiles } from './source-files';
@@ -33,8 +33,8 @@ import { IssueNotice } from '../issues/issue-notice';
 
 /** One source and every citation under it, in the order the server gives them. */
 @Component({
-  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, WebLink, RowMenu, HlmBadge, HlmButton, HlmButtonGroup, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
-  providers: [provideIcons({ lucideEllipsis, lucidePencil, lucidePlus })],
+  imports: [IssueNotice, LoadFailed, MissingRecord, RouterLink, NgIcon, WebLink, RecordActions, RowMenu, HlmBadge, HlmButton, HlmDropdownMenuImports, HlmSeparator, RailNotes, SourceFiles, LinkedMemos],
+  providers: [provideIcons({ lucidePlus })],
   template: `
     @switch (state().status) {
       @case ('missing') {
@@ -59,25 +59,12 @@ import { IssueNotice } from '../issues/issue-notice';
               <p class="text-xs text-muted-foreground">{{ summaryCounts(source) }}</p>
             </div>
             @if (session.canEdit()) {
-              <div hlmButtonGroup class="shrink-0">
-                <button hlmBtn type="button" variant="outline" size="sm" class="gap-1.5" (click)="edit(source)">
-                  <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
-                  <span>Edit</span>
-                </button>
-                <button
-                  hlmBtn
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  class="row-menu"
-                  [attr.aria-label]="'More actions for ' + source.untrusted.title"
-                  [hlmDropdownMenuTrigger]="sourceMenu"
-                  [hlmDropdownMenuTriggerData]="{ $implicit: source }"
-                  align="end"
-                >
-                  <ng-icon name="lucideEllipsis" />
-                </button>
-              </div>
+              <app-record-actions
+                [moreLabel]="'More actions for ' + source.untrusted.title"
+                [menu]="sourceMenu"
+                [menuData]="{ $implicit: source }"
+                (edited)="edit(source)"
+              />
             }
           </header>
           <app-issue-notice type="source" [recordId]="source.id" class="mb-6 block" />
@@ -132,10 +119,10 @@ import { IssueNotice } from '../issues/issue-notice';
                           type="button"
                           variant="ghost"
                           size="xs"
-                          class="add-holding -mr-2 gap-1"
+                          class="add-holding -mr-2"
                           (click)="addHolding(source)"
                         >
-                          <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+                          <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
                           <span>Add</span>
                         </button>
                       }

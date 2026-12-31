@@ -70,12 +70,12 @@
             variant="ghost"
             size="sm"
             type="button"
-            class="gap-1.5 lg:inline-flex"
-            [class]="imageHidden() ? 'inline-flex' : 'hidden'"
+            class="lg:inline-flex"
+            [class.hidden]="!imageHidden()"
             data-toggle-image-pane
             (click)="toggleImagePane()"
           >
-            <ng-icon [name]="imageHidden() ? 'lucidePanelLeftOpen' : 'lucidePanelLeftClose'" class="text-xs" aria-hidden="true" />
+            <ng-icon [name]="imageHidden() ? 'lucidePanelLeftOpen' : 'lucidePanelLeftClose'" data-icon="inline-start" aria-hidden="true" />
             <span>
               @if (!hasImage()) {
                 {{ imageHidden() ? 'Show text' : 'Hide text' }}
@@ -96,24 +96,13 @@
           </div>
         }
         @if (existing() && session.canEdit()) {
-          <div hlmButtonGroup class="shrink-0">
-            <button hlmBtn variant="outline" size="sm" type="button" class="gap-1.5" [disabled]="detailsOpen()" (click)="editDetails()">
-              <ng-icon name="lucidePencil" class="text-xs" aria-hidden="true" />
-              <span>Edit details</span>
-            </button>
-            <button
-              hlmBtn
-              variant="outline"
-              size="icon-sm"
-              type="button"
-              class="row-menu"
-              aria-label="More for this citation"
-              [hlmDropdownMenuTrigger]="citationMenu"
-              align="end"
-            >
-              <ng-icon name="lucideEllipsis" />
-            </button>
-          </div>
+          <app-record-actions
+            editLabel="Edit details"
+            [editDisabled]="detailsOpen()"
+            moreLabel="More for this citation"
+            [menu]="citationMenu"
+            (edited)="editDetails()"
+          />
         }
       </div>
     </div>
@@ -162,7 +151,7 @@
     >
       <div [class]="showSplit() ? 'contents' : 'grid w-full max-w-4xl min-w-0 content-start gap-4'" [class.mx-auto]="!hasRecord()">
         @if (!showSplit() && !offersRecord() && uploadMessage(); as text) {
-          <div hlmAlert variant="destructive">{{ text }}</div>
+          <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
         }
         <ng-container [ngTemplateOutlet]="formBody" />
       </div>
@@ -213,7 +202,7 @@
     (removeRequested)="removeImage($event)"
   />
   @if (uploadMessage(); as text) {
-    <div hlmAlert variant="destructive" class="mt-2 basis-full">{{ text }}</div>
+    <div hlmAlert variant="destructive" class="mt-2 basis-full"><p hlmAlertDescription>{{ text }}</p></div>
   }
 </ng-template>
 
@@ -221,8 +210,8 @@
 <ng-template #recordButtons>
   <ng-container [ngTemplateOutlet]="imagePanelTpl" [ngTemplateOutletContext]="{ compact: true }" />
   @if (!hasRecord()) {
-    <button hlmBtn variant="ghost" size="sm" type="button" class="gap-1.5" data-start-text (click)="startText()">
-      <ng-icon name="lucideFileText" aria-hidden="true" />
+    <button hlmBtn variant="ghost" size="sm" type="button" data-start-text (click)="startText()">
+      <ng-icon name="lucideFileText" data-icon="inline-start" aria-hidden="true" />
       <span>Add transcription</span>
     </button>
   }
@@ -244,7 +233,7 @@
     </div>
   }
   @if (message(); as text) {
-    <div hlmAlert variant="destructive">{{ text }}</div>
+    <div hlmAlert variant="destructive"><p hlmAlertDescription>{{ text }}</p></div>
   }
   @if (imageNotSaved(); as saved) {
     <div hlmAlert variant="destructive">
@@ -256,7 +245,7 @@
   }
   @if (imageFailed()) {
     <div hlmAlert variant="destructive" data-image-failed>
-      The citation was saved, but its image was not. Add it again with Add image.
+      <p hlmAlertDescription>The citation was saved, but its image was not. Add it again with Add image.</p>
     </div>
   }
 
@@ -305,9 +294,9 @@
 </ng-template>
 
 <ng-template #detailBoxes>
-  <fieldset class="grid min-w-0 gap-4 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
+  <fieldset hlmFieldSet class="min-w-0 [&_p:not(:last-child)]:mb-0!" [disabled]="!session.canEdit()">
   <!-- The margins keep it clear of the app's header, and bring some of the boxes under it along when it is scrolled to. -->
-  <div class="grid scroll-mt-20 scroll-mb-64 gap-1.5" data-source-box>
+  <div class="grid scroll-mt-20 scroll-mb-64" data-source-box>
     <app-typeahead
       kind="source"
       label="Source"
@@ -317,15 +306,16 @@
       (typed)="typedSource($event)"
       (picked)="pickedSource($event)"
       (extraPicked)="newSource($event)"
-    />
-    @if (form().source.mode === 'new') {
-      <hlm-field-description>A new source, "{{ form().source.title }}", is made when you save.</hlm-field-description>
-    } @else if (existing() && sourceChanged() && form().source.mode === 'existing') {
-      <hlm-field-description data-source-moves>Moves to "{{ form().source.title }}" when you save.</hlm-field-description>
-    }
-    @if (shownProblems()['source']; as text) {
-      <hlm-field-error forceShow>{{ text }}</hlm-field-error>
-    }
+    >
+      @if (form().source.mode === 'new') {
+        <hlm-field-description>A new source, "{{ form().source.title }}", is made when you save.</hlm-field-description>
+      } @else if (existing() && sourceChanged() && form().source.mode === 'existing') {
+        <hlm-field-description data-source-moves>Moves to "{{ form().source.title }}" when you save.</hlm-field-description>
+      }
+      @if (shownProblems()['source']; as text) {
+        <hlm-field-error forceShow>{{ text }}</hlm-field-error>
+      }
+    </app-typeahead>
   </div>
 
   @if (form().source.mode === 'new') {
@@ -361,9 +351,9 @@
   } @else {
     <hlm-collapsible class="block" [expanded]="repositoriesOpen()" (expandedChange)="repositoriesOpen.set($event)">
       <div class="flex flex-wrap items-center gap-1">
-        <button hlmCollapsibleTrigger hlmBtn variant="ghost" size="sm" type="button" class="gap-1.5">
+        <button hlmCollapsibleTrigger hlmBtn variant="ghost" size="sm" type="button">
           <span>Repositories and notes</span>
-          <ng-icon name="lucideChevronDown" class="text-sm transition-transform" [class.rotate-180]="repositoriesOpen()" aria-hidden="true" />
+          <ng-icon name="lucideChevronDown" data-icon="inline-end" class="transition-transform" [class.rotate-180]="repositoriesOpen()" aria-hidden="true" />
         </button>
         @if (offersRecord()) {
           <ng-container [ngTemplateOutlet]="recordButtons" />
@@ -392,8 +382,8 @@
     <div class="flex items-center justify-between gap-2">
       <span hlmLabel>Repositories</span>
       @if (session.canEdit()) {
-        <button hlmBtn type="button" variant="ghost" size="xs" class="gap-1" (click)="addRepository()">
-          <ng-icon name="lucidePlus" class="text-xs" aria-hidden="true" />
+        <button hlmBtn type="button" variant="ghost" size="xs" (click)="addRepository()">
+          <ng-icon name="lucidePlus" data-icon="inline-start" aria-hidden="true" />
           <span>Add repository</span>
         </button>
       }

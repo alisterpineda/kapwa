@@ -41,20 +41,24 @@ let nextId = 0;
       >
         <ng-icon name="lucidePlus" aria-hidden="true" />
       </button>
-      <hlm-popover-content class="w-72 p-0" *hlmPopoverPortal="let ctx">
+      <hlm-popover-content class="p-0" *hlmPopoverPortal="let ctx">
         <hlm-command [filter]="keepEvery" [search]="query()" (searchChange)="query.set($event)">
           <hlm-command-input placeholder="Search languages" [inputId]="inputId" />
-          <hlm-command-list aria-label="Languages" class="p-1">
-            @for (language of shown(); track language.tag) {
-              <button hlmCommandItem data-language-option [value]="language.tag" (selected)="pick(language)">
-                <span>{{ language.name }}</span>
-                <span class="text-muted-foreground ms-auto text-xs">{{ language.tag }}</span>
-              </button>
+          <hlm-command-list aria-label="Languages">
+            @if (shown().length > 0) {
+              <hlm-command-group>
+                @for (language of shown(); track language.tag) {
+                  <button hlmCommandItem data-language-option [value]="language.tag" (selected)="pick(language)">
+                    <span>{{ language.name }}</span>
+                    <span class="text-muted-foreground ms-auto text-xs">{{ language.tag }}</span>
+                  </button>
+                }
+              </hlm-command-group>
             }
             @if (failed()) {
               <hlm-field-error forceShow class="block px-2 py-1.5">The languages could not be loaded. Try again.</hlm-field-error>
             } @else if (loaded() && shown().length === 0) {
-              <p class="text-muted-foreground px-2 py-1.5 text-sm">No language by that name.</p>
+              <div hlmCommandEmpty>No language by that name.</div>
             }
           </hlm-command-list>
         </hlm-command>

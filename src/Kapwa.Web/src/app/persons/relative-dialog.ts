@@ -1,9 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
-import { HlmAlert } from '@spartan-ng/helm/alert';
-import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
@@ -14,6 +11,7 @@ import { NewRelative } from '../core/models';
 import { parentChildTypes } from '../core/vocabulary';
 import { CitationChooser } from '../edit/citation-chooser';
 import { EditDialog, trackChanges } from '../edit/dialog-changes';
+import { EditDialogShell } from '../edit/edit-dialog-shell';
 import { citationPeople } from '../edit/new-citation-dialog';
 import { SavesWhileOpen } from '../edit/open-dialog';
 import { PersonPicker } from '../edit/person-picker';
@@ -32,64 +30,59 @@ export interface RelativeContext {
   selector: 'app-relative-dialog',
   imports: [
     CitationChooser,
+    EditDialogShell,
     PersonPicker,
     RelationshipStatusField,
     ReactiveFormsModule,
-    HlmAlert,
-    HlmButton,
     HlmFieldImports,
     HlmNativeSelectImports,
     HlmRadioGroupImports,
     HlmTextarea,
-    HlmDialogImports,
   ],
-  host: { class: 'grid gap-6' },
   template: `
-    <hlm-dialog-header>
-      <h2 hlmDialogTitle>{{ title }}</h2>
-    </hlm-dialog-header>
-    <form hlmFieldGroup novalidate [formGroup]="form" (submit)="save($event)">
-      <app-person-picker />
-      @if (context.relation === 'spouse') {
-        <fieldset hlmFieldSet>
-          <legend hlmFieldLegend variant="label">Recorded as</legend>
-          <hlm-radio-group name="relative-couple" [value]="coupleType()" (valueChange)="coupleType.set($any($event))">
-            @for (type of coupleTypes; track type) {
-              <hlm-field orientation="horizontal">
-                <hlm-radio [value]="type" [inputId]="'relative-couple-' + type"><hlm-radio-indicator indicator /></hlm-radio>
-                <label hlmFieldLabel class="font-normal" [for]="'relative-couple-' + type">{{ coupleLabel(type) }}</label>
-              </hlm-field>
-            }
-          </hlm-radio-group>
-        </fieldset>
-      } @else {
-        <div class="grid items-start gap-4 sm:grid-cols-2">
-          <hlm-field>
-            <label hlmFieldLabel for="relative-type">Type</label>
-            <hlm-native-select selectId="relative-type" formControlName="relationshipType">
-              @for (type of types; track type) {
-                <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
+    <app-edit-dialog-shell
+      [title]="title"
+      [message]="message()"
+      [saving]="saving()"
+      (saved)="save($event)"
+      (cancelled)="ref.close(undefined)"
+    >
+      <div class="contents" [formGroup]="form">
+        <app-person-picker />
+        @if (context.relation === 'spouse') {
+          <fieldset hlmFieldSet>
+            <legend hlmFieldLegend variant="label">Recorded as</legend>
+            <hlm-radio-group name="relative-couple" [value]="coupleType()" (valueChange)="coupleType.set($any($event))">
+              @for (type of coupleTypes; track type) {
+                <hlm-field orientation="horizontal">
+                  <hlm-radio [value]="type" [inputId]="'relative-couple-' + type"><hlm-radio-indicator indicator /></hlm-radio>
+                  <label hlmFieldLabel class="font-normal" [for]="'relative-couple-' + type">{{ coupleLabel(type) }}</label>
+                </hlm-field>
               }
-            </hlm-native-select>
-          </hlm-field>
-          <app-relationship-status-field fieldId="relative-status" [(value)]="status" />
-        </div>
-      }
-      <hlm-field>
-        <label hlmFieldLabel for="relative-notes">Notes</label>
-        <textarea hlmTextarea id="relative-notes" rows="3" formControlName="notes"></textarea>
-      </hlm-field>
-      @if (context.relation !== 'spouse') {
-        <app-citation-chooser [people]="people()" (wrote)="context.savedWhileOpen?.()" />
-      }
-      @if (message(); as text) {
-        <div hlmAlert variant="destructive" role="alert">{{ text }}</div>
-      }
-      <hlm-dialog-footer>
-        <button hlmBtn type="button" variant="outline" [disabled]="saving()" (click)="ref.close(undefined)">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="saving()">Save</button>
-      </hlm-dialog-footer>
-    </form>
+            </hlm-radio-group>
+          </fieldset>
+        } @else {
+          <div class="grid items-start gap-4 sm:grid-cols-2">
+            <hlm-field>
+              <label hlmFieldLabel for="relative-type">Type</label>
+              <hlm-native-select selectId="relative-type" formControlName="relationshipType">
+                @for (type of types; track type) {
+                  <option hlmNativeSelectOption [value]="type">{{ typeLabel(type) }}</option>
+                }
+              </hlm-native-select>
+            </hlm-field>
+            <app-relationship-status-field fieldId="relative-status" [(value)]="status" />
+          </div>
+        }
+        <hlm-field>
+          <label hlmFieldLabel for="relative-notes">Notes</label>
+          <textarea hlmTextarea id="relative-notes" rows="3" formControlName="notes"></textarea>
+        </hlm-field>
+        @if (context.relation !== 'spouse') {
+          <app-citation-chooser [people]="people()" (wrote)="context.savedWhileOpen?.()" />
+        }
+      </div>
+    </app-edit-dialog-shell>
   `,
 })
 export class RelativeDialog implements EditDialog {

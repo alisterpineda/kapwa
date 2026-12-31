@@ -95,7 +95,7 @@ function pictured(person: PersonView): TreePersonView {
                 <p class="text-sm" role="status">The person you chose is no longer in the tree. Choose someone else.</p>
               }
               @case ('failed') {
-                <div hlmAlert variant="destructive" role="alert">The relationship could not be loaded.</div>
+                <div hlmAlert variant="destructive"><p hlmAlertDescription>The relationship could not be loaded.</p></div>
                 <button hlmBtn type="button" variant="outline" size="sm" (click)="askAgain.next()">Try again</button>
               }
               @case ('ready') {

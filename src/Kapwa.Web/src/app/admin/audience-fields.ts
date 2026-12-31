@@ -1,10 +1,10 @@
 import { Component, computed, input, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { AudienceSettingsView } from '../core/models';
-import { segmentedItem, segmentedTrack } from '../core/segmented';
 
 type Level = AudienceSettingsView['level'];
 
@@ -16,7 +16,7 @@ const levels: { value: Level; label: string; hint: string }[] = [
 /** How living people show to one audience: in full or masked, and whether it reads source files and memos. */
 @Component({
   selector: 'app-audience-fields',
-  imports: [HlmFieldImports, HlmSwitchImports, HlmToggleGroupImports, RouterLink],
+  imports: [HlmFieldImports, HlmSeparator, HlmSwitchImports, HlmToggleGroupImports, RouterLink],
   template: `
     <section hlmFieldGroup [attr.aria-labelledby]="id('heading')">
       <h3 class="sr-only" [id]="id('heading')">{{ audience() }}</h3>
@@ -26,10 +26,9 @@ const levels: { value: Level; label: string; hint: string }[] = [
         <span hlmFieldTitle [id]="id('level-label')">Visibility</span>
         <hlm-toggle-group
           class="w-full max-w-xs"
-          [class]="segmentedTrack"
           type="single"
+          variant="outline"
           size="sm"
-          spacing="0.5"
           [nullable]="false"
           [value]="value().level"
           (valueChange)="changeLevel($any($event))"
@@ -38,7 +37,6 @@ const levels: { value: Level; label: string; hint: string }[] = [
             <button
               hlmToggleGroupItem
               class="flex-1"
-              [class]="segmentedItem"
               type="button"
               [id]="id('level-' + level.value)"
               [value]="level.value"
@@ -57,7 +55,8 @@ const levels: { value: Level; label: string; hint: string }[] = [
       </hlm-field>
 
       <!-- Source files -->
-      <hlm-field orientation="horizontal" class="border-border border-t pt-5">
+      <hlm-separator />
+      <hlm-field orientation="horizontal">
         <hlm-field-content>
           <label hlmFieldLabel class="cursor-pointer" [for]="id('source-files')">Source files</label>
           <hlm-field-description>Show uploaded scans and documents.</hlm-field-description>
@@ -70,7 +69,8 @@ const levels: { value: Level; label: string; hint: string }[] = [
       </hlm-field>
 
       <!-- Memos -->
-      <hlm-field orientation="horizontal" class="border-border border-t pt-5">
+      <hlm-separator />
+      <hlm-field orientation="horizontal">
         <hlm-field-content>
           <label hlmFieldLabel class="cursor-pointer" [for]="id('memos')">Memos</label>
           <hlm-field-description>Show memos that are not private.</hlm-field-description>
@@ -89,8 +89,6 @@ export class AudienceFields {
   readonly value = model.required<AudienceSettingsView>();
 
   protected readonly levels = levels;
-  protected readonly segmentedTrack = segmentedTrack;
-  protected readonly segmentedItem = segmentedItem;
   protected readonly levelHint = computed(() => levels.find((l) => l.value === this.value().level)?.hint ?? '');
 
   protected id(part: string): string {

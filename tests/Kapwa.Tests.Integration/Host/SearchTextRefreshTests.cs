@@ -42,8 +42,7 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            Assert.Equal(1, await SearchTextRefresh.RunAsync(db, ct));
-            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+            await AssertCorrectsAsync(1, db, ct);
         }
 
         // Corrected without an audit row or a new version: search text is derived, not something anyone wrote.
@@ -80,12 +79,39 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             KapwaDbContext db = scope.ServiceProvider.GetRequiredService<KapwaDbContext>();
-            Assert.Equal(2, await SearchTextRefresh.RunAsync(db, ct));
-            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+            await AssertCorrectsAsync(2, db, ct);
         }
 
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Citations" WHERE "TranscriptionSearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Joséphum\nfilium"))));
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationTranslations" WHERE "SearchText" = @text""", ct, ("text", TextNormalizer.Normalize("Son of the Fisherman"))));
+    }
+
+    [Fact]
+    public async Task A_citation_names_notes_search_text_is_made_again_from_its_notes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        TestDatabase database = await postgres.CreateMigratedDatabaseAsync();
+        TestDb testDb = new(database.ConnectionString);
+
+        // With no search text for the notes, as the migration leaves the rows that were there before the column.
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            Source source = new() { Title = "Register", SearchText = "register", CreatedAt = DateTimeOffset.UtcNow };
+            Citation citation = new() { SourceId = source.Id, CreatedAt = DateTimeOffset.UtcNow };
+            db.AddRange(
+                source,
+                citation,
+                new CitationName { CitationId = citation.Id, Notes = "Padrino, tejedor de Ávila", CreatedAt = DateTimeOffset.UtcNow },
+                new CitationName { CitationId = citation.Id, Position = 1, CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (KapwaDbContext db = database.CreateDbContext())
+        {
+            await AssertCorrectsAsync(1, db, ct);
+        }
+
+        Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "CitationNames" WHERE "NotesSearchText" = @text""", ct, ("text", "padrino, tejedor de avila")));
     }
 
     [Fact]
@@ -103,10 +129,16 @@ public class SearchTextRefreshTests(PostgresFixture postgres)
 
         await using (KapwaDbContext db = database.CreateDbContext())
         {
-            Assert.Equal(1, await SearchTextRefresh.RunAsync(db, ct));
-            Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
+            await AssertCorrectsAsync(1, db, ct);
         }
 
         Assert.Equal(1, await testDb.CountAsync("""SELECT count(*) FROM "Memos" WHERE "SearchText" = @text""", ct, ("text", "josephum son of the fisherman")));
+    }
+
+    // Runs the refresh, which corrects this many search texts and leaves none for a second run.
+    private static async Task AssertCorrectsAsync(int count, KapwaDbContext db, CancellationToken ct)
+    {
+        Assert.Equal(count, await SearchTextRefresh.RunAsync(db, ct));
+        Assert.Equal(0, await SearchTextRefresh.RunAsync(db, ct));
     }
 }

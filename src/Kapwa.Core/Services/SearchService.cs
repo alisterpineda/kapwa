@@ -427,8 +427,8 @@ public class SearchService(KapwaDbContext db, IReadProjection projection, ReadAu
                 .Take(take),
             ct);
 
-    // A live citation whose source title, one of whose names, or whose transcription or translations contain the query, as the citations list matches them, or with url
-    // one with a copy whose trimmed link equals it; ordered by source title, then citation.
+    // A live citation the query finds, as BrowseService.Matching does, or with url one with a copy whose trimmed
+    // link equals it; ordered by source title, then citation.
     private async Task<List<SearchHit>> FindCitationsAsync(string normalized, string? url, int take, CancellationToken ct)
     {
         IQueryable<Citation> found = url is not null

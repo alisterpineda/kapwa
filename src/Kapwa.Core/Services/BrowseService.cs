@@ -8,8 +8,8 @@ namespace Kapwa.Core.Services;
 // The lists the browser starts from: the citations, persons, places, sources and repositories of the tree, newest first.
 public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAudience audience, TimeProvider clock)
 {
-    // The citations a normalised query finds: those whose source title or one of whose names contains it, or whose
-    // transcription or one of whose translations does.
+    // The citations a normalised query finds: those whose source title, one of whose names or the notes of one contains it, or
+    // whose transcription or one of whose translations does.
     internal static IQueryable<Citation> Matching(KapwaDbContext db, string normalized)
     {
         IQueryable<Guid> byText = MatchingByText(db, normalized);
@@ -19,14 +19,16 @@ public class BrowseService(KapwaDbContext db, IReadProjection projection, ReadAu
             || byText.Contains(c.Id));
     }
 
-    // The IDs of the citations whose transcription or one of whose translations contains a normalised query.
+    // The IDs of the citations whose transcription, one of whose translations or the notes of one of whose names contains a
+    // normalised query.
     internal static IQueryable<Guid> MatchingByText(KapwaDbContext db, string normalized) =>
         db.Citations
             .Where(c => c.TranscriptionSearchText.Contains(normalized)
-                || db.CitationTranslations.Any(t => t.CitationId == c.Id && t.SearchText.Contains(normalized)))
+                || db.CitationTranslations.Any(t => t.CitationId == c.Id && t.SearchText.Contains(normalized))
+                || db.CitationNames.Any(n => n.CitationId == c.Id && n.NotesSearchText.Contains(normalized)))
             .Select(c => c.Id);
 
-    // The newest citations, or with a query the newest citations whose source title, one of whose names, or whose texts contain it;
+    // The newest citations, or with a query the newest of those it finds, as Matching does;
     // with a person, only those with a name linked to that person.
     public async Task<CitationListResult> CitationsAsync(Actor actor, string? query, int limit, CancellationToken ct, Guid? personId = null)
     {

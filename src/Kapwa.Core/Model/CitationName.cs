@@ -12,6 +12,8 @@ public class CitationName : TreeRecord
 
     public string? Notes { get; set; }
 
+    public string NotesSearchText { get; set; } = "";
+
     public string? Role { get; set; }
 
     public Guid? PersonId { get; set; }

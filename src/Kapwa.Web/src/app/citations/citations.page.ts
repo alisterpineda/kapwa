@@ -75,7 +75,7 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
 };
 
 /**
- * The citations in the tree as a table: searched by source title, locator or name, filtered by source,
+ * The citations in the tree as a table: searched by source title, locator, name or text, filtered by source,
  * repository, record date, unlinked names and images, sorted by any column, and paged.
  */
 @Component({
@@ -111,7 +111,7 @@ const filterConfigs: Record<CitationFilterKind, FilterChipConfig> = {
         <app-list-search
           inputId="citations-search"
           placeholder="Search citations…"
-          ariaLabel="Search citations by source title, locator or name"
+          ariaLabel="Search citations by source title, locator, name or text"
           [value]="ctrl.searchText()"
           (valueChange)="ctrl.typed($event)"
           (apply)="ctrl.applySearch()"

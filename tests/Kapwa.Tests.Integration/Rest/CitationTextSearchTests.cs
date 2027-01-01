@@ -73,6 +73,9 @@ public class CitationTextSearchTests(PostgresFixture postgres)
     private static async Task<Guid[]> AllAsync(HttpClient web, string query, CancellationToken ct) =>
         IdsOf((await WebTestClient.GetOkAsync(web, $"/api/search/all?q={Uri.EscapeDataString(query)}", ct)).GetProperty("citations"));
 
+    private static async Task<Guid[]> ListAsync(HttpClient web, string query, CancellationToken ct) =>
+        await IdsAsync(web, $"/api/citations/list?q={Uri.EscapeDataString(query)}", ct);
+
     private static async Task<Guid[]> IdsAsync(HttpClient web, string url, CancellationToken ct) =>
         IdsOf(await WebTestClient.GetOkAsync(web, url, ct));
 
@@ -122,5 +125,57 @@ public class CitationTextSearchTests(PostgresFixture postgres)
         Assert.Equal(Sorted(s.Fisherman, s.Drowned), IdsOf(answered));
         Assert.Equal(2, answered.GetProperty("total").GetInt32());
         Assert.Equal([s.Drowned], IdsOf(await WebTestClient.GetOkAsync(anonymous, "/api/citations/list?q=drowned", ct)));
+    }
+
+    [Fact]
+    public async Task A_citation_is_found_by_the_notes_on_its_names_and_a_private_one_only_by_who_reads_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Seeded s = await SeedAsync(ct);
+        await using KapwaApiFactory factory = s.Factory;
+        using HttpClient editor = s.Editor;
+        using HttpClient anonymous = s.Anonymous;
+        using HttpClient admin = s.Admin;
+        (_, User guestUser) = await TestTokens.MintAsync(factory, role: UserRole.Guest);
+        using HttpClient guest = await WebTestClient.SignedInAsync(factory, guestUser.Id);
+        (_, User writer) = await TestTokens.MintAsync(factory, role: UserRole.Editor);
+
+        Guid open = Guid.Empty;
+        Guid hidden = Guid.Empty;
+        Guid weaver = Guid.Empty;
+        await WriteAsync(async (writes, token) =>
+        {
+            Guid register = await writes.CreateSourceAsync(new("Confirmation register"), token);
+            open = await writes.CreateCitationAsync(register, new CitationValues("no. 7", null, null, null), token);
+            weaver = await writes.CreateCitationNameAsync(open, 0, "Juan Reyes", "Padrino, tejedor de Ávila", null, null, token);
+            hidden = await writes.CreateCitationAsync(register, new CitationValues("no. 8", null, null, null, IsPrivate: true), token);
+            await writes.CreateCitationNameAsync(hidden, 0, "Pedro Reyes", "Vecino de Ávila", null, null, token);
+        });
+
+        Func<HttpClient, string, CancellationToken, Task<Guid[]>>[] searches = [SearchAsync, BrowseAsync, AllAsync, ListAsync];
+        foreach (Func<HttpClient, string, CancellationToken, Task<Guid[]>> find in searches)
+        {
+            Assert.Equal(Sorted(open, hidden), await find(editor, "AVILA", ct));
+            Assert.Equal([open], await find(anonymous, "AVILA", ct));
+            Assert.Equal([open], await find(guest, "AVILA", ct));
+            Assert.Equal([hidden], await find(editor, "vecino", ct));
+            Assert.Empty(await find(anonymous, "vecino", ct));
+            Assert.Empty(await find(guest, "vecino", ct));
+            Assert.Empty(await find(editor, "carpintero", ct));
+        }
+
+        await WriteAsync((writes, token) => writes.UpdateCitationNameAsync(weaver, "Juan Reyes", "Padrino, carpintero", null, token));
+
+        foreach (Func<HttpClient, string, CancellationToken, Task<Guid[]>> find in searches)
+        {
+            Assert.Equal([open], await find(anonymous, "carpintero", ct));
+            Assert.Empty(await find(editor, "tejedor", ct));
+        }
+
+        async Task WriteAsync(Func<TreeWrites, CancellationToken, Task> write)
+        {
+            await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+            await TestWrites.RunAsync(scope.ServiceProvider, new Actor(writer.Id, writer.UserName!, "test"), write, ct);
+        }
     }
 }

@@ -38,6 +38,9 @@ public static class SearchTextRefresh
             db.CitationNames, n => new Stored(n.Id, n.SearchText, n.NameAsWritten, null), s => TextNormalizer.Normalize(s.Text ?? ""),
             (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(n => n.SearchText, text), ct), ct);
         corrected += await RefreshAsync(
+            db.CitationNames, n => new Stored(n.Id, n.NotesSearchText, n.Notes, null), s => TextNormalizer.Normalize(s.Text ?? ""),
+            (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(n => n.NotesSearchText, text), ct), ct);
+        corrected += await RefreshAsync(
             db.Citations, c => new Stored(c.Id, c.TranscriptionSearchText, c.Transcription, null), s => TextNormalizer.Normalize(s.Text ?? ""),
             (rows, text) => rows.ExecuteUpdateAsync(u => u.SetProperty(c => c.TranscriptionSearchText, text), ct), ct);
         corrected += await RefreshAsync(

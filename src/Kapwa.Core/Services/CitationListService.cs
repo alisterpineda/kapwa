@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kapwa.Core.Services;
 
-// The citations list: every live citation, searched by source title, locator, names or text, filtered, sorted and
-// paged in the database. What an audience may not read is left out by the context's filters.
+// The citations list: every live citation, searched, filtered, sorted and paged in the database. What an
+// audience may not read is left out by the context's filters.
 public class CitationListService(KapwaDbContext db, ReadAudience audience)
 {
     private const string SearchFacet = "q";
@@ -227,7 +227,7 @@ public class CitationListService(KapwaDbContext db, ReadAudience audience)
             };
     }
 
-    // Matches source title, locator, any citation name, or the transcription or a translation.
+    // Matches what BrowseService.Matching does, and the locator.
     private Expression<Func<Row, bool>> Found(string normalized, string like)
     {
         IQueryable<Guid> byText = BrowseService.MatchingByText(db, normalized);

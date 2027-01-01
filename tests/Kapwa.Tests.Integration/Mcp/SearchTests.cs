@@ -178,6 +178,39 @@ public class SearchTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Search_finds_a_citation_by_the_notes_on_its_names()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+
+        async Task<Guid> LoadAsync(string locator, string notes) =>
+            (await McpTestClient.CallOkAsync(
+                client,
+                "add_citation",
+                $$$"""
+                {
+                  "source": {"title": "Confirmation register"},
+                  "citation": {"locator": "{{{locator}}}"},
+                  "names": [{"ref": "a", "nameAsWritten": "Juan Reyes", "notes": "{{{notes}}}"}]
+                }
+                """,
+                ct)).GetProperty("citationId").GetGuid();
+
+        Guid weaver = await LoadAsync("no. 1", "Padrino, tejedor de Ávila");
+        await LoadAsync("no. 2", "Padrino, carpintero");
+
+        JsonElement found = await McpTestClient.SearchAsync(client, """{"kind": "citation", "query": "TEJEDOR DE AVILA"}""", ct);
+        Assert.Equal(weaver, Assert.Single(found.GetProperty("results").EnumerateArray()).GetProperty("id").GetGuid());
+
+        // A note may mention anyone, so it finds its citation and never a person.
+        JsonElement persons = await McpTestClient.SearchAsync(client, """{"kind": "person", "query": "tejedor"}""", ct);
+        Assert.Empty(persons.GetProperty("results").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Search_finds_a_person_by_a_spelling_on_a_linked_citation_name_and_says_which()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

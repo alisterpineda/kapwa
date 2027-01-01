@@ -63,10 +63,10 @@ interface OptionGroup {
 
 /**
  * Chooses the citations a fact or tie is cited by, starting from those its `links` cite. Before anything is typed it
- * offers the citations that name the first of `people` and the newest citations; typing searches by source title or by
- * a name a citation writes, and offers a new citation in each source whose title matches; the last row makes a new
- * citation in a source still to be chosen. The list floats over the page, so a dialog it opens in
- * does not grow or clip it. A chosen citation that does not name one of `people` says so and offers to add them to it.
+ * offers the citations that name the first of `people` and the newest citations; typing searches by source title,
+ * the names a citation writes, their notes or its texts, and offers a new citation in each source whose title matches;
+ * the last row makes a new citation in a source still to be chosen. The list floats over the page, so a dialog it opens
+ * in does not grow or clip it. A chosen citation that does not name one of `people` says so and offers to add them to it.
  * It sends no write of the fact or tie; the dialog around it asks for `value()`, or for `changes()` to the links it
  * started from, when the user saves. Adding a person to a citation and making a new citation are saved at once, and
  * `wrote` says so.

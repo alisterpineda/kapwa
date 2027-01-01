@@ -460,11 +460,10 @@ public partial class TreeWrites
             CreatedAt = clock.GetUtcNow(),
             CitationId = citationId,
             Position = position,
-            Notes = notes,
             Role = role,
             PersonId = personId,
         };
-        SetCitationNameSpelling(citationName, nameAsWritten);
+        SetCitationNameTexts(citationName, nameAsWritten, notes);
         db.CitationNames.Add(citationName);
         await db.SaveChangesAsync(ct);
         return citationName.Id;
@@ -478,8 +477,7 @@ public partial class TreeWrites
         CheckOptionalMember(role, Vocabulary.CitationNameRoles, "invalid_value", "The citation name role");
 
         CitationName citationName = await LoadAsync<CitationName>(citationNameId, ct);
-        SetCitationNameSpelling(citationName, nameAsWritten);
-        citationName.Notes = notes;
+        SetCitationNameTexts(citationName, nameAsWritten, notes);
         citationName.Role = role;
         MarkUpdated(citationName);
         await db.SaveChangesAsync(ct);
@@ -579,10 +577,12 @@ public partial class TreeWrites
         return media.Id;
     }
 
-    private static void SetCitationNameSpelling(CitationName citationName, string? nameAsWritten)
+    private static void SetCitationNameTexts(CitationName citationName, string? nameAsWritten, string? notes)
     {
         citationName.NameAsWritten = nameAsWritten;
         citationName.SearchText = TextNormalizer.Normalize(nameAsWritten ?? "");
+        citationName.Notes = notes;
+        citationName.NotesSearchText = TextNormalizer.Normalize(notes ?? "");
     }
 
     private static void SetSource(Source source, SourceValues values)

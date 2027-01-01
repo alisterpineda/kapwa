@@ -206,7 +206,7 @@ builder.Services
 
 WebApplication app = builder.Build();
 
-ToolOutputSchema.LeaveNullsOptional(app.Services.GetServices<McpServerTool>());
+ToolSchemas.Correct(app.Services.GetServices<McpServerTool>());
 
 app.Logger.LogInformation("Kapwa {Version} is starting.", BuildVersion.Current);
 

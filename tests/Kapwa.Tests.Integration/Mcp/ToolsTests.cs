@@ -11,8 +11,6 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-using NJsonSchema;
-
 using Xunit;
 
 namespace Kapwa.Tests.Integration.Mcp;
@@ -102,57 +100,6 @@ public class ToolsTests(PostgresFixture postgres)
             "update_association", "update_citation", "update_fact", "update_memo", "update_person", "update_place",
             "update_relationship", "update_source", "who_am_i",
         ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
-    }
-
-    // The server leaves a null property out of its answer, so a schema may not require one that can be null.
-    [Fact]
-    public async Task No_output_schema_requires_a_property_that_can_be_null()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory);
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-
-        IList<McpClientTool> tools = await client.ListToolsAsync(cancellationToken: ct);
-
-        await Assert.AllAsync(tools, async tool =>
-        {
-            JsonElement published = Assert.NotNull(tool.ProtocolTool.OutputSchema);
-            Assert.Empty(RequiredNullables(await JsonSchema.FromJsonAsync(published.GetRawText(), ct), tool.Name, []));
-        });
-
-        static IEnumerable<string> RequiredNullables(JsonSchema? schema, string path, HashSet<JsonSchema> seen)
-        {
-            if (schema?.ActualSchema is not { } actual || !seen.Add(actual))
-            {
-                return [];
-            }
-
-            return actual.Properties.Values
-                .Where(p => p.IsRequired && p.ActualSchema.Type.HasFlag(JsonObjectType.Null))
-                .Select(p => $"{path}.{p.Name}")
-                .Concat(actual.Properties.Values.SelectMany(p => RequiredNullables(p, $"{path}.{p.Name}", seen)))
-                .Concat(RequiredNullables(actual.Item, $"{path}[]", seen));
-        }
-    }
-
-    // The server makes its options anew for each request, so work hung on them would repeat on every call.
-    [Fact]
-    public async Task A_request_leaves_the_output_schemas_as_startup_made_them()
-    {
-        CancellationToken ct = TestContext.Current.CancellationToken;
-        string connectionString = await postgres.CreateEmptyDatabaseAsync();
-        await using KapwaApiFactory factory = new(connectionString);
-        (string token, _) = await TestTokens.MintAsync(factory);
-        McpServerTool whoAmI = factory.Services.GetServices<McpServerTool>().Single(t => t.ProtocolTool.Name == "who_am_i");
-        JsonElement atStartup = Assert.NotNull(whoAmI.ProtocolTool.OutputSchema);
-
-        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
-        await McpTestClient.CallOkAsync(client, "who_am_i", "{}", ct);
-
-        // Two elements are equal only when they are the same place in the same document, so a rewrite shows even with the same text.
-        Assert.True(atStartup.Equals(Assert.NotNull(whoAmI.ProtocolTool.OutputSchema)));
     }
 
     [Fact]

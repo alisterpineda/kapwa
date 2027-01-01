@@ -1,6 +1,6 @@
 import { joinedList } from '../core/labels';
 import { KinshipConnectionView, KinshipLinkView, KinshipStepView, KinshipView, TreePersonView } from '../core/models';
-import { PathLink, PathRow, kinLine, kinReason, kinTitle, layPath, pathStops, wayLabels } from './kinship-lines';
+import { PathLink, PathRow, kinLine, kinReason, kinTitle, layPath, matchReason, pathStops, wayLabels } from './kinship-lines';
 
 const people: Record<string, [name: string, sex: string]> = {
   edmund: ['Edmund Whitlock', 'male'],
@@ -19,7 +19,7 @@ function person(personId: string): TreePersonView {
 }
 
 function link(parentPersonId: string, more: Partial<KinshipLinkView> = {}): KinshipLinkView {
-  return { relationshipId: `r-${parentPersonId}`, parentPersonId, relationshipType: 'birth', status: null, unsourced: false, ...more };
+  return { relationshipId: `r-${parentPersonId}`, parentPersonId, relationshipType: 'birth', status: null, unsourced: false, possibleMatchIds: [], ...more };
 }
 
 function step(personId: string, ...links: KinshipLinkView[]): KinshipStepView {
@@ -28,14 +28,14 @@ function step(personId: string, ...links: KinshipLinkView[]): KinshipStepView {
 
 /** The view of one connection between `personId` and `otherPersonId`, and the connection. */
 function related(personId: string, otherPersonId: string, connection: Partial<KinshipConnectionView>): [KinshipView, KinshipConnectionView] {
-  const full: KinshipConnectionView = { kin: '', ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, ...connection };
-  return [{ personId, otherPersonId, people: Object.keys(people).map(person), connections: [full], couples: [], more: 0 }, full];
+  const full: KinshipConnectionView = { kin: '', ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, possibleMatchIds: [], alternativeMatchIds: [], ...connection };
+  return [{ personId, otherPersonId, people: Object.keys(people).map(person), connections: [full], couples: [], possibleMatches: [], more: 0 }, full];
 }
 
 const path = (...of: Parameters<typeof related>) => layPath(...related(...of));
 
 /** The words of a link's marks, one that warns with an exclamation mark. */
-const marks = (link: PathLink) => link.marks.map((m) => m.text + (m.kind === 'challenged' ? '!' : ''));
+const marks = (link: PathLink) => link.marks.map((m) => m.text + (m.kind === 'challenged' ? '!' : m.kind === 'possible' ? '?' : ''));
 /** Each row as the word and its marks, then whom it leads to. */
 const read = (rows: PathRow[]) => rows.map((r) => [[r.word, ...marks(r)].join(' · '), r.person.personId]);
 
@@ -49,7 +49,7 @@ const greatUnclesWife: Partial<KinshipConnectionView> = {
     step('nora', link('anne', { unsourced: true })),
   ],
   toOther: [step('arthur', link('edmund'), link('clara'))],
-  couple: { side: 'other', partnerPersonId: 'arthur', relation: 'spouse', ended: false, unsourced: false, children: [] },
+  couple: { side: 'other', partnerPersonId: 'arthur', relation: 'spouse', ended: false, unsourced: false, children: [], possibleMatchIds: [] },
   kinOf: { edmund: 'great-grandfather', clara: 'great-grandmother', rose: 'grandmother', anne: 'mother', arthur: 'great-uncle' },
 };
 
@@ -63,6 +63,7 @@ const coParents: Partial<KinshipConnectionView> = {
     ended: false,
     unsourced: false,
     children: [step('tom', link('mabel', { unsourced: true }), link('nora', { relationshipType: 'adopted' }))],
+    possibleMatchIds: [],
   },
   kinOf: { tom: 'adopted son' },
 };
@@ -70,7 +71,7 @@ const coParents: Partial<KinshipConnectionView> = {
 /** Nora's great-uncle Arthur and Mabel, who are the parents of Tom. */
 const greatUnclesCoParent: Partial<KinshipConnectionView> = {
   ...greatUnclesWife,
-  couple: { side: 'other', partnerPersonId: 'arthur', relation: 'co_parent', ended: false, unsourced: false, children: [step('tom', link('arthur'), link('mabel', { unsourced: true }))] },
+  couple: { side: 'other', partnerPersonId: 'arthur', relation: 'co_parent', ended: false, unsourced: false, children: [step('tom', link('arthur'), link('mabel', { unsourced: true }))], possibleMatchIds: [] },
 };
 
 /** `coParents`, with Rose as their younger child. */
@@ -138,7 +139,7 @@ describe('layPath', () => {
   it('marks an ended couple as former', () => {
     const { toPerson } = path('nora', 'arthur', {
       ancestorIds: ['arthur'],
-      couple: { side: 'person', partnerPersonId: 'arthur', relation: 'spouse', ended: true, unsourced: true, children: [] },
+      couple: { side: 'person', partnerPersonId: 'arthur', relation: 'spouse', ended: true, unsourced: true, children: [], possibleMatchIds: [] },
     });
 
     expect(read(toPerson)).toEqual([['former wife', 'nora']]);
@@ -181,7 +182,7 @@ describe('pathStops', () => {
   });
 
   it('makes one stop of a couple, whichever of the two compared is in it', () => {
-    const couple = { side: 'person' as const, partnerPersonId: 'arthur', relation: 'spouse' as const, ended: true, unsourced: true, children: [] };
+    const couple = { side: 'person' as const, partnerPersonId: 'arthur', relation: 'spouse' as const, ended: true, unsourced: true, children: [], possibleMatchIds: [] };
 
     expect(walk('nora', 'arthur', { ancestorIds: ['arthur'], couple })).toEqual([['nora former wife of arthur', null]]);
     expect(walk('nora', 'edmund', { ancestorIds: ['edmund'], toPerson: [step('arthur', link('edmund'))], couple })).toEqual([
@@ -247,7 +248,7 @@ describe('kinReason', () => {
     ['a child of both', coParents, null],
     [
       'a couple of the two',
-      { ancestorIds: ['mabel'], couple: { side: 'person', partnerPersonId: 'mabel', relation: 'partner', ended: false, unsourced: false, children: [] } },
+      { ancestorIds: ['mabel'], couple: { side: 'person', partnerPersonId: 'mabel', relation: 'partner', ended: false, unsourced: false, children: [], possibleMatchIds: [] } },
       null,
     ],
     ['a parent', { ancestorIds: ['mabel'], toPerson: [step('nora', link('mabel'))] }, null],
@@ -296,6 +297,126 @@ describe('kinLine and wayLabels', () => {
       'through Rose Whitlock, to Edmund Whitlock',
       'through Arthur Whitlock, to Edmund Whitlock',
       'through Clara Whitlock',
+    ]);
+  });
+});
+
+describe('a way that rests on a possible match', () => {
+  /** Anne may be Rose, who is Mabel's daughter, so Nora may be Mabel's granddaughter. */
+  const throughRose: Partial<KinshipConnectionView> = {
+    kin: 'grandmother',
+    ancestorIds: ['mabel'],
+    toPerson: [step('anne', link('mabel', { possibleMatchIds: ['m1'] })), step('nora', link('anne'))],
+    kinOf: { anne: 'mother' },
+    possibleMatchIds: ['m1'],
+  };
+  const possibleMatches = [
+    { possibleMatchId: 'm1', personId: 'anne', otherPersonId: 'rose' },
+    { possibleMatchId: 'm2', personId: 'tom', otherPersonId: 'arthur' },
+    { possibleMatchId: 'm3', personId: 'edmund', otherPersonId: 'clara' },
+  ];
+  const viewWith = (...connections: Partial<KinshipConnectionView>[]): KinshipView => ({
+    ...related('nora', 'mabel', {})[0],
+    connections: connections.map((connection) => related('nora', 'mabel', connection)[1]),
+    possibleMatches,
+  });
+  const byRecord: Partial<KinshipConnectionView> = { kin: 'second cousin', kinOf: { edmund: 'great-grandfather' } };
+
+  it('says possibly for a way that rests on a match and for who is beyond it, and words the title by the others', () => {
+    const view = viewWith(byRecord, throughRose);
+    const [settled, possible] = view.connections;
+    const line = (personId: string, connection?: KinshipConnectionView) => kinLine(view, person(personId), connection).kin;
+
+    expect(wayLabels(view).map((l) => l.kin)).toEqual(['Second cousin', 'Possibly grandmother']);
+    expect([line('mabel'), line('mabel', possible), line('anne'), line('edmund'), line('nora')]).toEqual([
+      'Second cousin',
+      'Possibly grandmother',
+      'Mother',
+      'Great-grandfather',
+      null,
+    ]);
+    expect(kinTitle(view)).toEqual({ start: "Mabel Whitlock is Nora Ellis's", kin: ['second cousin'] });
+    expect(kinTitle(viewWith(throughRose))).toEqual({ start: "Mabel Whitlock is possibly Nora Ellis's", kin: ['grandmother'] });
+    expect(matchReason(view, settled)).toBeNull();
+    expect(matchReason(view, possible)).toBe('Only if Anne Ellis and Rose Whitlock are the same person, which is not settled.');
+    expect(matchReason(view, { ...possible, possibleMatchIds: ['m1', 'm2'] })).toBe(
+      'Only if Anne Ellis and Rose Whitlock are the same person and Tom Ellis and Arthur Whitlock are the same person, which is not settled.',
+    );
+    expect(matchReason(view, { ...possible, possibleMatchIds: ['m1', 'm2'], alternativeMatchIds: ['m1', 'm2'] })).toBe(
+      'Only if the people of at least one of these pairs are the same person, which is not settled: Anne Ellis and Rose Whitlock; Tom Ellis and Arthur Whitlock.',
+    );
+    expect(matchReason(view, { ...possible, possibleMatchIds: ['m1', 'm2', 'm3'], alternativeMatchIds: ['m2', 'm3'] })).toBe(
+      'Only if Anne Ellis and Rose Whitlock are the same person, and so are the people of at least one of these pairs, which is not settled: Tom Ellis and Arthur Whitlock; Edmund Whitlock and Clara Whitlock.',
+    );
+  });
+
+  /** Who reads "Possibly" on a connection, of everyone it says something of. */
+  const doubtful = (connection: Partial<KinshipConnectionView>, personId = 'nora', otherPersonId = 'mabel') => {
+    const [view, full] = related(personId, otherPersonId, { ...connection, possibleMatchIds: ['m1'] });
+    return view.people
+      .filter((p) => kinLine(view, p, full).kin?.startsWith('Possibly'))
+      .map((p) => p.personId)
+      .sort();
+  };
+  const possible = { possibleMatchIds: ['m1'] };
+  const everyone = { edmund: 'grandfather', clara: 'grandmother', rose: 'aunt', arthur: 'husband', anne: 'mother', tom: 'son' };
+
+  it('says possibly of those beyond the match alone, whichever side it is on', () => {
+    // Anne is Nora's mother and Edmund Anne's father by record; Clara is her mother by the match.
+    const toPerson = [step('anne', link('edmund'), link('clara', possible)), step('nora', link('anne'))];
+    const way = { kin: 'first cousin', ancestorIds: ['edmund', 'clara'], toPerson, toOther: [step('rose', link('edmund'), link('clara')), step('mabel', link('rose'))], kinOf: everyone };
+    expect(doubtful(way)).toEqual(['clara', 'mabel', 'rose']);
+
+    // Only the link from Rose to her child rests on it.
+    const settled = [step('anne', link('edmund')), step('nora', link('anne'))];
+    expect(doubtful({ ...way, ancestorIds: ['edmund'], toPerson: settled, toOther: [step('rose', link('edmund')), step('mabel', link('rose', possible))] })).toEqual(['mabel']);
+    expect(doubtful({ ...way, ancestorIds: ['edmund'], toPerson: settled, toOther: [step('rose', link('edmund', possible)), step('mabel', link('rose'))] })).toEqual(['mabel', 'rose']);
+
+    // A direct line down from Nora.
+    expect(doubtful({ kin: 'granddaughter', ancestorIds: ['nora'], toOther: [step('tom', link('nora')), step('mabel', link('tom', possible))], kinOf: everyone })).toEqual(['mabel']);
+  });
+
+  it('says possibly of those beyond a couple or a shared child that rests on the match', () => {
+    const couple = { side: 'person' as const, partnerPersonId: 'arthur', relation: 'spouse' as const, ended: false, unsourced: false, children: [], possibleMatchIds: [] };
+    const inLaw = { kin: 'mother-in-law', ancestorIds: ['mabel'], toPerson: [step('arthur', link('mabel', possible))], kinOf: everyone };
+    expect(doubtful({ ...inLaw, couple })).toEqual(['mabel']);
+    expect(doubtful({ ...inLaw, toPerson: [step('arthur', link('mabel'))], couple: { ...couple, ...possible } })).toEqual(['arthur', 'mabel']);
+
+    const shared = (...children: KinshipStepView[]) => ({ ...inLaw, couple: { ...couple, relation: 'co_parent' as const, children } });
+    expect(doubtful(shared(step('tom', link('nora'), link('arthur'))))).toEqual(['mabel']);
+    expect(doubtful(shared(step('tom', link('nora'), link('arthur', possible))))).toEqual(['arthur', 'mabel']);
+    expect(doubtful(shared(step('tom', link('nora', possible), link('arthur'))))).toEqual(['arthur', 'mabel', 'tom']);
+    // Rose is a child of both by record.
+    expect(doubtful(shared(step('tom', link('nora'), link('arthur', possible)), step('rose', link('nora'), link('arthur'))))).toEqual(['mabel']);
+
+    // The couple at the other end, whose child is Nora's relative through Arthur.
+    const atOther = { kin: 'co-parent', ancestorIds: ['edmund'], toPerson: [step('nora', link('edmund'))], toOther: [step('arthur', link('edmund'))], kinOf: everyone };
+    const child = (...links: KinshipLinkView[]) => ({ ...couple, side: 'other' as const, relation: 'co_parent' as const, children: [step('tom', ...links)] });
+    expect(doubtful({ ...atOther, couple: child(link('arthur'), link('mabel', possible)) })).toEqual(['mabel']);
+    expect(doubtful({ ...atOther, couple: child(link('arthur', possible), link('mabel')) })).toEqual(['mabel', 'tom']);
+  });
+
+  it('words the title of two people who may have children together', () => {
+    const possible = { possibleMatchIds: ['m1'] };
+    expect(kinTitle(viewWith({ ...coParents, ...possible }))).toEqual({ start: 'Nora Ellis and Mabel Whitlock are possibly Tom Ellis\'s', kin: ['parents'] });
+    expect(kinTitle(viewWith({ ...coParentsOfTwo, ...possible }))).toEqual({
+      start: 'Nora Ellis and Mabel Whitlock possibly have',
+      kin: ['2 children together'],
+    });
+    // A co-parent by record keeps their own words beside a way that rests on a match.
+    expect(kinTitle(viewWith(coParents, throughRose))).toEqual({ start: "Nora Ellis and Mabel Whitlock are Tom Ellis's", kin: ['parents'] });
+  });
+
+  it('marks and dashes the link that names the other person of the match', () => {
+    const { toPerson } = layPath(viewWith(throughRose), viewWith(throughRose).connections[0]);
+
+    expect(read(toPerson)).toEqual([
+      ['daughter · Possible match?', 'anne'],
+      ['daughter', 'nora'],
+    ]);
+    expect(toPerson.map((r) => [r.dashed, r.challenged])).toEqual([
+      [true, false],
+      [false, false],
     ]);
   });
 });

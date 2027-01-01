@@ -11,12 +11,12 @@ import { ApiService } from '../core/api.service';
 import { listSeparator } from '../core/labels';
 import { LoadFailed } from '../core/load-failed';
 import { MissingRecord } from '../core/missing-record';
-import { KinshipView, PersonView, SearchHit, TreePersonView } from '../core/models';
+import { KinshipConnectionView, KinshipView, PersonView, SearchHit, TreePersonView } from '../core/models';
 import { Loaded, Pair, failedLoad, loadMergeableByRoute, loadOn, namePageWhenLoaded, pairInAddress, readyValue } from '../core/route-load';
 import { serverCode } from '../core/server-message';
 import { SessionService } from '../core/session.service';
 import { KinBox } from './kin-box';
-import { kinReason, kinTitle, nameIn, wayLabels } from './kinship-lines';
+import { kinReason, kinTitle, matchReason, mayBeSame, nameIn, restsOnMatch, sameReason, wayLabels } from './kinship-lines';
 import { KinshipChart } from './kinship-chart';
 import { KinshipPath } from './kinship-path';
 import { lifeOf, personName, personOfHit } from './person-lines';
@@ -28,6 +28,11 @@ type Comparison = { status: 'none' } | Loaded<KinshipView>;
 /** Whether the server found the two compared to be one person, as after a merge. */
 function isSamePerson(error: unknown): boolean {
   return serverCode(error) === 'invalid_value';
+}
+
+/** Why one way holds: what the title leaves out, and which people have to be the same. */
+function wayReasons(view: KinshipView, connection: KinshipConnectionView): string[] {
+  return [kinReason(view, connection), matchReason(view, connection)].filter((reason) => reason !== null);
 }
 
 /** A person as a slot shows them, from their own page's read. */
@@ -105,10 +110,10 @@ function pictured(person: PersonView): TreePersonView {
                       @if (answer.title; as title) {
                         {{ title.start }} @for (kin of title.kin; track kin) {{{ separator($index, $count) }}<span class="text-primary">{{ kin }}</span>}
                       } @else {
-                        No relationship found in the tree
+                        {{ answer.same ? 'Possibly the same person' : 'No relationship found in the tree' }}
                       }
                     </h1>
-                    @if (answer.reason; as reason) {
+                    @for (reason of answer.titleReasons; track reason) {
                       <p class="reason text-sm text-muted-foreground wrap-anywhere">{{ reason }}</p>
                     }
                   </div>
@@ -138,7 +143,7 @@ function pictured(person: PersonView): TreePersonView {
                           @if (answer.ways.length > 1) {
                             <div class="space-y-1 wrap-anywhere">
                               <h2 class="text-sm font-medium">{{ answer.ways[$index].kin }}@if (answer.ways[$index].through; as through) {<span class="font-normal text-muted-foreground">{{ ' ' + through }}</span>}</h2>
-                              @if (answer.reasons[$index]; as reason) {
+                              @for (reason of answer.wayReasons[$index]; track reason) {
                                 <p class="text-sm text-muted-foreground">{{ reason }}</p>
                               }
                             </div>
@@ -213,7 +218,7 @@ export class RelationshipPage {
   /** The way picked out on the chart, by its place in the answer; null while all show alike, as at first. */
   protected readonly way = linkedSignal<Comparison, number | null>({ source: this.comparison, computation: () => null });
 
-  /** What an answer shows: the title, why it is so, and a label for each way. */
+  /** What an answer shows: the title, why it is so, and a label and the reasons for each way. */
   protected readonly answer = computed(() => {
     const comparison = this.comparison();
     if (comparison.status !== 'ready') {
@@ -223,9 +228,10 @@ export class RelationshipPage {
     return {
       view,
       title: view.connections.length > 0 ? kinTitle(view) : null,
-      reason: this.reason(view),
+      same: mayBeSame(view),
+      titleReasons: this.titleReasons(view),
       ways: wayLabels(view),
-      reasons: view.connections.map((connection) => kinReason(view, connection)),
+      wayReasons: view.connections.map((connection) => wayReasons(view, connection)),
     };
   });
 
@@ -259,17 +265,28 @@ export class RelationshipPage {
     this.way.set(way ?? null);
   }
 
-  /** The line under the title: why the way picked out, or the only one, holds, or else how many ways there are. */
-  private reason(view: KinshipView): string | null {
-    const { connections, more } = view;
-    if (connections.length === 0) {
-      return `Nothing recorded links ${nameIn(view, view.personId)} and ${nameIn(view, view.otherPersonId)} by a shared ancestor or through one couple.`;
+  /**
+   * The lines under the title: why the way picked out, or the only one, holds, or else how many ways there are, and whether
+   * the two may be the same person.
+   */
+  private titleReasons(view: KinshipView): string[] {
+    const same = sameReason(view);
+    if (view.connections.length === 0) {
+      return [same ?? this.noneReason(view)];
     }
-    const picked = connections.length === 1 ? 0 : this.way();
-    if (picked !== null) {
-      return kinReason(view, connections[picked]);
-    }
-    return `They are related in ${connections.length + more} ways${more > 0 ? `, of which the closest ${connections.length} show` : ''}.`;
+    const picked = view.connections.length === 1 ? 0 : this.way();
+    const reasons = picked === null ? [this.countReason(view)] : wayReasons(view, view.connections[picked]);
+    return same ? [...reasons, same] : reasons;
+  }
+
+  private noneReason(view: KinshipView): string {
+    return `Nothing recorded links ${nameIn(view, view.personId)} and ${nameIn(view, view.otherPersonId)} by a shared ancestor or through one couple.`;
+  }
+
+  private countReason({ connections, more }: KinshipView): string {
+    const possible = connections.filter(restsOnMatch).length;
+    const shown = more > 0 ? `, of which the closest ${connections.length} show` : '';
+    return `They are related in ${connections.length + more} ways${shown}${possible > 0 ? `, ${possible} of them only if two people are the same` : ''}.`;
   }
 
   private learn(people: TreePersonView[]): void {

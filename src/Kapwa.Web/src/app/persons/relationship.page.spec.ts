@@ -29,6 +29,7 @@ function kinship(personId: string, otherPersonId: string, kin: string | null): K
     people: [related(personId, names[personId]), related(otherPersonId, names[otherPersonId])],
     connections: kin ? [way(kin)] : [],
     couples: [],
+    possibleMatches: [],
     more: 0,
   };
 }
@@ -47,18 +48,18 @@ const family: Record<string, string> = {
 function step(personId: string, ...parents: string[]): KinshipStepView {
   return {
     personId,
-    links: parents.map((p) => ({ relationshipId: `${p}-${personId}`, parentPersonId: p, relationshipType: 'birth', status: null, unsourced: false })),
+    links: parents.map((p) => ({ relationshipId: `${p}-${personId}`, parentPersonId: p, relationshipType: 'birth', status: null, unsourced: false, possibleMatchIds: [] })),
   };
 }
 
 function way(kin: string, more: Partial<KinshipConnectionView> = {}): KinshipConnectionView {
-  return { kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, ...more };
+  return { kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, possibleMatchIds: [], alternativeMatchIds: [], ...more };
 }
 
 /** The answer for p1 and p2 with these connections, everyone in the family named. */
 function ways(connections: KinshipConnectionView[], more = 0): KinshipView {
   const people = Object.entries(family).map(([id, name]) => related(id, name));
-  return { personId: 'p1', otherPersonId: 'p2', people, connections, couples: [], more };
+  return { personId: 'p1', otherPersonId: 'p2', people, connections, couples: [], possibleMatches: [], more };
 }
 
 describe('RelationshipPage', () => {
@@ -323,7 +324,7 @@ describe('RelationshipPage', () => {
           ancestorIds: ['e1', 'e2'],
           toPerson: [step('c2', 'e1', 'e2'), step('p1', 'c2')],
           toOther: [challenged],
-          couple: { side: 'other', partnerPersonId: 'a1', relation: 'spouse', ended: false, unsourced: false, children: [] },
+          couple: { side: 'other', partnerPersonId: 'a1', relation: 'spouse', ended: false, unsourced: false, children: [], possibleMatchIds: [] },
           kinOf: { e1: 'grandfather', e2: 'grandmother', c2: 'mother', a1: 'uncle' },
         }),
         way('second cousin', {
@@ -388,6 +389,64 @@ describe('RelationshipPage', () => {
     expect(sections.map((section) => section.querySelector('p')?.textContent ?? null)).toEqual([null, "Through Rose Hale, Nora Ellis's daughter."]);
   });
 
+  it('says which two people a way depends on', async () => {
+    const reasons = (within: Element = root()) => Array.from(within.querySelectorAll('.reason'), textOf);
+    const possible = step('c2', 'p2');
+    possible.links[0].possibleMatchIds = ['m1'];
+    const possibly = way('grandmother', { ancestorIds: ['p2'], toPerson: [possible, step('p1', 'c2')], kinOf: { c2: 'mother' }, possibleMatchIds: ['m1'] });
+    const possibleMatches = [{ possibleMatchId: 'm1', personId: 'c2', otherPersonId: 'c1' }];
+    const only = 'Only if Anne Ellis and Rose Hale are the same person, which is not settled.';
+    await compare({
+      ...ways([way('sister', { ancestorIds: ['e1'], toPerson: [step('p1', 'e1')], toOther: [step('p2', 'e1')], shared: { toPerson: 'parent', toOther: 'parent' } }), possibly]),
+      possibleMatches,
+    });
+
+    expect(heading()).toBe("Mabel Whitlock is Nora Ellis's sister");
+    expect(reasons()[0]).toBe('They are related in 2 ways, 1 of them only if two people are the same.');
+    const options = Array.from(root().querySelectorAll<HTMLButtonElement>('.ways button'));
+    expect(options.map(textOf)).toEqual(['Sister through Edmund Whitlock', 'Possibly grandmother through Anne Ellis']);
+    expect(Array.from(root().querySelectorAll('app-kinship-chart .note'), textOf)).toEqual(['Possible match']);
+    const sections = Array.from(root().querySelectorAll('.kinship-steps section'));
+    expect(sections.map((section) => Array.from(section.querySelectorAll('h2 ~ p'), textOf))).toEqual([
+      ['They share a parent: Edmund Whitlock.'],
+      ["Through Anne Ellis, Nora Ellis's mother.", only],
+    ]);
+
+    options[1].click();
+    await draw();
+    expect(reasons()).toEqual(["Through Anne Ellis, Nora Ellis's mother.", only]);
+
+    swapButton().click();
+    (await pendingRequest(http, '/api/persons/p2')).flush(mabel);
+    await draw();
+    (await kinshipRequest()).flush({ ...ways([possibly]), personId: 'p2', otherPersonId: 'p1', possibleMatches });
+    await draw();
+    expect(heading()).toBe("Nora Ellis is possibly Mabel Whitlock's grandmother");
+    expect(reasons()).toContain(only);
+  });
+
+  it('says that the two may be the same person', async () => {
+    const reasons = () => Array.from(root().querySelectorAll('.reason'), textOf);
+    const possibleMatches = [{ possibleMatchId: 'm1', personId: 'p1', otherPersonId: 'p2' }];
+    await compare({ ...ways([]), possibleMatches });
+
+    expect(heading()).toBe('Possibly the same person');
+    expect(reasons()).toEqual(['They are recorded as people who may be one.']);
+    expect(textOf(root())).not.toContain('Nothing recorded links');
+    expect(root().querySelector('app-kinship-chart')).toBeNull();
+
+    swapButton().click();
+    (await pendingRequest(http, '/api/persons/p2')).flush(mabel);
+    await draw();
+    (await kinshipRequest()).flush({
+      ...ways([way('sister', { ancestorIds: ['e1'], toPerson: [step('p2', 'e1')], toOther: [step('p1', 'e1')], shared: { toPerson: 'parent', toOther: 'parent' } })]),
+      personId: 'p2', otherPersonId: 'p1', possibleMatches,
+    });
+    await draw();
+    expect(heading()).toBe("Nora Ellis is Mabel Whitlock's sister");
+    expect(reasons()).toEqual(['They share a parent: Edmund Whitlock.', 'They are recorded as people who may be one.']);
+  });
+
   it('puts a band behind two people on a phone only when they are recorded as a couple', async () => {
     const sisters = ways([way('sister', { ancestorIds: ['e1', 'e2'], toPerson: [step('p1', 'e1', 'e2')], toOther: [step('p2', 'e1', 'e2')] })]);
     await compare(sisters);
@@ -407,7 +466,7 @@ describe('RelationshipPage', () => {
     [3, 'Nora Ellis and Mabel Whitlock have 3 children together'],
   ])('draws %i shared children with both parents', async (count, title) => {
     const children = ['c2', 'c1', 'a1'].slice(0, count).map((id) => step(id, 'p1', 'p2'));
-    const couple = { side: 'person' as const, partnerPersonId: 'p2', relation: 'co_parent' as const, ended: false, unsourced: false, children };
+    const couple = { side: 'person' as const, partnerPersonId: 'p2', relation: 'co_parent' as const, ended: false, unsourced: false, children, possibleMatchIds: [] };
     await compare(ways([way('co-parent', { ancestorIds: ['p2'], couple })]));
 
     expect(heading()).toBe(title);

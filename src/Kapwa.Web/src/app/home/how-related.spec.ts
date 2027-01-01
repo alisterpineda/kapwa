@@ -53,7 +53,9 @@ describe('HowRelatedWidget', () => {
     await pick(name);
   }
 
-  const answer = (kin: string | null) => ({ personId: 'p7', otherPersonId: 'p2', people: [], connections: kin ? [{ kin }] : [], couples: [], more: 0 });
+  const answer = (kin: string | null, possibleMatchIds: string[] = []) => ({
+    personId: 'p7', otherPersonId: 'p2', people: [], connections: kin ? [{ kin, possibleMatchIds }] : [], couples: [], possibleMatches: [] as object[], more: 0,
+  });
 
   it('says what a picked person is to the reader, and compares two for anyone else', async () => {
     const mine = await drawFor('p7');
@@ -83,6 +85,28 @@ describe('HowRelatedWidget', () => {
     await draw();
     expect(TestBed.inject(Router).url).toBe('/persons/p1/relationship?to=p2');
     http.expectNone((r) => r.url.endsWith('/kinship'));
+  });
+
+  it('says possibly when what the person is to the reader rests on a match', async () => {
+    const el = await drawFor('p7');
+    await fill(slots()[0], 'p2', 'Mabel Whitlock');
+    (await pendingRequest(http, '/api/persons/p7/kinship?to=p2')).flush(answer('grandmother', ['m1']));
+    await draw();
+
+    expect(textOf(el.querySelector('a')!)).toBe('Mabel Whitlock is possibly your grandmother');
+  });
+
+  it('says that the person may be the reader', async () => {
+    const el = await drawFor('p7');
+    await fill(slots()[0], 'p2', 'Mabel Whitlock');
+    const possibleMatches = [{ possibleMatchId: 'm1', personId: 'p7', otherPersonId: 'p2' }];
+    (await pendingRequest(http, '/api/persons/p7/kinship?to=p2')).flush({ ...answer(null), possibleMatches });
+    await draw();
+
+    const name = el.querySelector('a')!;
+    expect(textOf(name)).toBe('Mabel Whitlock');
+    expect(name.getAttribute('href')).toBe('/persons/p7/relationship?to=p2');
+    expect(textOf(name.parentElement!)).toBe('Mabel Whitlock is possibly the same person as you.');
   });
 
   it('never offers the reader themselves, nor the person in the other slot', async () => {

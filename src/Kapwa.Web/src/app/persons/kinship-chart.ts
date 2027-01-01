@@ -7,8 +7,8 @@ import { KinLine, isCompared, kinLine } from './kinship-lines';
 
 /**
  * Every way two people are related in one chart, a generation to a row, drawn as the Tree is: thin lines between parents
- * and children, and a band behind a couple. Picking one way brings its line out in purple and fades the rest. Non-birth
- * and challenged links are dashed, with challenged links tinted in warning amber when not highlighted.
+ * and children, and a band behind a couple. Picking one way brings its line out in purple and fades the rest. Non-birth and
+ * challenged links and those by a possible match are dashed, with challenged links tinted in warning amber when not highlighted.
  */
 @Component({
   selector: 'app-kinship-chart',

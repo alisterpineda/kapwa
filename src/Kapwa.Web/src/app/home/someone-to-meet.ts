@@ -8,12 +8,13 @@ import { localToday } from '../core/dates';
 import { PersonView } from '../core/models';
 import { loadOnOpen, readyValue } from '../core/route-load';
 import { SessionService } from '../core/session.service';
+import { closestKin, yourWord } from '../persons/kinship-lines';
 import { joinKnown, lifeOf, lifeYears, personName } from '../persons/person-lines';
 import { meetLines } from './meet-lines';
 import { WidgetCard } from './widget-card';
 import { widgetTitle } from './widgets';
 
-/** The person to meet, with the word for what they are to the reader when that is known. */
+/** The person to meet, with what they are to the reader when that is known: "Your great-uncle". */
 interface Someone {
   person: PersonView;
   kin: string | null;
@@ -69,7 +70,7 @@ export class SomeoneToMeetWidget {
     if (!someone) {
       return null;
     }
-    return joinKnown([lifeYears(lifeOf(someone.person)), someone.kin && `Your ${someone.kin}`]);
+    return joinKnown([lifeYears(lifeOf(someone.person)), someone.kin]);
   });
 
   protected readonly nameOf = personName;
@@ -79,7 +80,10 @@ export class SomeoneToMeetWidget {
     const selfId = this.session.user()?.personId;
     return selfId
       ? this.api.kinship(selfId, personId).pipe(
-          map((view) => view.connections[0]?.kin ?? null),
+          map((view) => {
+            const closest = closestKin(view);
+            return closest && closest !== 'same' ? `${yourWord(closest)} ${closest.kin}` : null;
+          }),
           catchError(() => of(null)),
         )
       : of(null);

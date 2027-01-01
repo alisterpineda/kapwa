@@ -9,13 +9,11 @@ import { ApiService } from '../core/api.service';
 import { TreePersonView } from '../core/models';
 import { Loaded, Pair, failedLoad, loadOn } from '../core/route-load';
 import { SessionService } from '../core/session.service';
+import { ClosestKin, closestKin, yourWord } from '../persons/kinship-lines';
 import { personOfHit, relatedName } from '../persons/person-lines';
 import { PersonSlot, PickedPerson } from '../persons/person-slot';
 import { WidgetCard } from './widget-card';
 import { widgetTitle } from './widgets';
-
-/** What the person picked is to the reader: the word for it, or null when the tree does not relate them. */
-type Kin = string | null;
 
 /**
  * How two people are related. A reader who has said who they are picks one person and is told here what they are to them;
@@ -37,8 +35,11 @@ type Kin = string | null;
                   <hlm-skeleton class="h-5 w-3/4" />
                 }
                 @case ('ready') {
-                  @if (current.value; as kin) {
-                    <a [routerLink]="['/persons', selfId, 'relationship']" [queryParams]="{ to: person.personId }">{{ nameOf(person) }} is your {{ kin }}</a>
+                  @let kin = current.value;
+                  @if (kin === 'same') {
+                    <p><a [routerLink]="['/persons', selfId, 'relationship']" [queryParams]="{ to: person.personId }">{{ nameOf(person) }}</a> is possibly the same person as you.</p>
+                  } @else if (kin) {
+                    <a [routerLink]="['/persons', selfId, 'relationship']" [queryParams]="{ to: person.personId }">{{ nameOf(person) }} is {{ yourWord(kin).toLowerCase() }} {{ kin.kin }}</a>
                   } @else {
                     <p>No relationship found with {{ nameOf(person) }}.</p>
                   }
@@ -85,15 +86,16 @@ export class HowRelatedWidget {
     const chosenId = this.first()?.personId;
     return id && chosenId ? { id, chosenId } : null;
   });
-  protected readonly kin = loadOn<Pair | null, Loaded<Kin>>(
+  protected readonly kin = loadOn<Pair | null, Loaded<ClosestKin>>(
     toObservable(this.pair),
     (pair) =>
-      pair ? this.api.kinship(pair.id, pair.chosenId).pipe(map((view) => ({ status: 'ready', value: view.connections[0]?.kin ?? null }))) : EMPTY,
+      pair ? this.api.kinship(pair.id, pair.chosenId).pipe(map((view) => ({ status: 'ready', value: closestKin(view) }))) : EMPTY,
     failedLoad,
     { status: 'loading' },
   );
 
   protected readonly nameOf = relatedName;
+  protected readonly yourWord = yourWord;
 
   /** The person picked, whom a search always found here: neither slot offers the reader themselves. */
   protected personOf({ hit }: PickedPerson): TreePersonView | null {

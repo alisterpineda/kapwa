@@ -259,6 +259,288 @@ public class KinshipsTests
         Assert.Equal([false, true], Find(P, Q, family).Select(l => l.Half));
     }
 
+    [Fact]
+    public void Finds_lines_that_hold_only_if_two_people_are_one()
+    {
+        // P is C1's child, and C1 may be C2, whose parents are F and M. Q is C2's child.
+        KinTie toC1 = Tie(C1, P);
+        KinTie toC2 = Tie(F, C2);
+        List<KinTie> family = [toC1, toC2, Tie(M, C2, order: 1), Tie(C2, Q)];
+        FollowedMatch match = Match(C1, C2);
+
+        foreach (FollowedMatch given in new[] { match, match with { PersonId = C2, OtherPersonId = C1 } })
+        {
+            KinMatchLine grandfather = Assert.Single(Through(P, F, family, [given]));
+            Assert.Equal([given.PossibleMatchId], grandfather.PossibleMatchIds);
+            Assert.Null(grandfather.Recorded);
+            Assert.Equal([F], grandfather.Line.AncestorIds);
+            Assert.Empty(grandfather.Line.ToOther);
+            Assert.Equal([C1, P], People(grandfather.Line.ToPerson));
+            Assert.Equal(toC2 with { ChildId = C1 }, Assert.Single(grandfather.Line.ToPerson[0].Ties));
+            Assert.Equal(toC1, Assert.Single(grandfather.Line.ToPerson[1].Ties));
+        }
+
+        KinMatchLine grandchild = Assert.Single(Through(F, P, family, [match]));
+        Assert.Equal([C1, P], People(grandchild.Line.ToOther));
+
+        KinMatchLine siblings = Assert.Single(Through(P, Q, family, [match]));
+        Assert.Equal([C1], siblings.Line.AncestorIds);
+        Assert.Equal([P], People(siblings.Line.ToPerson));
+        Assert.Equal([Q], People(siblings.Line.ToOther));
+        Assert.Equal(C1, Assert.Single(siblings.Line.ToOther[0].Ties).ParentId);
+
+        // The two compared are named as themselves, whichever of them has the parents.
+        Assert.Equal([C1], People(Assert.Single(Through(C1, F, family, [match])).Line.ToPerson));
+        Assert.Equal([C1], Assert.Single(Through(C1, Q, family, [match])).Line.AncestorIds);
+
+        // Q is F's grandchild by record.
+        Assert.Empty(Through(Q, F, family, [match]));
+        Assert.Empty(Through(P, F, family, []));
+
+        // C2 is W's child and V is Z's, so Z is above P only if C1 is C2 and W is V.
+        List<KinTie> twice = [toC1, Tie(W, C2), Tie(Z, V)];
+        Assert.Equal(2, Assert.Single(Through(P, Z, twice, [match, Match(W, V)])).PossibleMatchIds.Count);
+        Assert.Empty(Through(P, Z, twice, [match]));
+    }
+
+    [Fact]
+    public void Names_a_couple_recorded_on_the_other_of_a_pair()
+    {
+        // C1 may be C2, who is married to W, whose father is F.
+        KinCouple wed = Spouses(C2, W);
+        KinCouple[] couples = [wed, Spouses(W, C2)];
+        FollowedMatch match = Match(C1, C2);
+
+        KinMatchLine wife = Assert.Single(Through(C1, W, [], [match], couples));
+        Assert.Equal([match.PossibleMatchId], wife.PossibleMatchIds);
+        Assert.Equal(wed, wife.Recorded);
+        Assert.Equal(new KinCouple(C1, W, Vocabulary.Spouse, false), wife.Line.Couple!.Couple);
+
+        KinMatchLine husband = Assert.Single(Through(W, C1, [], [match], couples));
+        Assert.Equal(Spouses(W, C2), husband.Recorded);
+        Assert.Equal(Spouses(W, C1), husband.Line.Couple!.Couple);
+
+        KinMatchLine fatherInLaw = Assert.Single(Through(C1, F, [Tie(F, W)], [match], wed));
+        Assert.Equal(wed, fatherInLaw.Recorded);
+        Assert.Equal([W], People(fatherInLaw.Line.ToPerson));
+
+        // The wife as recorded, when it is she who may be the one with the father.
+        FollowedMatch ofWife = Match(W, V);
+        KinMatchLine throughWife = Assert.Single(Through(C2, F, [Tie(F, V)], [ofWife], wed));
+        Assert.Equal([ofWife.PossibleMatchId], throughWife.PossibleMatchIds);
+        Assert.Equal(wed, throughWife.Recorded);
+        Assert.Equal([W], People(throughWife.Line.ToPerson));
+
+        // Of two couples with one partner, that of the person compared.
+        KinMatchLine both = Assert.Single(Through(
+            C1, F, [Tie(F, V)], [match, ofWife], new KinCouple(C1, W, Vocabulary.Spouse, true), wed));
+        Assert.Equal([ofWife.PossibleMatchId], both.PossibleMatchIds);
+        Assert.True(both.Line.Couple!.Couple.Ended);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Leaves_out_lines_that_hold_with_one_person_of_a_pair(bool reversed)
+    {
+        FollowedMatch[] match = [Match(C1, C2)];
+
+        IReadOnlyList<KinMatchLine> Given(Guid person, Guid other, KinTie[] ties, params KinCouple[] couples)
+        {
+            if (reversed)
+            {
+                Array.Reverse(ties);
+                ties = [.. ties.Select((t, i) => t with { Order = i })];
+                Array.Reverse(couples);
+            }
+
+            return [.. Through(person, other, ties, match, couples), .. Through(other, person, ties, match, couples)];
+        }
+
+        // A parent recorded for both.
+        KinTie[] parent = [Tie(F, C1), Tie(F, C2, order: 1), Tie(Z, F), Tie(C2, Q)];
+        Assert.Empty(Given(C1, F, [.. parent]));
+        Assert.Empty(Given(C1, Z, [.. parent]));
+        Assert.Empty(Given(Q, F, [.. parent]));
+
+        // A child recorded with both as parents.
+        KinTie[] child = [Tie(C1, P), Tie(C2, P, order: 1), Tie(P, Q), Tie(F, C2)];
+        Assert.Empty(Given(C1, P, [.. child]));
+        Assert.Empty(Given(C2, Q, [.. child]));
+        Assert.Empty(Given(P, F, [.. child]));
+
+        // A spouse recorded with both.
+        KinCouple[] wed = [Spouses(C1, W), Spouses(W, C1), Spouses(C2, W), Spouses(W, C2)];
+        Assert.Empty(Given(C1, W, [], [.. wed]));
+        Assert.Empty(Given(C2, W, [], [.. wed]));
+        Assert.Empty(Given(W, F, [Tie(F, C2)], [.. wed]));
+
+        // A co-parent who has one child with each.
+        KinTie[] shared = [Tie(C1, P), Tie(W, P, order: 1), Tie(C2, Q), Tie(W, Q, order: 1), Tie(F, C2)];
+        Assert.Empty(Given(C1, W, [.. shared]));
+        Assert.Empty(Given(C2, W, [.. shared]));
+        Assert.Empty(Given(W, F, [.. shared]));
+
+        // A foster parent recorded for both.
+        KinTie[] foster = [Tie(G, C1, Vocabulary.Foster), Tie(G, C2, Vocabulary.Foster, order: 1)];
+        Assert.Empty(Given(C1, G, [.. foster]));
+        Assert.Empty(Given(C2, G, [.. foster]));
+    }
+
+    [Fact]
+    public void Finds_a_foster_parent_recorded_on_the_other_of_a_pair()
+    {
+        FollowedMatch match = Match(C1, C2);
+        KinTie foster = Tie(G, C2, Vocabulary.Foster);
+
+        KinMatchLine line = Assert.Single(Through(C1, G, [foster], [match]));
+        Assert.Equal([match.PossibleMatchId], line.PossibleMatchIds);
+        Assert.Equal(foster with { ChildId = C1 }, Assert.Single(Assert.Single(line.Line.ToPerson).Ties));
+
+        // A guardian by record is not the foster parent too.
+        Assert.Equal(
+            Vocabulary.Foster,
+            Assert.Single(Assert.Single(Assert.Single(Through(C1, G, [foster, Tie(G, C1, Vocabulary.Guardian)], [match])).Line.ToPerson).Ties).Type);
+    }
+
+    [Fact]
+    public void Names_only_the_matches_a_line_needs()
+    {
+        // P may be Q, C1's child. C1 may be C2, but is F's child by record.
+        FollowedMatch needed = Match(P, Q);
+        FollowedMatch idle = Match(C1, C2);
+        List<KinTie> family = [Tie(C1, Q), Tie(F, C1)];
+
+        KinMatchLine line = Assert.Single(Through(P, F, family, [needed, idle]));
+        Assert.Equal([needed.PossibleMatchId], line.PossibleMatchIds);
+        Assert.Equal([C1, P], People(line.Line.ToPerson));
+        Assert.Equal([C2, P], People(Assert.Single(Through(P, F, [Tie(C2, Q), Tie(F, C2), Tie(Z, C1)], [needed, idle])).Line.ToPerson));
+
+        // Both of a pair hold what is below them, and one of them what is above: that one is named.
+        KinMatchLine either = Assert.Single(Through(P, F, [Tie(C1, Q), Tie(C2, Q, order: 1), Tie(F, C2)], [needed, idle]));
+        Assert.Equal([needed.PossibleMatchId], either.PossibleMatchIds);
+        Assert.Equal([C2, P], People(either.Line.ToPerson));
+    }
+
+    [Fact]
+    public void Names_each_match_that_would_do_when_a_line_needs_one_of_several()
+    {
+        // P's parent is C1, who may be C2; G may be H. C1 is G's child and C2 is H's, and only H is Z's child, so either match makes Z
+        // P's great-grandparent.
+        FollowedMatch lower = Match(C1, C2);
+        FollowedMatch upper = Match(G, H);
+        List<KinTie> family = [Tie(C1, P), Tie(G, C1), Tie(H, C2), Tie(Z, H)];
+
+        KinMatchLine line = Assert.Single(Through(P, Z, family, [lower, upper]));
+        Assert.Equal([lower.PossibleMatchId, upper.PossibleMatchId], line.PossibleMatchIds);
+        Assert.Equal(line.PossibleMatchIds, line.AlternativeMatchIds);
+        Assert.Equal([G, C1, P], People(line.Line.ToPerson));
+
+        // The same above a person whose own match the line needs as well.
+        FollowedMatch first = Match(X, P);
+        KinMatchLine longer = Assert.Single(Through(X, Z, family, [lower, upper, first]));
+        Assert.Equal(new[] { first, lower, upper }.Select(m => m.PossibleMatchId), longer.PossibleMatchIds);
+        Assert.Equal([lower.PossibleMatchId, upper.PossibleMatchId], longer.AlternativeMatchIds);
+        Assert.Equal([G, C1, X], People(longer.Line.ToPerson));
+
+        // Two such places on one line, where it takes a match at each: W is above P only by C1 and C2 or G and H, and by Z and V or U and T.
+        FollowedMatch[] four = [lower, upper, Match(Z, V), Match(U, T)];
+        KinMatchLine twice = Assert.Single(Through(P, W, [.. family, Tie(U, Z), Tie(T, V), Tie(W, T)], four));
+        Assert.Equal(four.Select(m => m.PossibleMatchId), twice.PossibleMatchIds);
+        Assert.Equal(twice.PossibleMatchIds, twice.AlternativeMatchIds);
+        Assert.Equal([U, Z, G, C1, P], People(twice.Line.ToPerson));
+
+        // A pair further up that holds by one of its people alone is no alternative.
+        KinMatchLine above = Assert.Single(Through(P, W, [.. family, Tie(W, Z)], [lower, upper, Match(Z, V)]));
+        Assert.Equal([lower.PossibleMatchId, upper.PossibleMatchId], above.PossibleMatchIds);
+    }
+
+    [Fact]
+    public void Names_the_matches_of_both_parents_beside_their_childs_in_a_family_loaded_twice()
+    {
+        // P is the child of C1, whose parents are F and M. Loaded again, C2 and S are the children of G and H. S is P's uncle if C1 is C2,
+        // and also if F is G and M is H.
+        FollowedMatch ofChild = Match(C1, C2);
+        FollowedMatch ofFather = Match(F, G);
+        FollowedMatch ofMother = Match(M, H);
+        List<KinTie> family =
+        [
+            Tie(C1, P), Tie(F, C1), Tie(M, C1, order: 1), Tie(G, C2), Tie(H, C2, order: 1), Tie(G, S), Tie(H, S, order: 1),
+        ];
+
+        foreach ((Guid person, Guid other) in new[] { (P, S), (S, P), (C1, S), (S, C1) })
+        {
+            KinMatchLine line = Assert.Single(Through(person, other, family, [ofChild, ofFather, ofMother]));
+            Assert.Equal(
+                new[] { ofChild, ofFather, ofMother }.Select(m => m.PossibleMatchId).Order(), line.PossibleMatchIds.Order());
+            Assert.Equal(line.PossibleMatchIds, line.AlternativeMatchIds);
+            Assert.Equal(2, line.Line.AncestorIds.Count);
+            Assert.False(line.Line.Half);
+        }
+
+        // With one match of the parents alone both are needed.
+        KinMatchLine parents = Assert.Single(Through(P, S, family, [ofFather, ofMother]));
+        Assert.Equal([ofFather.PossibleMatchId, ofMother.PossibleMatchId], parents.PossibleMatchIds);
+        Assert.Empty(parents.AlternativeMatchIds);
+        Assert.Equal([ofChild.PossibleMatchId], Assert.Single(Through(P, S, family, [ofChild])).PossibleMatchIds);
+    }
+
+    [Fact]
+    public void Links_two_parents_through_children_who_may_be_one()
+    {
+        // F is P's parent and M is Q's, and P may be Q.
+        FollowedMatch match = Match(P, Q);
+        KinTie ofM = Tie(M, Q);
+        List<KinTie> family = [Tie(F, P), ofM];
+
+        KinMatchLine line = Assert.Single(Through(F, M, family, [match, Match(F, T)]));
+        Assert.Equal([match.PossibleMatchId], line.PossibleMatchIds);
+        Assert.Null(line.Recorded);
+        KinStep child = Assert.Single(line.Line.Couple!.Children);
+        Assert.Equal(P, child.PersonId);
+        Assert.Contains(ofM with { ChildId = P }, child.Ties);
+
+        Assert.Empty(line.AlternativeMatchIds);
+
+        // X is F's and W is M's, and they may be one as well: either pair of children would do.
+        FollowedMatch second = Match(W, X);
+        KinMatchLine two = Assert.Single(Through(F, M, [.. family, Tie(F, X, order: 1), Tie(M, W, order: 1)], [match, second]));
+        Assert.Equal(new[] { match, second }.Select(m => m.PossibleMatchId).Order(), two.PossibleMatchIds.Order());
+        Assert.Equal(two.PossibleMatchIds, two.AlternativeMatchIds);
+        Assert.Equal([P, X], People(two.Line.Couple!.Children));
+
+        // A child they have together by record settles it.
+        Assert.Empty(Through(F, M, [.. family, Tie(F, X), Tie(M, X)], [match]));
+
+        // T may be F. X is M's child with F, and Q's other parent is not recorded: only what the match gives is shown.
+        FollowedMatch ofF = Match(T, F);
+        KinMatchLine through = Assert.Single(Through(T, M, [.. family, Tie(F, X), Tie(M, X)], [ofF, match]));
+        Assert.Equal([ofF.PossibleMatchId], through.PossibleMatchIds);
+        Assert.Equal([X], People(through.Line.Couple!.Children));
+    }
+
+    [Fact]
+    public void Gives_full_siblings_through_a_match_beside_recorded_half_siblings()
+    {
+        // C1 and C2 are F's children, by M and by Z, who may be one.
+        FollowedMatch match = Match(M, Z);
+        List<KinTie> family = [Tie(F, C1), Tie(M, C1, order: 1), Tie(F, C2), Tie(Z, C2, order: 1)];
+
+        Assert.True(Assert.Single(Find(C1, C2, family)).Half);
+        KinMatchLine line = Assert.Single(Through(C1, C2, family, [match]));
+        Assert.Equal([match.PossibleMatchId], line.PossibleMatchIds);
+        Assert.Equal([F, M], line.Line.AncestorIds);
+        Assert.False(line.Line.Half);
+        Assert.Equal([F, M], line.Line.ToOther[0].Ties.Select(t => t.ParentId));
+        Assert.Equal([F, Z], Assert.Single(Through(C2, C1, family, [match])).Line.AncestorIds);
+    }
+
+    private static FollowedMatch Match(Guid person, Guid other) => new(Guid.NewGuid(), person, other);
+
+    private static IReadOnlyList<KinMatchLine> Through(
+        Guid person, Guid other, IEnumerable<KinTie> ties, FollowedMatch[] matches, params KinCouple[] couples) =>
+        Kinships.FindThroughMatches(person, other, ties, couples, matches);
+
     private static KinCouple Spouses(Guid person, Guid partner) => new(person, partner, Vocabulary.Spouse, false);
 
     private static IReadOnlyList<KinLine> Find(Guid person, Guid other, IEnumerable<KinTie> ties, params KinCouple[] couples) =>

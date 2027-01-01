@@ -36,8 +36,7 @@ public sealed class TestTree(ServiceProvider provider, AsyncServiceScope scope, 
     public async Task FactAsync(string type, string? date, params (Guid Person, string Role)[] people) =>
         await _creates.FactAsync(actor, new NewFact(type, [.. people.Select(p => new NewFactParticipant(p.Person, p.Role))], Date: date), ct);
 
-    public async Task<Guid> MatchAsync(Guid person, Guid other) =>
-        (await Get<PossibleMatchService>().CreateAsync(actor, new NewPossibleMatch(person, other), ct)).PossibleMatchId;
+    public Task<Guid> MatchAsync(Guid person, Guid other) => _creates.PossibleMatchAsync(actor, new NewPossibleMatch(person, other), ct);
 
     public Task SetStatusAsync(Guid possibleMatchId, string? status) =>
         Get<PossibleMatchService>().UpdateAsync(actor, possibleMatchId, new PossibleMatchEdit(status), ct);

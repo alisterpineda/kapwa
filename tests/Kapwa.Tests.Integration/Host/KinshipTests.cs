@@ -255,6 +255,199 @@ public class KinshipTests(PostgresFixture postgres)
         Assert.Equal(32, answer.GetProperty("people").GetArrayLength());
     }
 
+    [Fact]
+    public async Task The_read_follows_a_possible_match_after_what_holds_without_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Tree tree = await Tree.CreateAsync(postgres);
+
+        // P and Q are second cousins through G, by P's mother and Q's father. P's father may be a man whose father H is the father of Q's mother.
+        Guid g = await tree.PersonAsync("G", "male", ct);
+        Guid h = await tree.PersonAsync("H", "male", ct);
+        Guid p = await tree.PersonAsync("P", "male", ct);
+        Guid q = await tree.PersonAsync("Q", "male", ct);
+        Guid father = await tree.PersonAsync("Father", "male", ct);
+        Guid man = await tree.PersonAsync("Man", "male", ct);
+        Guid mother = await tree.PersonAsync("Mother", "female", ct);
+        Guid mothersSide = await tree.PersonAsync("P's mother", "female", ct);
+        Guid fathersSide = await tree.PersonAsync("Q's father", "male", ct);
+        Guid above = await tree.PersonAsync("Above P's mother", "male", ct);
+        Guid beside = await tree.PersonAsync("Above Q's father", "female", ct);
+        await tree.LinksAsync(
+            ct,
+            (g, above, Vocabulary.Birth, null), (g, beside, Vocabulary.Birth, null),
+            (above, mothersSide, Vocabulary.Birth, null), (beside, fathersSide, Vocabulary.Birth, null),
+            (mothersSide, p, Vocabulary.Birth, null), (fathersSide, q, Vocabulary.Birth, null),
+            (father, p, Vocabulary.Birth, null), (mother, q, Vocabulary.Birth, null),
+            (h, man, Vocabulary.Birth, "challenged"), (h, mother, Vocabulary.Birth, null));
+        Guid match = await tree.MatchAsync(father, man, ct);
+
+        JsonElement answer = await tree.KinshipAsync(p, q, ct);
+
+        JsonElement[] connections = [.. answer.GetProperty("connections").EnumerateArray()];
+        Assert.Equal(["second cousin", "first cousin"], connections.Select(c => c.GetProperty("kin").GetString()));
+        Assert.Empty(connections[0].GetProperty("possibleMatchIds").EnumerateArray());
+        Assert.All(LinksOf(connections[0]), l => Assert.Empty(l.GetProperty("possibleMatchIds").EnumerateArray()));
+        Assert.Equal([match], IdsOf(connections[1]));
+        Assert.Equal([father, p], StepPeople(connections[1], "toPerson"));
+        JsonElement through = Assert.Single(LinksOf(connections[1]), l => IdsOf(l).Length > 0);
+        Assert.Equal([match], IdsOf(through));
+        Assert.Equal(h, through.GetProperty("parentPersonId").GetGuid());
+        Assert.Equal("challenged", through.GetProperty("status").GetString());
+        JsonElement named = Assert.Single(answer.GetProperty("possibleMatches").EnumerateArray());
+        Assert.Equal((match, father, man), MatchOf(named));
+        Guid[] people = [.. answer.GetProperty("people").EnumerateArray().Select(x => x.GetProperty("personId").GetGuid())];
+        Assert.Contains(man, people);
+        Assert.Equal(people.Distinct(), people);
+        Assert.All(connections.SelectMany(LinksOf), l => Assert.Contains(l.GetProperty("parentPersonId").GetGuid(), people));
+
+        await tree.SetMatchStatusAsync(match, Vocabulary.Disproven, ct);
+        JsonElement disproven = await tree.KinshipAsync(p, q, ct);
+        Assert.Equal("second cousin", Assert.Single(disproven.GetProperty("connections").EnumerateArray()).GetProperty("kin").GetString());
+        Assert.Empty(disproven.GetProperty("possibleMatches").EnumerateArray());
+
+        // The couple is read by the man it is recorded for, and given by the one it is shown for.
+        Guid wife = await tree.PersonAsync("Wife", "female", ct);
+        await tree.MarriageAsync(man, wife, ct);
+        await tree.SetMatchStatusAsync(match, null, ct);
+        foreach ((Guid person, Guid partner, string kin) in new[] { (father, wife, "wife"), (wife, father, "husband") })
+        {
+            JsonElement wed = await tree.KinshipAsync(person, partner, ct);
+            JsonElement connection = Assert.Single(wed.GetProperty("connections").EnumerateArray());
+            Assert.Equal(kin, connection.GetProperty("kin").GetString());
+            Assert.Equal([match], IdsOf(connection));
+            Assert.Equal(partner, connection.GetProperty("couple").GetProperty("partnerPersonId").GetGuid());
+            Assert.Equal([match], IdsOf(connection.GetProperty("couple")));
+            Assert.True(connection.GetProperty("couple").GetProperty("unsourced").GetBoolean());
+            JsonElement couple = Assert.Single(wed.GetProperty("couples").EnumerateArray());
+            Assert.Equal((person, partner), (couple.GetProperty("personId").GetGuid(), couple.GetProperty("partnerPersonId").GetGuid()));
+            Assert.Equal(Vocabulary.Spouse, couple.GetProperty("relation").GetString());
+            Assert.True(couple.GetProperty("unsourced").GetBoolean());
+            Assert.Equal((match, father, man), MatchOf(Assert.Single(wed.GetProperty("possibleMatches").EnumerateArray())));
+        }
+    }
+
+    [Fact]
+    public async Task The_read_crosses_matches_among_children_and_further_up()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Tree tree = await Tree.CreateAsync(postgres);
+        Guid father = await tree.PersonAsync("Father", "male", ct);
+        Guid mother = await tree.PersonAsync("Mother", "female", ct);
+        Guid hisChild = await tree.PersonAsync("His child", "male", ct);
+        Guid herChild = await tree.PersonAsync("Her child", "male", ct);
+        Guid grandmother = await tree.PersonAsync("Grandmother", "female", ct);
+        Guid herDouble = await tree.PersonAsync("The mother's double", "female", ct);
+        await tree.LinksAsync(
+            ct, (father, hisChild, Vocabulary.Birth, null), (mother, herChild, Vocabulary.Birth, null), (grandmother, herDouble, Vocabulary.Birth, null));
+        Guid ofChildren = await tree.MatchAsync(hisChild, herChild, ct);
+        Guid ofMother = await tree.MatchAsync(mother, herDouble, ct);
+
+        JsonElement parents = Assert.Single((await tree.KinshipAsync(father, mother, ct)).GetProperty("connections").EnumerateArray());
+        Assert.Equal("co-parent", parents.GetProperty("kin").GetString());
+        Assert.Equal([ofChildren], IdsOf(parents));
+        Assert.False(parents.GetProperty("couple").GetProperty("unsourced").GetBoolean());
+        Assert.Empty(IdsOf(parents.GetProperty("couple")));
+
+        JsonElement answer = await tree.KinshipAsync(hisChild, grandmother, ct);
+        JsonElement grandparent = Assert.Single(answer.GetProperty("connections").EnumerateArray());
+        Assert.Equal("grandmother", grandparent.GetProperty("kin").GetString());
+        Assert.Equal(new[] { ofChildren, ofMother }.Order(), IdsOf(grandparent).Order());
+        Assert.Equal([mother, hisChild], StepPeople(grandparent, "toPerson"));
+        Assert.Equal(
+            new[] { (ofChildren, hisChild, herChild), (ofMother, mother, herDouble) }.Order(),
+            answer.GetProperty("possibleMatches").EnumerateArray().Select(MatchOf).Order());
+    }
+
+    [Fact]
+    public async Task The_read_tells_matches_of_which_one_is_enough_from_those_a_way_needs()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Tree tree = await Tree.CreateAsync(postgres);
+        // A family loaded twice: the child's line stops at the first grandparent, and only the second has a parent.
+        Guid child = await tree.PersonAsync("Child", "male", ct);
+        Guid parent = await tree.PersonAsync("Parent", "male", ct);
+        Guid parentAgain = await tree.PersonAsync("Parent again", "male", ct);
+        Guid grandparent = await tree.PersonAsync("Grandparent", "male", ct);
+        Guid grandparentAgain = await tree.PersonAsync("Grandparent again", "male", ct);
+        Guid top = await tree.PersonAsync("Top", "male", ct);
+        await tree.LinksAsync(
+            ct,
+            (parent, child, Vocabulary.Birth, null), (grandparent, parent, Vocabulary.Birth, null),
+            (grandparentAgain, parentAgain, Vocabulary.Birth, null), (top, grandparentAgain, Vocabulary.Birth, null));
+        Guid lower = await tree.MatchAsync(parent, parentAgain, ct);
+        Guid upper = await tree.MatchAsync(grandparent, grandparentAgain, ct);
+
+        JsonElement answer = await tree.KinshipAsync(child, top, ct);
+
+        JsonElement connection = Assert.Single(answer.GetProperty("connections").EnumerateArray());
+        Assert.Equal("great-grandfather", connection.GetProperty("kin").GetString());
+        Assert.Equal([lower, upper], IdsOf(connection));
+        Assert.Equal([lower, upper], connection.GetProperty("alternativeMatchIds").EnumerateArray().Select(i => i.GetGuid()));
+        Assert.Equal([(lower, parent, parentAgain), (upper, grandparent, grandparentAgain)], answer.GetProperty("possibleMatches").EnumerateArray().Select(MatchOf));
+    }
+
+    [Fact]
+    public async Task Two_people_who_may_be_one_are_not_related_through_their_own_match()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using Tree tree = await Tree.CreateAsync(postgres);
+        await tree.MaskLivingFromGuestsAsync(ct);
+        Guid woman = await tree.PersonAsync("Woman", "female", ct);
+        Guid other = await tree.PersonAsync("Other", "female", ct);
+        Guid living = await tree.PersonAsync("Living", "female", ct);
+        Guid parent = await tree.PersonAsync("Parent", "male", ct);
+        await tree.LinksAsync(ct, (parent, other, Vocabulary.Birth, null));
+        foreach (Guid dead in new[] { woman, other, parent })
+        {
+            HttpResponseMessage died = await WebTestClient.SendJsonAsync(
+                tree.Editor, HttpMethod.Post, $"/api/persons/{dead}/facts", new { type = Vocabulary.Death, date = "1900" }, ct);
+            Assert.Equal(HttpStatusCode.OK, died.StatusCode);
+        }
+
+        Guid match = await tree.MatchAsync(woman, other, ct);
+
+        async Task OnlyMatchAsync(HttpClient reader, Guid person, Guid second, Guid expected)
+        {
+            JsonElement answer = await tree.KinshipAsync(person, second, ct, reader);
+            Assert.Empty(answer.GetProperty("connections").EnumerateArray());
+            Assert.Equal((expected, person, second), MatchOf(Assert.Single(answer.GetProperty("possibleMatches").EnumerateArray())));
+            Assert.Equal([person, second], answer.GetProperty("people").EnumerateArray().Select(p => p.GetProperty("personId").GetGuid()));
+        }
+
+        async Task NoMatchAsync(HttpClient reader, Guid person, Guid second)
+        {
+            JsonElement answer = await tree.KinshipAsync(person, second, ct, reader);
+            Assert.Empty(answer.GetProperty("connections").EnumerateArray());
+            Assert.Empty(answer.GetProperty("possibleMatches").EnumerateArray());
+        }
+
+        await OnlyMatchAsync(tree.Guest, woman, other, match);
+        await OnlyMatchAsync(tree.Guest, other, woman, match);
+
+        // The second open match turns the following of both off, and each is still named.
+        Guid withLiving = await tree.MatchAsync(woman, living, ct);
+        await OnlyMatchAsync(tree.Editor, woman, other, match);
+        await OnlyMatchAsync(tree.Editor, woman, living, withLiving);
+        await OnlyMatchAsync(tree.Guest, woman, other, match);
+        await NoMatchAsync(tree.Guest, woman, living);
+
+        await tree.SetMatchStatusAsync(match, Vocabulary.Disproven, ct);
+        await NoMatchAsync(tree.Editor, woman, other);
+        await OnlyMatchAsync(tree.Editor, living, woman, withLiving);
+        await NoMatchAsync(tree.Guest, living, woman);
+    }
+
+    private static IEnumerable<JsonElement> LinksOf(JsonElement connection) =>
+        new[] { "toPerson", "toOther" }
+            .SelectMany(side => connection.GetProperty(side).EnumerateArray())
+            .SelectMany(step => step.GetProperty("links").EnumerateArray());
+
+    private static Guid[] IdsOf(JsonElement view) => [.. view.GetProperty("possibleMatchIds").EnumerateArray().Select(i => i.GetGuid())];
+
+    private static (Guid Match, Guid Person, Guid Other) MatchOf(JsonElement match) =>
+        (match.GetProperty("possibleMatchId").GetGuid(), match.GetProperty("personId").GetGuid(), match.GetProperty("otherPersonId").GetGuid());
+
     private static Guid[] StepPeople(JsonElement connection, string side) =>
         [.. connection.GetProperty(side).EnumerateArray().Select(s => s.GetProperty("personId").GetGuid())];
 
@@ -311,8 +504,20 @@ public class KinshipTests(PostgresFixture postgres)
                 ct);
         }
 
-        public Task<JsonElement> KinshipAsync(Guid personId, Guid otherPersonId, CancellationToken ct) =>
-            WebTestClient.GetOkAsync(Guest, $"/api/persons/{personId}/kinship?to={otherPersonId}", ct);
+        public Task MaskLivingFromGuestsAsync(CancellationToken ct) => LivingSettings.SetGuestsAsync(instance.Admin, LivingSettings.Audience("masked"), ct);
+
+        public async Task<Guid> MatchAsync(Guid personId, Guid otherPersonId, CancellationToken ct)
+        {
+            await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+            return await new TestCreates(scope.ServiceProvider).PossibleMatchAsync(instance.Actor, new NewPossibleMatch(personId, otherPersonId), ct);
+        }
+
+        public async Task SetMatchStatusAsync(Guid possibleMatchId, string? status, CancellationToken ct) =>
+            Assert.True((await WebTestClient.SendJsonAsync(Editor, HttpMethod.Put, $"/api/possible-matches/{possibleMatchId}", new { status }, ct)).IsSuccessStatusCode);
+
+        // Read by the guest unless another reader is given.
+        public Task<JsonElement> KinshipAsync(Guid personId, Guid otherPersonId, CancellationToken ct, HttpClient? reader = null) =>
+            WebTestClient.GetOkAsync(reader ?? Guest, $"/api/persons/{personId}/kinship?to={otherPersonId}", ct);
 
         public ValueTask DisposeAsync() => instance.DisposeAsync();
     }

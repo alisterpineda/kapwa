@@ -100,7 +100,7 @@ describe('SomeoneToMeetWidget', () => {
     request.flush({ personId: 'p1' });
     (await pendingRequest(http, '/api/persons/p1')).flush(edith);
     (await pendingRequest(http, `/api/persons/${self}/kinship?to=p1`)).flush({
-      personId: self, otherPersonId: 'p1', people: [], connections: [{ kin: 'great-great-grandmother' }], couples: [], more: 0,
+      personId: self, otherPersonId: 'p1', people: [], connections: [{ kin: 'great-great-grandmother', possibleMatchIds: [] }], couples: [], possibleMatches: [], more: 0,
     });
     await settle();
 
@@ -113,6 +113,19 @@ describe('SomeoneToMeetWidget', () => {
     ]);
     const link = Array.from(el.querySelectorAll('a')).find((a) => textOf(a) === 'Open page')!;
     expect(link.getAttribute('href')).toBe('/persons/p1');
+  });
+
+  it('says possibly when what the person is to the reader rests on a match', async () => {
+    signInAs('viewer', 'p7');
+    const { el, settle } = draw();
+    (await asked()).flush({ personId: 'p1' });
+    (await pendingRequest(http, '/api/persons/p1')).flush(edith);
+    (await pendingRequest(http, '/api/persons/p7/kinship?to=p1')).flush({
+      personId: 'p7', otherPersonId: 'p1', people: [], connections: [{ kin: 'grandmother', possibleMatchIds: ['m1'] }], couples: [], possibleMatches: [], more: 0,
+    });
+    await settle();
+
+    expect(textOf(el.querySelectorAll('p')[1])).toBe('d. 1951 · Possibly your grandmother');
   });
 
   it('leaves out what is not known, and what the person is to the reader when that fails', async () => {

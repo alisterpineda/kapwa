@@ -1,7 +1,7 @@
 import { joinedList, kinWord } from '../core/labels';
 import { KinshipConnectionView, KinshipLinkView, KinshipView, TreePersonView } from '../core/models';
 import { shiftPath } from '../tree/shift-path';
-import { PathMark, coupleMarks, coupleWord, kinLine, linkOf, nameIn, personIn } from './kinship-lines';
+import { PathMark, coupleMarks, coupleWord, isDashed, kinLine, linkOf, nameIn, personIn } from './kinship-lines';
 import { capitalized, relatedName } from './person-lines';
 
 /** A person's box, in CSS pixels from the chart's top left corner. `ways` are the connections they are on, by place in the answer. */
@@ -24,7 +24,7 @@ export interface ChartBand {
   ways: number[];
 }
 
-/** A stretch of line, as SVG path data. `dashed` marks a non-birth or challenged tie, and `challenged` a disputed one. */
+/** A stretch of line, as SVG path data. `dashed` marks a non-birth or challenged tie or one by a possible match, and `challenged` a disputed one. */
 export interface ChartLine {
   key: string;
   path: string;
@@ -294,7 +294,6 @@ function place(view: KinshipView, boxWidth: number, known?: Order): { chart: Kin
 
   // The lines of each family: down from the parents to one bar, and from it to each child.
   const isChallenged = (l: KinshipLinkView) => l.status === 'challenged';
-  const isDashed = (l: KinshipLinkView) => l.relationshipType !== 'birth' || isChallenged(l);
   const drops = new Map<string, { from: (parentId: string) => string; bar: number; start: number; down: string }>();
   for (const { family, row } of routed) {
     const at = barY(row, `family:${family.key}`);
@@ -418,7 +417,8 @@ function gather(view: KinshipView): { children: Child[]; couples: Couple[]; ways
     for (const { personId, links } of stepsOf(connection)) {
       const known = children.get(personId) ?? new Map<string, KinshipLinkView>();
       links.forEach((link) => {
-        known.set(link.relationshipId, link);
+        // By the parent too, as one relationship may be drawn to either person of a possible match on different ways.
+        known.set(`${link.relationshipId}:${link.parentPersonId}`, link);
         meet(link.parentPersonId, way);
       });
       children.set(personId, known);

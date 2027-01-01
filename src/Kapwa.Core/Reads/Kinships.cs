@@ -18,6 +18,11 @@ public sealed record KinCoupleLink(bool OnPersonSide, KinCouple Couple, IReadOnl
 public sealed record KinLine(
     IReadOnlyList<Guid> AncestorIds, IReadOnlyList<KinStep> ToPerson, IReadOnlyList<KinStep> ToOther, bool Half, KinCoupleLink? Couple);
 
+// A line that holds only if the people of some matches are the same. It needs every one of PossibleMatchIds but those also among
+// AlternativeMatchIds: of these it needs at least one, and one alone may not be enough. Recorded is the couple as recorded when one joins
+// the line, since the line names each pair by one person; null for co-parents and for a line with no couple.
+public sealed record KinMatchLine(KinLine Line, IReadOnlyList<Guid> PossibleMatchIds, IReadOnlyList<Guid> AlternativeMatchIds, KinCouple? Recorded);
+
 public static class Kinships
 {
     public static IReadOnlyList<KinLine> Find(Guid personId, Guid otherId, IEnumerable<KinTie> ties, IEnumerable<KinCouple> couples)
@@ -35,6 +40,11 @@ public static class Kinships
 
         return Sorted([.. plain, .. throughCouples]);
     }
+
+    // The lines found with the two people of each match read as one, but those that hold without a match.
+    public static IReadOnlyList<KinMatchLine> FindThroughMatches(
+        Guid personId, Guid otherId, IEnumerable<KinTie> ties, IEnumerable<KinCouple> couples, IReadOnlyCollection<FollowedMatch> matches) =>
+        matches.Count == 0 ? [] : new MatchedFamily(personId, otherId, ties, couples, matches).Lines();
 
     private static IOrderedEnumerable<KinTie> InOrder(IEnumerable<KinTie> ties) =>
         ties.OrderBy(t => Rank(t.Type)).ThenBy(t => t.Order).ThenBy(t => t.RelationshipId);
@@ -270,5 +280,277 @@ public static class Kinships
                 ? [.. ancestors.Select(a => graph.ParentsOf[id].First(t => t.ParentId == a))]
                 : [via[people[i - 1]]])),
         ];
+    }
+
+    // The family with the two people of each match read as one, whom one of them stands in for: the one compared when the pair has one.
+    private sealed class MatchedFamily
+    {
+        private readonly Guid personId;
+        private readonly Guid otherId;
+
+        // The pair each matched person is in.
+        private readonly Dictionary<Guid, Pair> pairs = [];
+
+        // The ties and couples as recorded, by who stands in for their people, in the order in which they count.
+        private readonly ILookup<(Guid ParentId, Guid ChildId), KinTie> ties;
+        private readonly ILookup<(Guid PersonId, Guid PartnerId), KinCouple> couples;
+
+        public MatchedFamily(
+            Guid personId, Guid otherId, IEnumerable<KinTie> ties, IEnumerable<KinCouple> couples, IReadOnlyCollection<FollowedMatch> matches)
+        {
+            this.personId = personId;
+            this.otherId = otherId;
+            foreach (FollowedMatch match in matches)
+            {
+                Guid[] people = [.. new[] { match.PersonId, match.OtherPersonId }.OrderByDescending(Compared).ThenBy(id => id)];
+                pairs[people[0]] = pairs[people[1]] = new Pair(match.PossibleMatchId, people);
+            }
+
+            this.ties = InOrder(ties).ToLookup(t => (StandIn(t.ParentId), StandIn(t.ChildId)));
+            this.couples = couples.Reverse().OrderByDescending(c => Compared(c.PersonId)).ToLookup(c => (StandIn(c.PersonId), StandIn(c.PartnerId)));
+        }
+
+        public IReadOnlyList<KinMatchLine> Lines()
+        {
+            IEnumerable<KinTie> asOne = ties
+                .Where(g => g.Key.ParentId != g.Key.ChildId)
+                .SelectMany(g => g.Select(t => t with { ParentId = g.Key.ParentId, ChildId = g.Key.ChildId }));
+
+            // Turned round, since the search takes the last of several couples with one partner.
+            IEnumerable<KinCouple> couplesAsOne = couples
+                .Where(g => g.Key.PersonId != g.Key.PartnerId)
+                .SelectMany(g => g.Reverse().Select(c => c with { PersonId = g.Key.PersonId, PartnerId = g.Key.PartnerId }));
+
+            return [.. Find(personId, otherId, asOne, couplesAsOne).Select(Through).OfType<KinMatchLine>()];
+        }
+
+        private bool Compared(Guid id) => id == personId || id == otherId;
+
+        private Guid StandIn(Guid id) => pairs.TryGetValue(id, out Pair? pair) ? pair.People[0] : id;
+
+        // Who can be at a place on a line: either of a pair, but the two compared only as themselves.
+        private Guid[] PeopleAt(Guid place) => !Compared(place) && pairs.TryGetValue(place, out Pair? pair) ? pair.People : [place];
+
+        // The recorded ties that hold a tie of a line. A step, foster or guardian tie is a line of its own, which only one of its type holds.
+        private IEnumerable<KinTie> RecordedFor(KinTie tie) =>
+            ties[(tie.ParentId, tie.ChildId)].Where(t => Lineage.Follows(tie.Type) ? Lineage.Follows(t.Type) : t.Type == tie.Type);
+
+        // The line with its people named, or null when it holds without a match.
+        private KinMatchLine? Through(KinLine line)
+        {
+            // Any one of their children joins two co-parents, so the line holds in each way it does by one of them.
+            List<(List<Hop> Hops, Standing Standing)> ways = [];
+            foreach (KinStep? child in line.Couple?.Children.DefaultIfEmpty<KinStep?>(null) ?? [null])
+            {
+                List<Hop> hops = Hops(line, child);
+                ways.AddRange(Standings(hops).Select(standing => (hops, standing)));
+            }
+
+            ways = Fewest(ways, w => w.Standing);
+            (List<Hop> fewestHops, Standing fewest) = ways[0];
+            if (fewest.AsOne.Count == 0)
+            {
+                return null;
+            }
+
+            List<Guid> needed = [.. ways.SelectMany(w => PlacesOn(w.Hops)).Distinct().Where(place => ways.Any(w => w.Standing.AsOne.Contains(place)))];
+            List<Guid> always = [.. needed.Where(place => ways.All(w => w.Standing.AsOne.Contains(place)))];
+            return Named(line, new Reading(always, needed, Names(fewestHops, fewest, needed)));
+        }
+
+        // The hops of a line from each of the two up, the first person's side first, through the one child given of two co-parents.
+        private List<Hop> Hops(KinLine line, KinStep? child)
+        {
+            List<Hop> hops = [];
+
+            void AddTie(KinTie tie, bool up = true)
+            {
+                IEnumerable<KinTie> recorded = RecordedFor(tie);
+                hops.Add(up
+                    ? new Hop(tie.ChildId, tie.ParentId, [.. recorded.Select(t => (t.ChildId, t.ParentId))])
+                    : new Hop(tie.ParentId, tie.ChildId, [.. recorded.Select(t => (t.ParentId, t.ChildId))]));
+            }
+
+            void AddSide(bool personSide, IReadOnlyList<KinStep> steps)
+            {
+                if (line.Couple is { } link && link.OnPersonSide == personSide)
+                {
+                    (Guid self, Guid partner) = (link.Couple.PersonId, link.Couple.PartnerId);
+                    if (child is null)
+                    {
+                        hops.Add(new Hop(self, partner, [.. couples[(self, partner)].Select(c => (c.PersonId, c.PartnerId))]));
+                    }
+                    else
+                    {
+                        AddTie(child.Ties.First(t => t.ParentId == self), up: false);
+                        AddTie(child.Ties.First(t => t.ParentId == partner));
+                    }
+                }
+
+                // The topmost step has a tie to each of the ancestors.
+                foreach (KinTie tie in steps.Reverse().SelectMany(s => s.Ties))
+                {
+                    AddTie(tie);
+                }
+            }
+
+            AddSide(true, line.ToPerson);
+            AddSide(false, line.ToOther);
+            return hops;
+        }
+
+        private IEnumerable<Guid> PlacesOn(List<Hop> hops) => hops.SelectMany(h => new[] { h.Near, h.Far }).Prepend(personId).Distinct();
+
+        // The ways to put someone at each place so that every hop holds, with the fewest pairs that are one: none of these has all the pairs
+        // that another has. A pair that is one holds a hop by either of its people.
+        private List<Standing> Standings(List<Hop> hops)
+        {
+            Guid[] places = [.. PlacesOn(hops)];
+            List<Standing> standings = [new Standing([], [])];
+            for (int i = 0; i < places.Length; i++)
+            {
+                Guid place = places[i];
+                HashSet<Guid> placed = [.. places.Take(i + 1)];
+                List<Hop> joining = [.. hops.Where(h => (h.Near == place || h.Far == place) && placed.Contains(h.Near) && placed.Contains(h.Far))];
+                IEnumerable<Standing> next = standings
+                    .SelectMany(s => PeopleAt(place).Select(id => new Standing(new(s.People) { [place] = id }, s.AsOne))
+                        .Concat(pairs.ContainsKey(place) ? [new Standing(s.People, [.. s.AsOne, place])] : []))
+                    .Where(s => joining.All(h => h.Joins.Any(j => s.Holds(h.Near, j.Near) && s.Holds(h.Far, j.Far))));
+
+                // Those alike at the places that a hop still leads on from go on alike, so of them only the fewest pairs matter.
+                Guid[] open = [.. placed.Where(p => hops.Any(h => (h.Near == p && !placed.Contains(h.Far)) || (h.Far == p && !placed.Contains(h.Near))))];
+                standings = [.. next
+                    .GroupBy(s => string.Join(' ', open.Select(p => s.People.TryGetValue(p, out Guid id) ? id.ToString() : "either")))
+                    .SelectMany(g => Fewest([.. g], s => s))];
+            }
+
+            return Fewest(standings, s => s);
+        }
+
+        // Without those that have all the pairs of another, the one with the fewest first.
+        private static List<T> Fewest<T>(List<T> ways, Func<T, Standing> standingOf)
+        {
+            List<T> fewest = [];
+            foreach (T way in ways.OrderBy(w => standingOf(w).AsOne.Count))
+            {
+                if (!fewest.Any(f => standingOf(f).AsOne.All(standingOf(way).AsOne.Contains)))
+                {
+                    fewest.Add(way);
+                }
+            }
+
+            return fewest;
+        }
+
+        // Who is named at each place: whoever stands there, and of a pair that has to be one whoever holds the hop nearer the end, as the
+        // one named below it where they do. The two compared are named as themselves.
+        private Dictionary<Guid, Guid> Names(List<Hop> hops, Standing standing, List<Guid> needed)
+        {
+            Dictionary<Guid, Guid> names = new() { [personId] = personId, [otherId] = otherId };
+            foreach (Hop hop in hops)
+            {
+                if (!names.ContainsKey(hop.Far))
+                {
+                    names[hop.Far] = needed.Contains(hop.Far)
+                        ? hop.Joins.OrderByDescending(j => j.Near == names[hop.Near]).First().Far
+                        : standing.People[hop.Far];
+                }
+            }
+
+            return names;
+        }
+
+        private KinMatchLine Named(KinLine line, Reading reading)
+        {
+            Guid Name(Guid place) => reading.Names[place];
+
+            // A recorded tie or couple serves when it names the people the line does, or another of a pair that has to be one.
+            bool Serves(Guid place, Guid id, Guid name) => id == name || reading.Needed.Contains(place);
+
+            KinTie? Tie(KinTie tie, Guid parent, Guid child) =>
+                RecordedFor(tie)
+                    .Where(t => Serves(tie.ParentId, t.ParentId, parent) && Serves(tie.ChildId, t.ChildId, child))
+                    .OrderByDescending(t => (t.ParentId == parent ? 1 : 0) + (t.ChildId == child ? 1 : 0))
+                    .Select(t => t with { ParentId = parent, ChildId = child })
+                    .FirstOrDefault();
+
+            KinStep Step(KinStep step)
+            {
+                Guid name = Name(step.PersonId);
+                return new KinStep(name, [.. step.Ties.Select(t => Tie(t, Name(t.ParentId), name)!)]);
+            }
+
+            // The other children two co-parents share, where they rest on no further match.
+            KinStep? Child(KinStep child)
+            {
+                if (reading.Names.ContainsKey(child.PersonId))
+                {
+                    return Step(child);
+                }
+
+                // Of a pair that has to be one, the child of the person compared comes first.
+                HashSet<Guid> own = [.. RecordedFor(child.Ties.First(t => t.ParentId == line.Couple!.Couple.PersonId)).Select(t => t.ChildId)];
+                foreach (Guid id in PeopleAt(child.PersonId).OrderByDescending(own.Contains))
+                {
+                    KinTie?[] tied = [.. child.Ties.Select(t => Tie(t, Name(t.ParentId), id))];
+                    if (tied.All(t => t is not null))
+                    {
+                        return new KinStep(id, [.. tied.OfType<KinTie>()]);
+                    }
+                }
+
+                return null;
+            }
+
+            KinCoupleLink? link = null;
+            KinCouple? recorded = null;
+            if (line.Couple is { } joined)
+            {
+                (Guid self, Guid partner) = (joined.Couple.PersonId, joined.Couple.PartnerId);
+                if (joined.Children.Count == 0)
+                {
+                    recorded = couples[(self, partner)]
+                        .Where(c => Serves(self, c.PersonId, Name(self)) && Serves(partner, c.PartnerId, Name(partner)))
+                        .OrderByDescending(c => (c.PersonId == Name(self) ? 1 : 0) + (c.PartnerId == Name(partner) ? 1 : 0))
+                        .First();
+                }
+
+                link = joined with
+                {
+                    Couple = (recorded ?? joined.Couple) with { PersonId = Name(self), PartnerId = Name(partner) },
+                    Children = [.. joined.Children.Select(Child).OfType<KinStep>()],
+                };
+            }
+
+            KinLine named = line with
+            {
+                AncestorIds = [.. line.AncestorIds.Select(Name)],
+                ToPerson = [.. line.ToPerson.Select(Step)],
+                ToOther = [.. line.ToOther.Select(Step)],
+                Couple = link,
+            };
+            return new KinMatchLine(
+                named,
+                [.. reading.Needed.Select(place => pairs[place].PossibleMatchId)],
+                [.. reading.Needed.Except(reading.Always).Select(place => pairs[place].PossibleMatchId)],
+                recorded);
+        }
+
+        // The one who stands in for the two comes first.
+        private sealed record Pair(Guid PossibleMatchId, Guid[] People);
+
+        // A step between two neighbours on a line, Near the one nearer the end it is climbed from. Places are named by who stands in for
+        // them, and Joins are the people that recorded ties or couples join there.
+        private sealed record Hop(Guid Near, Guid Far, IReadOnlyList<(Guid Near, Guid Far)> Joins);
+
+        // Who stands at each place but those whose pair is one.
+        private sealed record Standing(Dictionary<Guid, Guid> People, List<Guid> AsOne)
+        {
+            public bool Holds(Guid place, Guid id) => !People.TryGetValue(place, out Guid standing) || standing == id;
+        }
+
+        // The places whose pair a line may need to be one, in the line's order, with those it always needs, and the person named at each
+        // place on it. Of the needed ones that it does not always need, it needs at least one.
+        private sealed record Reading(List<Guid> Always, List<Guid> Needed, Dictionary<Guid, Guid> Names);
     }
 }

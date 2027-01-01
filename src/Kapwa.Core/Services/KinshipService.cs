@@ -29,32 +29,44 @@ public class KinshipService(KapwaDbContext db, TreePeopleReader people, IReadPro
         }
 
         Guid[] both = [person, other];
-        Dictionary<(Guid PersonId, Guid PartnerId), RecordedCouple> recorded = await RecordedCouplesAsync(rules, both, ct);
+        // A match between the two says that they are one, not how they are related.
+        Dictionary<Guid, FollowedMatch> followed = (await PossibleMatches.FollowedAsync(db, rules, ct))
+            .Where(f => !both.Contains(f.Value.PersonId) || !both.Contains(f.Value.OtherPersonId))
+            .ToDictionary();
+        Guid[] bothAndOthers = PossibleMatches.WithOthers(followed, both);
+        Dictionary<(Guid PersonId, Guid PartnerId), RecordedCouple> recorded = await RecordedCouplesAsync(rules, bothAndOthers, ct);
         List<KinCouple> couples = [.. recorded.Values.Select(c => c.Couple)];
 
-        Dictionary<Guid, Relationship> ties = await TiesAsync(both, couples, ct);
-        IReadOnlyList<KinLine> lines = Kinships.Find(
-            person,
-            other,
-            ties.Values.Select(r => new KinTie(r.Id, r.FromPersonId, r.ToPersonId, r.RelationshipType, r.Order)),
-            couples);
-        List<KinLine> kept = [.. lines.Take(MaxConnections)];
+        Dictionary<Guid, Relationship> ties = await TiesAsync(bothAndOthers, couples, followed, ct);
+        List<KinTie> kinTies = [.. ties.Values.Select(r => new KinTie(r.Id, r.FromPersonId, r.ToPersonId, r.RelationshipType, r.Order))];
+        List<KinMatchLine> lines =
+        [
+            .. Kinships.Find(person, other, kinTies, couples.Where(c => both.Contains(c.PersonId)))
+                .Select(l => new KinMatchLine(l, [], [], l.Couple is { Children.Count: 0 } link ? link.Couple : null)),
+            .. Kinships.FindThroughMatches(person, other, kinTies, couples, followed.Values),
+        ];
+        List<KinMatchLine> kept = [.. lines.Take(MaxConnections)];
 
-        List<KinStep> steps = [.. kept.SelectMany(l => l.ToPerson.Concat(l.ToOther))];
-        steps.AddRange(kept.SelectMany(l => l.Couple?.Children ?? []));
-        Guid[] named = both
-            .Concat(kept.SelectMany(l => l.AncestorIds))
-            .Concat(steps.Select(s => s.PersonId))
-            .Concat(steps.SelectMany(s => s.Ties).Select(t => t.ParentId))
-            .Concat(kept.Where(l => l.Couple is not null).Select(l => l.Couple!.Couple.PartnerId))
-            .Distinct()
-            .ToArray();
-        Dictionary<Guid, TreePersonView> views = await people.ReadAsync(named, ct);
+        List<KinStep> steps = [.. StepsOn(kept)];
+        Guid[] named = both.Concat(PeopleOn(kept)).Distinct().ToArray();
+        List<KinshipPossibleMatchView> matches = await MatchesAsync(rules, person, other, kept, followed, ct);
+        Guid[] shown = named.Concat(matches.SelectMany(m => new[] { m.PersonId, m.OtherPersonId })).Distinct().ToArray();
+        Dictionary<Guid, TreePersonView> views = await people.ReadAsync(shown, ct);
         string? Sex(Guid id) => views.GetValueOrDefault(id)?.Sex;
 
-        // Those among everyone named, each once.
+        // Those among everyone on a connection, each once.
         List<RecordedCouple> among = [.. (await RecordedCouplesAsync(rules, named, ct)).Values
             .Where(c => Array.IndexOf(named, c.Couple.PersonId) < Array.IndexOf(named, c.Couple.PartnerId))];
+        // And the couples recorded on the other person of a match, by the people their connection shows.
+        foreach (KinMatchLine line in kept)
+        {
+            if (line is { Recorded: { } source, Line.Couple.Couple: { } couple }
+                && !among.Any(c => (c.Couple.PersonId, c.Couple.PartnerId) == (couple.PersonId, couple.PartnerId)
+                    || (c.Couple.PersonId, c.Couple.PartnerId) == (couple.PartnerId, couple.PersonId)))
+            {
+                among.Add(recorded[(source.PersonId, source.PartnerId)] with { Couple = couple });
+            }
+        }
 
         Guid[] relationshipIds = steps.SelectMany(s => s.Ties).Select(t => t.RelationshipId).Distinct().ToArray();
         // Any link counts, so what is cited only by a citation the reader may not see is not called unsourced.
@@ -70,43 +82,106 @@ public class KinshipService(KapwaDbContext db, TreePeopleReader people, IReadPro
 
         bool Unsourced(RecordedCouple couple) => !couple.FactIds.Any(citedFacts.Contains);
 
-        KinshipStepView Step(KinStep step) => new(
-            step.PersonId,
-            [.. step.Ties.Select(t => new KinshipLinkView(
-                t.RelationshipId, t.ParentId, t.Type, ties[t.RelationshipId].Status, !citedRelationships.Contains(t.RelationshipId)))]);
+        // The matches whose other person is recorded in place of the one shown.
+        Guid[] MatchesBetween(params (Guid Recorded, Guid Shown)[] people) =>
+            [.. people.Where(p => p.Recorded != p.Shown).Select(p => followed[p.Recorded].PossibleMatchId)];
 
-        // A co-parent couple rests on the children's links, which say what they rest on themselves.
-        KinshipCoupleView Couple(KinCoupleLink link) => new(
+        KinshipLinkView Link(KinTie tie)
+        {
+            Relationship relationship = ties[tie.RelationshipId];
+            return new KinshipLinkView(
+                tie.RelationshipId,
+                tie.ParentId,
+                tie.Type,
+                relationship.Status,
+                !citedRelationships.Contains(tie.RelationshipId),
+                MatchesBetween((relationship.FromPersonId, tie.ParentId), (relationship.ToPersonId, tie.ChildId)));
+        }
+
+        KinshipStepView Step(KinStep step) => new(step.PersonId, [.. step.Ties.Select(Link)]);
+
+        // The source is the couple as recorded. A co-parent couple has none: it rests on the children's links, which say what they rest on
+        // themselves.
+        KinshipCoupleView Couple(KinCoupleLink link, KinCouple? source) => new(
             link.OnPersonSide ? PersonSide : OtherSide,
             link.Couple.PartnerId,
             link.Couple.Relation,
             link.Couple.Ended,
-            link.Children.Count == 0 && Unsourced(recorded[(link.Couple.PersonId, link.Couple.PartnerId)]),
+            source is not null && Unsourced(recorded[(source.PersonId, source.PartnerId)]),
             [.. ReadQueries.OrderByBirth(
                 link.Children,
                 c => views.GetValueOrDefault(c.PersonId)?.Life,
                 c => views.GetValueOrDefault(c.PersonId)?.Untrusted.NameAsWritten,
-                c => c.PersonId).Select(Step)]);
+                c => c.PersonId).Select(Step)],
+            source is null ? [] : MatchesBetween((source.PersonId, link.Couple.PersonId), (source.PartnerId, link.Couple.PartnerId)));
 
-        KinshipConnectionView Connection(KinLine line) => new(
-            KinWords.Of(line, Sex(other), line.Couple is { } link ? Sex(link.Couple.PartnerId) : null),
-            line.AncestorIds,
-            [.. line.ToPerson.Select(Step)],
-            [.. line.ToOther.Select(Step)],
-            line.Couple is null ? null : Couple(line.Couple),
-            KinWords.Along(line, person, other, Sex),
-            line.Couple is null && line.ToPerson.Count > 0 && line.ToOther.Count > 0
-                ? new KinshipSharedView(
-                    KinWords.Shared(line.ToPerson.Count, line.AncestorIds.Count), KinWords.Shared(line.ToOther.Count, line.AncestorIds.Count))
-                : null);
+        KinshipConnectionView Connection(KinMatchLine matchLine)
+        {
+            KinLine line = matchLine.Line;
+            return new KinshipConnectionView(
+                KinWords.Of(line, Sex(other), line.Couple is { } link ? Sex(link.Couple.PartnerId) : null),
+                line.AncestorIds,
+                [.. line.ToPerson.Select(Step)],
+                [.. line.ToOther.Select(Step)],
+                line.Couple is null ? null : Couple(line.Couple, matchLine.Recorded),
+                KinWords.Along(line, person, other, Sex),
+                line.Couple is null && line.ToPerson.Count > 0 && line.ToOther.Count > 0
+                    ? new KinshipSharedView(
+                        KinWords.Shared(line.ToPerson.Count, line.AncestorIds.Count), KinWords.Shared(line.ToOther.Count, line.AncestorIds.Count))
+                    : null,
+                matchLine.PossibleMatchIds,
+                matchLine.AlternativeMatchIds);
+        }
 
         return projection.Project(rules, new KinshipView(
             person,
             other,
-            [.. named.Where(views.ContainsKey).Select(id => views[id]).Select(p => new KinshipPersonView(p.PersonId, p.Sex, p.Untrusted, p.Life, p.PhotoKey))],
+            [.. shown.Where(views.ContainsKey).Select(id => views[id]).Select(p => new KinshipPersonView(p.PersonId, p.Sex, p.Untrusted, p.Life, p.PhotoKey))],
             [.. kept.Select(Connection)],
             [.. among.Select(c => new KinshipPartnersView(c.Couple.PersonId, c.Couple.PartnerId, c.Couple.Relation, c.Couple.Ended, Unsourced(c)))],
+            matches,
             lines.Count - kept.Count));
+    }
+
+    private static IEnumerable<KinStep> StepsOn(IReadOnlyList<KinMatchLine> lines) =>
+        lines.SelectMany(l => l.Line.ToPerson.Concat(l.Line.ToOther)).Concat(lines.SelectMany(l => l.Line.Couple?.Children ?? []));
+
+    // Everyone these lines name but the two compared, who may be left out: the ancestors, those on the steps and the couples' partners.
+    private static IEnumerable<Guid> PeopleOn(IReadOnlyList<KinMatchLine> lines) =>
+        lines.SelectMany(l => l.Line.AncestorIds)
+            .Concat(StepsOn(lines).Select(s => s.PersonId))
+            .Concat(lines.Select(l => l.Line.Couple?.Couple.PartnerId).OfType<Guid>());
+
+    // The matches the lines kept rest on, each with the person the first of those lines shows, then an open one between the two
+    // themselves, unless either is masked from the reader.
+    private async Task<List<KinshipPossibleMatchView>> MatchesAsync(
+        AudienceRules rules, Guid person, Guid other, List<KinMatchLine> kept, Dictionary<Guid, FollowedMatch> followed, CancellationToken ct)
+    {
+        ILookup<Guid, FollowedMatch> sides = followed.Values.ToLookup(m => m.PossibleMatchId);
+
+        List<KinshipPossibleMatchView> matches =
+        [
+            .. kept
+                .SelectMany(l =>
+                {
+                    HashSet<Guid> shown = [person, other, .. PeopleOn([l])];
+                    return l.PossibleMatchIds.Select(id => sides[id].OrderByDescending(m => shown.Contains(m.PersonId)).First());
+                })
+                .DistinctBy(m => m.PossibleMatchId)
+                .Select(m => new KinshipPossibleMatchView(m.PossibleMatchId, m.PersonId, m.OtherPersonId)),
+        ];
+
+        if (!rules.IsMasked(person) && !rules.IsMasked(other))
+        {
+            matches.AddRange((await db.PossibleMatches.AsNoTracking()
+                .Where(m => m.Status == null
+                    && ((m.FirstPersonId == person && m.SecondPersonId == other) || (m.FirstPersonId == other && m.SecondPersonId == person)))
+                .Select(m => m.Id)
+                .ToListAsync(ct))
+                .Select(id => new KinshipPossibleMatchView(id, person, other)));
+        }
+
+        return matches;
     }
 
     private sealed record RecordedCouple(KinCouple Couple, IReadOnlyList<Guid> FactIds);
@@ -131,19 +206,23 @@ public class KinshipService(KapwaDbContext db, TreePeopleReader people, IReadPro
         return couples;
     }
 
-    // The relationships the search reads: those of the two's children, and everything above the two, their couples'
-    // partners and the other parents of their children.
-    private async Task<Dictionary<Guid, Relationship>> TiesAsync(Guid[] both, List<KinCouple> couples, CancellationToken ct)
+    // The relationships the search reads: those of the children of the two and of whoever they may be, and everything above them, their
+    // couples' partners and the other parents of their children. A followed match is crossed wherever one is met.
+    private async Task<Dictionary<Guid, Relationship>> TiesAsync(
+        Guid[] personIds, List<KinCouple> couples, Dictionary<Guid, FollowedMatch> followed, CancellationToken ct)
     {
-        List<Relationship> children = await ReadQueries.FollowedChildTiesAsync(db, both, ct);
-        List<Relationship> childParents = await ReadQueries.ParentTiesAsync(db, children.Select(r => r.ToPersonId).Distinct().ToArray(), ct);
+        List<Relationship> children = await ReadQueries.FollowedChildTiesAsync(db, personIds, ct);
+        Guid[] childIds = PossibleMatches.WithOthers(followed, [.. children.Select(r => r.ToPersonId)]);
+        List<Relationship> childParents = await ReadQueries.ParentTiesAsync(db, childIds, ct);
         Dictionary<Guid, Relationship> ties = childParents.ToDictionary(r => r.Id);
 
-        Guid[] level = both
-            .Concat(couples.Select(c => c.PartnerId))
-            .Concat(childParents.Where(r => Lineage.Follows(r.RelationshipType)).Select(r => r.FromPersonId))
-            .Distinct()
-            .ToArray();
+        Guid[] level = PossibleMatches.WithOthers(
+            followed,
+            [
+                .. personIds,
+                .. couples.Select(c => c.PartnerId),
+                .. childParents.Where(r => Lineage.Follows(r.RelationshipType)).Select(r => r.FromPersonId),
+            ]);
         // Each person is read once, so a loop in bad data ends.
         HashSet<Guid> seen = [.. level];
         while (level.Length > 0)
@@ -154,7 +233,8 @@ public class KinshipService(KapwaDbContext db, TreePeopleReader people, IReadPro
                 ties[tie.Id] = tie;
             }
 
-            level = parents.Where(r => Lineage.Follows(r.RelationshipType)).Select(r => r.FromPersonId).Where(seen.Add).ToArray();
+            Guid[] above = [.. parents.Where(r => Lineage.Follows(r.RelationshipType)).Select(r => r.FromPersonId)];
+            level = [.. PossibleMatches.WithOthers(followed, above).Where(seen.Add)];
         }
 
         return ties;

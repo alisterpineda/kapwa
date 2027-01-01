@@ -367,8 +367,9 @@ describe('PersonPage', () => {
     personId: 'p9',
     otherPersonId: personId,
     people: [],
-    connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null }] : [],
+    connections: kin ? [{ kin, ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, possibleMatchIds: [], alternativeMatchIds: [] }] : [],
     couples: [],
+    possibleMatches: [],
     more: 0,
   });
 
@@ -406,6 +407,28 @@ describe('PersonPage', () => {
       TestBed.tick();
       expect(textOf(kinLine()!)).toBe('Your grandfather');
     });
+  });
+
+  it('says possibly when what the person is to the reader rests on a match', async () => {
+    signInAs('viewer', 'p9');
+    await open(person());
+    const view = kinship('great-grandfather');
+    view.connections[0].possibleMatchIds = ['m1'];
+    (await kinshipRead()).flush(view);
+    await draw();
+
+    expect(textOf(kinLine()!)).toBe('Possibly your great-grandfather');
+    expect(textOf(kinLine()!.querySelector('a')!)).toBe('great-grandfather');
+  });
+
+  it('says that the person may be the reader', async () => {
+    signInAs('viewer', 'p9');
+    await open(person());
+    (await kinshipRead()).flush({ ...kinship(null), possibleMatches: [{ possibleMatchId: 'm1', personId: 'p9', otherPersonId: 'p1' }] });
+    await draw();
+
+    expect(textOf(kinLine()!)).toBe('Possibly the same person as you');
+    expect(kinLine()!.querySelector('a')).toBeNull();
   });
 
   it("keeps one person's relationship off the next person's page", async () => {

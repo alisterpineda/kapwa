@@ -2,16 +2,17 @@ import { KinshipConnectionView, KinshipCoupleView, KinshipStepView, KinshipView,
 import { walk } from '../testing/line-path';
 import { KinshipChart, layChart, noteHeight, widestNote } from './kinship-layout';
 
-/** A step down to `personId` from these parents; `~` marks an adopted link and `!` a challenged one. */
+/** A step down to `personId` from these parents; `~` marks an adopted link, `!` a challenged one and `?` one by a possible match. */
 function step(personId: string, ...parents: string[]): KinshipStepView {
   return {
     personId,
     links: parents.map((parent) => ({
       relationshipId: `${parent}-${personId}`,
-      parentPersonId: parent.replace(/[~!]/g, ''),
+      parentPersonId: parent.replace(/[~!?]/g, ''),
       relationshipType: parent.includes('~') ? 'adopted' : 'birth',
       status: parent.includes('!') ? 'challenged' : null,
       unsourced: false,
+      possibleMatchIds: parent.includes('?') ? ['m1'] : [],
     })),
   };
 }
@@ -23,12 +24,13 @@ const spouse = (side: 'person' | 'other', partnerPersonId: string, more: Partial
   ended: false,
   unsourced: false,
   children: [],
+  possibleMatchIds: [],
   ...more,
 });
 
 /** The view of these ways between `p` and `q`, with everyone they name and the couples they run through. */
 function viewOf(...ways: Partial<KinshipConnectionView>[]): KinshipView {
-  const connections = ways.map((way) => ({ kin: 'kin', ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, ...way }));
+  const connections = ways.map((way) => ({ kin: 'kin', ancestorIds: [], toPerson: [], toOther: [], couple: null, kinOf: {}, shared: null, possibleMatchIds: [], alternativeMatchIds: [], ...way }));
   const ids = new Set(['p', 'q']);
   for (const { ancestorIds, toPerson, toOther, couple } of connections) {
     [...ancestorIds, ...(couple ? [couple.partnerPersonId] : [])].forEach((id) => ids.add(id));
@@ -40,7 +42,7 @@ function viewOf(...ways: Partial<KinshipConnectionView>[]): KinshipView {
       ? [{ personId: couple.side === 'person' ? 'p' : 'q', partnerPersonId: couple.partnerPersonId, relation: couple.relation, ended: couple.ended, unsourced: couple.unsourced }]
       : [],
   );
-  return { personId: 'p', otherPersonId: 'q', people: [...ids].map(person), connections, couples, more: 0 };
+  return { personId: 'p', otherPersonId: 'q', people: [...ids].map(person), connections, couples, possibleMatches: [], more: 0 };
 }
 
 /** The rows of a chart from top to bottom, each with its people from left to right. */
@@ -350,6 +352,37 @@ describe('layChart', () => {
 
     expect(chart.lines.filter((l) => l.challenged).map((l) => l.key)).toEqual(['down:p']);
     expect(chart.routes[0].filter((l) => l.challenged).map((l) => l.key)).toEqual(['0:p:f!-p', '0:p']);
+  });
+
+  it('dashes a link that rests on a match, and draws the couple of a way through one', () => {
+    // By the match f is p's father and m is married to q.
+    const chart = layChart(
+      viewOf({ ancestorIds: ['f'], toPerson: [step('p', 'f?')], toOther: [step('m', 'f')], couple: spouse('other', 'm'), possibleMatchIds: ['m1'] }),
+      Infinity,
+    );
+
+    expect(line(chart, 'down:p')).toMatchObject({ dashed: true, challenged: false });
+    expect(line(chart, 'down:m').dashed).toBe(false);
+    expect(chart.routes[0].find((l) => l.key === '0:p')!.dashed).toBe(true);
+    expect(chart.notes.map((n) => n.marks)).toEqual([[{ kind: 'possible', text: 'Possible match' }]]);
+    expect(chart.bands.map((b) => b.key.slice('band:'.length).split('+').sort())).toEqual([['m', 'q']]);
+    expect(box(chart, 'p').tie).toBe('Daughter of f, possible match');
+  });
+
+  it('draws one relationship to either person of a pair on different ways', () => {
+    const [own, others] = [step('p', 'a'), step('p', 'b?')];
+    others.links[0].relationshipId = own.links[0].relationshipId;
+    const chart = layChart(
+      viewOf(
+        { ancestorIds: ['a'], toPerson: [own], toOther: [step('q', 'a')] },
+        { ancestorIds: ['g'], toPerson: [step('b', 'g'), others], toOther: [step('c', 'g'), step('q', 'c')], possibleMatchIds: ['m1'] },
+      ),
+      Infinity,
+    );
+
+    expect(line(chart, 'up:a+b:a')).toMatchObject({ dashed: false });
+    expect(line(chart, 'up:a+b:b')).toMatchObject({ dashed: true });
+    expect(chart.routes.map((route) => route.length > 0)).toEqual([true, true]);
   });
 
   it('leaves a couple out of the ways that do not run through them', () => {

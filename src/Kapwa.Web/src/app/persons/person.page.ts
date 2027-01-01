@@ -38,6 +38,7 @@ import { AssociationsRail } from './associations-rail';
 import { FamilyRail } from './family-rail';
 import { LifeList } from './life-list';
 import { CitationsView } from './citations-view';
+import { ClosestKin, closestKin, yourWord } from './kinship-lines';
 import { citationCount, factTitle, isOwnFact, personName, relatedName, writtenAs } from './person-lines';
 import { PhotoDialog } from './photo-dialog';
 import { NameWithParts } from './name-with-parts';
@@ -93,12 +94,12 @@ export class PersonPage {
   /** The closest way the person shown is related to the user, as last read, and what it was read for. */
   private readonly kinRead = loadOn<
     { person: PersonView | null; selfId: string | null },
-    { person: PersonView; selfId: string; kin: string | undefined } | null
+    { person: PersonView; selfId: string; kin: ClosestKin } | null
   >(
     toObservable(this.kinAsked),
     ({ person, selfId }) =>
       person && selfId && selfId !== person.id
-        ? this.api.kinship(selfId, person.id).pipe(map((view) => ({ person, selfId, kin: view.connections[0]?.kin })))
+        ? this.api.kinship(selfId, person.id).pipe(map((view) => ({ person, selfId, kin: closestKin(view) })))
         : of(null),
     () => null,
     null,
@@ -116,7 +117,10 @@ export class PersonPage {
       return { text: 'This is you', link: null };
     }
     const read = this.kinRead();
-    return read?.person === person && read.selfId === selfId && read.kin ? { text: 'Your', link: read.kin } : null;
+    if (read?.person !== person || read.selfId !== selfId || !read.kin) {
+      return null;
+    }
+    return read.kin === 'same' ? { text: 'Possibly the same person as you', link: null } : { text: yourWord(read.kin), link: read.kin.kin };
   });
 
   /** Whom the Relationship button compares: the user with the person shown, or that person with nobody yet when the user is not known. */

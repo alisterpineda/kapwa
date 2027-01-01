@@ -9,7 +9,7 @@ import { relatedName } from './person-lines';
 
 /**
  * The path of one connection as a walk from the one person to the other, a person to a row, for a phone, which has no
- * room for the chart. Non-birth and challenged links are dashed, with challenged links tinted in warning amber. A couple
+ * room for the chart. Non-birth and challenged links and those by a possible match are dashed, with challenged links tinted in warning amber. A couple
  * stands on a band, as on the chart, with no line between them.
  */
 @Component({

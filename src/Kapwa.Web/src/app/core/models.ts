@@ -282,16 +282,29 @@ export interface RelatedPersonView {
 
 /**
  * How two people are related: each way by the connections, the closest first, and `more`, how many further ones are
- * left out. `people` holds everyone the connections name, and the two themselves.
+ * left out. Those that hold only if the people of a possible match are the same come after all the others. `people` holds
+ * everyone the connections name, the two themselves and both people of each possible match.
  */
 export interface KinshipView {
   personId: string;
   otherPersonId: string;
   people: TreePersonView[];
   connections: KinshipConnectionView[];
-  /** Every couple recorded among the people, on a way or not, each once. */
+  /**
+   * Every couple recorded among the people on a way, whether or not one runs through them, each once, and the couple of a way
+   * that takes it from the other person of a possible match, under the person shown.
+   */
   couples: KinshipPartnersView[];
+  /** The possible matches the connections rest on, each once, and an open one between the two themselves, followed or not. */
+  possibleMatches: KinshipPossibleMatchView[];
   more: number;
+}
+
+/** Two people who may be the same. `personId` is the one shown on the first connection that rests on it, or the first of the two compared. */
+export interface KinshipPossibleMatchView {
+  possibleMatchId: string;
+  personId: string;
+  otherPersonId: string;
 }
 
 export interface KinshipPartnersView {
@@ -305,7 +318,9 @@ export interface KinshipPartnersView {
 /**
  * One way the two are related: `kin` is what the other person is to the person, such as "great-uncle's wife", and
  * `kinOf` says the same, by ID, of everyone else on the way. `shared` is what the ancestors the two share are to each of
- * them, such as "grandparents"; null in a direct line or through a couple.
+ * them, such as "grandparents"; null in a direct line or through a couple. `possibleMatchIds` are the possible matches it
+ * rests on, empty when it holds without one: it needs them all but those also in `alternativeMatchIds`, of which it needs at
+ * least one, though one alone may not be enough.
  */
 export interface KinshipConnectionView {
   kin: string;
@@ -315,6 +330,8 @@ export interface KinshipConnectionView {
   couple: KinshipCoupleView | null;
   kinOf: Record<string, string>;
   shared: { toPerson: string; toOther: string } | null;
+  possibleMatchIds: string[];
+  alternativeMatchIds: string[];
 }
 
 /** One generation down: the person, and their links to the person or people one generation up. */
@@ -323,17 +340,20 @@ export interface KinshipStepView {
   links: KinshipLinkView[];
 }
 
+/** `possibleMatchIds` are the possible matches whose other person the relationship names in place of the one shown. */
 export interface KinshipLinkView {
   relationshipId: string;
   parentPersonId: string;
   relationshipType: string;
   status: string | null;
   unsourced: boolean;
+  possibleMatchIds: string[];
 }
 
 /**
  * The couple at one end. `side` says which of the two is in it, and `partnerPersonId` is who the steps lead to there.
- * `children` are those two co-parents share, the eldest first; empty for spouses and partners.
+ * `children` are those two co-parents share, the eldest first; empty for spouses and partners. `possibleMatchIds` are the
+ * possible matches whose other person the couple is recorded for; empty for co-parents, whose children's links say it.
  */
 export interface KinshipCoupleView {
   side: 'person' | 'other';
@@ -342,6 +362,7 @@ export interface KinshipCoupleView {
   ended: boolean;
   unsourced: boolean;
   children: KinshipStepView[];
+  possibleMatchIds: string[];
 }
 
 /** The dates of a person's preferred birth and death facts; null when neither has a date. */

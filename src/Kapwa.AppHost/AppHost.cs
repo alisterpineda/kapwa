@@ -40,4 +40,7 @@ builder.AddJavaScriptApp("web", "../Kapwa.Web", "start")
     .WithHttpEndpoint(port: 4200, env: "PORT")
     .WaitFor(api);
 
+// Lists the API's MCP tools and calls them, signed in through Keycloak like any other MCP client.
+builder.AddMcpInspector("mcp-inspector", api, oauthClientId: "kapwa-mcp");
+
 builder.Build().Run();

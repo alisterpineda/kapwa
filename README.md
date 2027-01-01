@@ -8,7 +8,7 @@ Kapwa is pre-release. There are no tagged releases until V1.0: until then every 
 
 ## Running locally
 
-You need Docker and the [Aspire CLI](https://aspire.dev/get-started/install-cli/) (`aspire --version` prints 17.0.0 or later). The CLI is needed to build the solution as well as to run it. You also need Node 24 (`node -v` prints v24) for the web app. Start Postgres, Keycloak, the API and the web app from `src/Kapwa.AppHost`:
+You need Docker and the [Aspire CLI](https://aspire.dev/get-started/install-cli/) (`aspire --version` prints 17.0.0 or later). The CLI is needed to build the solution as well as to run it. You also need Node 24 (`node -v` prints v24.22.1 or later) for the web app and the MCP Inspector. Start Postgres, Keycloak, the API, the web app and the MCP Inspector from `src/Kapwa.AppHost`:
 
 ```sh
 cd src/Kapwa.AppHost
@@ -18,6 +18,8 @@ aspire run
 The web app is at <http://localhost:4200>, where its dev server passes `/api` and the sign-in callbacks to the API. The Aspire dashboard lists the API's URL. The API applies its database migrations at startup and answers a health check at `/health` with `Healthy`.
 
 The dashboard also lists Keycloak, the identity provider for development, at <https://localhost:8085>. Sign in to Kapwa there as `owner` with the password `owner123`. The realm comes from `src/Kapwa.AppHost/KeycloakRealms/kapwa-realm.json` and is imported only into an empty Keycloak volume, so after changing that file, stop the stack and remove the volume (its name ends in `keycloak-data`) with `docker volume rm <name>`. A Keycloak volume made before the realm had all of its groups and users needs this to get them. The realm has the groups `kapwa-admins`, `kapwa-editors`, `kapwa-viewers` and `kapwa-guests`, and the AppHost sets the four group settings below to them, so the dev users get their roles from their groups: `owner` (password `owner123`) is an admin, `editor` (`editor123`) an editor, `viewer` (`viewer123`) a viewer and `guest` (`guest123`) a guest. Each recreated dev user gets a new `sub`, so also remove the Postgres volume, as the next paragraph says, or the old users stay behind and a new one appears on sign-in.
+
+To see the MCP tools and call them by hand, open the Inspector from the `mcp-inspector` link in the dashboard, which carries the token its page needs. Connect to `api` there and sign in as one of the dev users: the tools listed are the ones that user's role allows, and a call that writes changes the local database. [MCP tools](#mcp-tools) says what they do.
 
 The database is kept in a Docker volume and Kapwa's files under `.data` at the repository root, the stored files in `.data/media` and the thumbnails in `.data/cache`, so both outlast a restart. To start over, stop the stack and remove the database and the stored files together: find the volume with `docker volume ls` (its name ends in `postgres-data`), remove it with `docker volume rm <name>`, then delete `.data/media`. `.data/cache` may be deleted too, since its thumbnails are made again when next asked for.
 

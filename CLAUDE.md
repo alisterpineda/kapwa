@@ -7,7 +7,7 @@ Self-hosted genealogy web app built around evidence: every fact and parent-child
 - `src/Kapwa.Core`: domain model, EF Core `KapwaDbContext` and migrations (Postgres), writes (the write run and the typed writes), reads and services
 - `src/Kapwa.Api`: ASP.NET Core host with the REST API (`Rest`), MCP tools (`Mcp`), the SignalR hub open tabs connect to (`Live`), and auth
 - `src/Kapwa.Web`: Angular 22 app on SpartanNG and Tailwind v4; features live in `src/app/<feature>`
-- `src/Kapwa.AppHost`: Aspire host that starts Postgres, Keycloak, the API and the web app
+- `src/Kapwa.AppHost`: Aspire host that starts Postgres, Keycloak, the API, the web app and the MCP Inspector (`McpInspector.cs`)
 - `src/Kapwa.ServiceDefaults`: shared Aspire service defaults
 - `.github`: the CI workflow, which tests every push and publishes the container image from main, and its scripts
 - `tests/Kapwa.Tests.Unit`: .NET tests that need no Docker

@@ -100,14 +100,6 @@
         <aside class="rail min-w-0 border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
           <app-family-rail [person]="person" [memos]="memos()" (edit)="editRelationship(person, $event)" (add)="addRelative(person, $event)" (addCoupleFact)="addCoupleFact(person, $event.couple, $event.type)" />
 
-          <app-possible-matches-rail
-            [person]="person"
-            (add)="addPossibleMatch(person)"
-            (edit)="editPossibleMatch(person, $event)"
-            (merge)="mergeMatched(person, $event)"
-            (remove)="deletePossibleMatch(person, $event)"
-          />
-
           <app-associations-rail [person]="person" (add)="addAssociation(person)" (edit)="editAssociation(person, $event)" (remove)="deleteAssociation($event)" />
 
           <hlm-separator class="my-5" />
@@ -181,6 +173,13 @@
             </section>
           }
 
+          <app-possible-matches-rail
+            [person]="person"
+            (edit)="editPossibleMatch(person, $event)"
+            (merge)="mergeMatched(person, $event)"
+            (remove)="deletePossibleMatch(person, $event)"
+          />
+
           <app-linked-memos [record]="{ personId: person.id }" [inRail]="true" [again]="again" (loaded)="keepMemos(person.id, $event)" />
 
           @if (person.untrusted.notes; as notes) {
@@ -204,6 +203,7 @@
 
 <ng-template #personMenu let-person>
   <hlm-dropdown-menu class="min-w-52">
+    <button hlmDropdownMenuItem type="button" (triggered)="addPossibleMatch(person)">Add possible match…</button>
     <button hlmDropdownMenuItem type="button" (triggered)="merge(person)">Merge into another person…</button>
     <hlm-dropdown-menu-separator />
     <button hlmDropdownMenuItem type="button" variant="destructive" (triggered)="deletePerson(person)">Delete person</button>

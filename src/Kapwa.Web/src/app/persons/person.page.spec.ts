@@ -498,8 +498,8 @@ describe('PersonPage', () => {
     const el = await open(person());
 
     const items = openRowMenu(el);
-    expect(items.map(textOf)).toEqual(['Merge into another person…', 'Delete person']);
-    items[0].click();
+    expect(items.map(textOf)).toEqual(['Add possible match…', 'Merge into another person…', 'Delete person']);
+    items[1].click();
 
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/persons/p1/merge'));
   });
@@ -1003,10 +1003,10 @@ describe('PersonPage', () => {
     await answerMemos([]);
   });
 
-  it('lays the person out as Life, then a flat rail of Family, Possibly the same person, Associations, Names, External IDs and Memos', async () => {
-    const el = await open(person());
+  it('lays the person out as Life, then a flat rail of Family, Associations, Names, External IDs, Possibly the same person and Memos', async () => {
+    const el = await open(person({ possibleMatches: [possibleMatchView('m1', { personId: 'p5', sex: 'male', untrusted: { nameAsWritten: 'Juan Reyes' } })] }));
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(titles).toEqual(['Family', 'Possibly the same person', 'Associations', 'Names', 'External IDs', 'Memos']);
+    expect(titles).toEqual(['Family', 'Associations', 'Names', 'External IDs', 'Possibly the same person', 'Memos']);
     expect(el.querySelectorAll('[hlmCard]').length).toBe(0);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_19rem]');
@@ -1882,15 +1882,10 @@ describe('PersonPage', () => {
     expect(textOf(rows[0].querySelector('.evidence .notes')!)).toBe('Same trade and village.');
   });
 
-  it('offers an editor to add a possible match where there is none, and leaves the section out for a viewer', async () => {
+  it('leaves the possible matches out when there are none, for an editor too', async () => {
     const el = await open(person());
-    const section = el.querySelector('app-possible-matches-rail section')!;
-    expect(textOf(section)).toContain('None recorded');
-    expect(findButton(section, 'Add')).toBeTruthy();
-
-    signInAs('viewer');
-    harness.detectChanges();
-    expect(el.querySelector('app-possible-matches-rail section')).toBeNull();
+    expect(textOf(el.querySelector('app-possible-matches-rail')!)).toBe('');
+    expect(el.querySelector('app-possible-matches-rail hlm-separator')).toBeNull();
   });
 
   it('shows a viewer a possible match with no way to change it', async () => {
@@ -2347,9 +2342,9 @@ describe('PersonPage', () => {
       const matched = (): PersonView => person({ possibleMatches: [possibleMatchView('m1', reyes, { untrusted: { notes: 'Same trade.' } })] });
       const matchDialog = () => document.body.querySelector('app-possible-match-dialog')!;
 
-      it('adds a possible match', async () => {
+      it('adds a possible match from the page\'s menu', async () => {
         const el = await open(person());
-        findButton(el.querySelector('app-possible-matches-rail')!, 'Add')!.click();
+        menuItem(el.querySelector('header')!, 'Add possible match…')!.click();
         await settle(el);
         expect(textOf(matchDialog().querySelector('h2')!)).toBe('Add possible match');
         await pickPerson(http, matchDialog(), 'juan', personHit('p5', 'Juan Reyes'));

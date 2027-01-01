@@ -114,7 +114,7 @@ public sealed class HomeService(
     // The person the reader meets on the day, given as for OnThisDayAsync: a different one each day, in turn, of the reader's
     // ancestors when selfPersonId says who they are and one can be introduced, or else of everyone who can. That is anyone who
     // has died and has a birth, baptism, marriage, death or burial of their own, apart from the reader and whoever is masked
-    // for them. Null when there is nobody.
+    // for them. An ancestor they have only through a possible match does not count as one. Null when there is nobody.
     public async Task<Guid?> SomeoneToMeetAsync(Actor actor, string? date, Guid? selfPersonId, CancellationToken ct)
     {
         DateOnly day = DayOf(date);
@@ -126,7 +126,7 @@ public sealed class HomeService(
                 && db.FactParticipants.Any(p => p.PersonId == s.PersonId && p.Role != Vocabulary.Parent
                     && db.Facts.Any(f => f.Id == p.FactId && MeetingFactTypes.Contains(f.Type))))
             .Select(s => s.PersonId);
-        if (selfPersonId is { } self && await pedigrees.GetAsync(actor, self, PedigreeService.MaxGenerations, ct) is { } own)
+        if (selfPersonId is { } self && await pedigrees.RecordedAsync(actor, self, PedigreeService.MaxGenerations, ct) is { } own)
         {
             Guid[] ancestors = [.. own.Slots.Where(s => s.Number > 1).Select(s => s.PersonId).Distinct()];
             if (await OfTheDayAsync(eligible.Where(id => ancestors.Contains(id)), day, ct) is { } ancestor)

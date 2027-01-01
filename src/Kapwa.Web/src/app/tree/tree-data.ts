@@ -143,11 +143,11 @@ export function ancestorsToRead(root: PedigreeView, charts: ReadonlyMap<string, 
 
 /**
  * How the URL names one of a person's families, among those with children: the person's ID and those of the other
- * parents, joined by dots, or the person's alone when no other parent is recorded. A person has one such family for
- * each set of other parents.
+ * parents, joined by dots, or the person's alone when no other parent is recorded. A family through a possible match
+ * starts with the ID of the person whose it is. Each of the two has one such family for each set of other parents.
  */
 export function familyKey(person: TreePersonView, family: DescentFamilyView): string {
-  return [person, ...family.coParents].map((p) => p.personId).join('.');
+  return [family.throughMatch ?? person, ...family.coParents].map((p) => p.personId).join('.');
 }
 
 /** Whether a read went below the person, or they are known to have children it did not read. */

@@ -40,7 +40,7 @@ import {
   siblingsToRead,
 } from './tree-data';
 import { PersonNode, SiblingsToggle, Toggle, TreeLayout, TreeNode, ancestorKey, boundsOf, layoutTree, narrowSizes, wideSizes } from './tree-layout';
-import { AddAction } from './tree-lines';
+import { AddAction, tiedName } from './tree-lines';
 
 /** The toggles' classes; the template says what they are for. */
 const toggleBase =
@@ -423,14 +423,16 @@ function toggled(ids: readonly string[], id: string): string[] {
 
 /**
  * Whose relatives a toggle is for: "Walter Venthorpe", or for one of several families "Walter Venthorpe and Mabel
- * Aldren" or "Walter Venthorpe with no other parent recorded".
+ * Aldren" or "Walter Venthorpe with no other parent recorded". A family through a possible match names both people of it:
+ * "Mabel Aldren and Walter Pell, possibly the same person as Walter Venthorpe".
  */
 function relativesOf({ person, family }: Toggle): string {
-  const name = relatedName(person);
+  const name = tiedName(person, family?.throughMatch);
   if (family?.coParents.length === 0) {
-    return `${name} with no other parent recorded`;
+    return family.throughMatch ? `${name}, with no other parent recorded` : `${name} with no other parent recorded`;
   }
-  return joinedList([name, ...(family?.coParents ?? []).map(relatedName)]);
+  const others = (family?.coParents ?? []).map(relatedName);
+  return joinedList(family?.throughMatch ? [...others, name] : [name, ...others]);
 }
 
 /** "Show 3 siblings", by the number the toggle counts. */

@@ -29,32 +29,31 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
             return null;
         }
 
-        // Walk down a generation at a time. The children of the last generation read are only looked up to say
-        // whether there are any.
+        // Walk down a generation at a time, reading the families of everyone in it and of everyone they may be. The children
+        // of the last generation read are only looked up to say whether there are any.
+        IReadOnlyDictionary<Guid, FollowedMatch> matches = await PossibleMatches.FollowedAsync(db, rules, ct);
         Dictionary<Guid, List<Guid>> childrenOf = [];
-        HashSet<Guid> withChildrenBeyond = [];
-        // Everyone above the last generation read, whose families are drawn whether or not they have children.
+        Dictionary<Guid, List<Guid>> childrenBeyond = [];
+        // Everyone whose families are drawn, whether or not they have children: those above the last generation read, and
+        // whoever they may be.
         HashSet<Guid> above = [];
         Guid[] level = [personId];
         for (int depth = 1; depth <= generations + 1 && level.Length > 0; depth++)
         {
-            if (depth <= generations)
+            Guid[] parents = PossibleMatches.WithOthers(matches, level);
+            List<Relationship> ties = await ReadQueries.FollowedChildTiesAsync(db, parents, ct);
+            Dictionary<Guid, List<Guid>> found = depth <= generations ? childrenOf : childrenBeyond;
+            foreach (IGrouping<Guid, Relationship> ofParent in ties.GroupBy(r => r.FromPersonId))
             {
-                above.UnionWith(level);
+                found[ofParent.Key] = ofParent.Select(r => r.ToPersonId).Distinct().ToList();
             }
 
-            List<Relationship> ties = await ReadQueries.FollowedChildTiesAsync(db, level, ct);
             if (depth > generations)
             {
-                withChildrenBeyond.UnionWith(ties.Select(r => r.FromPersonId));
                 break;
             }
 
-            foreach (IGrouping<Guid, Relationship> ofParent in ties.GroupBy(r => r.FromPersonId))
-            {
-                childrenOf[ofParent.Key] = ofParent.Select(r => r.ToPersonId).Distinct().ToList();
-            }
-
+            above.UnionWith(parents);
             // A cycle in bad data only repeats people, since the walk stops after the last generation.
             level = ties.Select(r => r.ToPersonId).Distinct().ToArray();
         }
@@ -77,10 +76,33 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
         {
             if (depth == generations)
             {
-                return new DescendantView(summaries[id], [], withChildrenBeyond.Contains(id));
+                return new DescendantView(summaries[id], [], childrenBeyond.ContainsKey(id) || ThroughMatch(id, childrenBeyond).Count > 0);
             }
 
-            List<Guid> children = OrderChildren(childrenOf.GetValueOrDefault(id) ?? [], summaries);
+            // The person's own families, then those of whoever they may be.
+            List<DescentFamilyView> families = FamiliesOf(id, childrenOf.GetValueOrDefault(id) ?? [], couplesOf.GetValueOrDefault(id) ?? [], depth);
+            if (matches.TryGetValue(id, out FollowedMatch? match))
+            {
+                Guid other = match.OtherPersonId;
+                PossibleMatchPersonView through = new(match.PossibleMatchId, other, summaries[other].Untrusted);
+                // The couple the two form is among the person's own.
+                IReadOnlyList<CoupleGroup> couples = [.. (couplesOf.GetValueOrDefault(other) ?? []).Where(c => c.OtherPersonId != id)];
+                families.AddRange(FamiliesOf(other, ThroughMatch(id, childrenOf), couples, depth).Select(f => f with { ThroughMatch = through }));
+            }
+
+            return new DescendantView(summaries[id], families, false);
+        }
+
+        // The children of whoever the person may be, without the person and the children who are their own too.
+        List<Guid> ThroughMatch(Guid id, Dictionary<Guid, List<Guid>> children) =>
+            matches.TryGetValue(id, out FollowedMatch? match)
+                ? [.. (children.GetValueOrDefault(match.OtherPersonId) ?? []).Except([id, .. children.GetValueOrDefault(id) ?? []])]
+                : [];
+
+        // The families these children and couples of a person's make, the person being the given number of generations down.
+        List<DescentFamilyView> FamiliesOf(Guid id, List<Guid> unordered, IReadOnlyList<CoupleGroup> couples, int depth)
+        {
+            List<Guid> children = OrderChildren(unordered, summaries);
             List<DescentFamilyView> families = [];
 
             // Each child's other parents decide the family the child is listed in.
@@ -108,7 +130,6 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
 
             // Every couple is a family, with children or without; the children shared with the other person go to the
             // latest couple the two form, so after a divorce and a remarriage the earlier couple has none.
-            IReadOnlyList<CoupleGroup> couples = couplesOf.GetValueOrDefault(id) ?? [];
             Dictionary<Guid, CoupleGroup> latest = couples.GroupBy(c => c.OtherPersonId).ToDictionary(g => g.Key, g => g.Last());
             foreach (CoupleGroup couple in couples)
             {
@@ -125,7 +146,7 @@ public class DescendantsService(KapwaDbContext db, IReadProjection projection, R
             families.AddRange(byCoParents.Values
                 .Where(g => g.CoParents.Count == 0)
                 .Select(g => Family(UnrecordedFamily, [], g.Children)));
-            return new DescendantView(summaries[id], families, false);
+            return families;
         }
 
         return projection.Project(rules, new DescendantsView(personId, Build(personId, 0)));

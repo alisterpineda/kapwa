@@ -12,7 +12,7 @@ import { findButton, noContent, textOf } from '../testing/dialog';
 import { answerEmptyCheck, cardTitles, homeCard, noFamily } from '../testing/home';
 import { openRequest, pendingRequest } from '../testing/http';
 import { answerNoSession } from '../testing/session';
-import { descendant, spouseCouple } from '../testing/tree';
+import { descendant, spouseCouple, throughMatch } from '../testing/tree';
 
 const slot = (number: number, personId: string, name: string, more: Partial<PedigreeSlotView> = {}): PedigreeSlotView => ({
   number,
@@ -124,6 +124,21 @@ describe('FamilyWidget', () => {
     expect(mine.querySelectorAll('button').length).toBe(0);
     expect(linkOf(mine, 'Open the tree')).toBe('/persons/p1/tree');
     expect(question()).toBeNull();
+  });
+
+  it('dashes the line to a parent through a possible match', async () => {
+    const [clara, john, amina, moussa] = own.own!.slots;
+    await open({ ...own, own: { ...own.own!, slots: [clara, john, { ...amina, throughMatch: throughMatch('q') }, moussa] } });
+    const lines = Array.from(homeCard(page(), 'Your family').querySelectorAll('app-family-chart svg path'));
+    expect(lines.map((line) => line.getAttribute('stroke-dasharray'))).toEqual([null, '4 4', null]);
+  });
+
+  it('dashes the box of a partner through a possible match', async () => {
+    const [couple] = starting.starting!.root.families;
+    const other = { ...spouseCouple, coParents: [descendant('m', [], false, 'Mary Ives').person], children: [], throughMatch: throughMatch('q') };
+    await open({ ...starting, starting: { rootPersonId: 'h', root: descendant('h', [couple, other], false, 'Henry Venthorpe') } });
+    const boxes = Array.from(homeCard(page(), 'The Venthorpe family').querySelectorAll('.kin-box.border-dashed'));
+    expect(boxes.map((box) => textOf(box.querySelector('a')!))).toEqual(['Mary Ives']);
   });
 
   it('draws the starting family from the couple to their grandchildren, under the question until it is closed', async () => {

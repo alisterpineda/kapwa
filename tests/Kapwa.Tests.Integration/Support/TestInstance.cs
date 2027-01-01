@@ -1,5 +1,6 @@
 using Kapwa.Core;
 using Kapwa.Core.Model;
+using Kapwa.Core.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -51,6 +52,13 @@ public sealed class TestInstance : IAsyncDisposable
     {
         await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
         return await TestTrees.AddPersonAsync(scope.ServiceProvider, Actor, name, sex, ct);
+    }
+
+    // Records the parent by birth.
+    public async Task ParentAsync(Guid parent, Guid child, CancellationToken ct)
+    {
+        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        await new TestCreates(scope.ServiceProvider).RelationshipAsync(Actor, new NewRelationship(parent, child), ct);
     }
 
     public async ValueTask DisposeAsync()

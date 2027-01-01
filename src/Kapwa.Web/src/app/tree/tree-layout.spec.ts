@@ -1,6 +1,6 @@
 import { PedigreeSlotView, TreePersonView } from '../core/models';
 import { Stretch, walk } from '../testing/line-path';
-import { descendant, spouseCouple } from '../testing/tree';
+import { descendant, spouseCouple, throughMatch } from '../testing/tree';
 import { PersonNode, TreeBand, TreeLink, TreeNode, layoutTree, narrowSizes, wideSizes } from './tree-layout';
 
 const { boxHeight, rowHeight } = wideSizes;
@@ -175,6 +175,36 @@ describe('layoutTree', () => {
     expect(walk(line('add:5').path).points[0]).toEqual({ x: spineOf(line('up:2')), y: middle(box(nodes, 'up:2')) });
     // With no parent drawn, the dashed line runs from the person.
     expect(ends(line('add:6'))).toEqual([rightMiddle(box(nodes, 'up:3')), leftMiddle(nodes.find((n) => n.key === 'add:6')!)].sort());
+  });
+
+  it('draws parents and families that rest on a possible match by a line of their own', () => {
+    const possible = (number: number) => ({ ...slot(number), throughMatch: throughMatch('q') });
+    const one = layoutTree(new Map([[1, slot(1)], [2, slot(2)], [3, possible(3)]]), lone, true);
+    const [root, father, mother] = ['root', 'up:2', 'up:3'].map((key) => box(one.nodes, key));
+    expect(ends(linkOf(one.links, 'up:1'))).toEqual([rightMiddle(root), leftMiddle(father)].sort());
+    expect(linkOf(one.links, 'up:1').possible).toBeFalsy();
+    expect(ends(linkOf(one.links, 'through:1'))).toEqual([leftMiddle(mother)]);
+    expect(walk(linkOf(one.links, 'through:1').path).points[0]).toEqual({ x: spineOf(linkOf(one.links, 'up:1')), y: middle(root) });
+    expect(linkOf(one.links, 'through:1').possible).toBe(true);
+
+    const both = layoutTree(new Map([[1, slot(1)], [2, possible(2)], [3, possible(3)]]), lone, true);
+    expect(linkOf(both.links, 'up:1')).toBeUndefined();
+    expect(ends(linkOf(both.links, 'through:1'))).toEqual(
+      [rightMiddle(box(both.nodes, 'root')), leftMiddle(box(both.nodes, 'up:2')), leftMiddle(box(both.nodes, 'up:3'))].sort(),
+    );
+
+    // The line to an empty slot's button starts at the fork of the possible parent's line.
+    const alone = layoutTree(new Map([[1, slot(1)], [2, possible(2)]]), lone, true);
+    expect(ends(linkOf(alone.links, 'add:3'))).toEqual([leftMiddle(alone.nodes.find((n) => n.key === 'add:3')!)]);
+
+    const own = { ...spouseCouple, coParents: [partner('w')], children: [descendant('a')] };
+    const families = layoutTree(slots(1), descendant('p1', [own, { ...own, throughMatch: throughMatch('q') }, { ...own, children: [], closed: true, throughMatch: throughMatch('q') }]), false);
+    expect(families.links.map((l) => [l.key, !!l.possible])).toEqual([['family:0.0', false], ['family:0.1', true], ['closed:0.2', true]]);
+    // A couple with no children has no line, so the partner says it: each one of a possible family does.
+    const childless = { ...spouseCouple, coParents: [partner('w')], children: [] };
+    const couples = layoutTree(slots(1), descendant('p1', [childless, { ...childless, throughMatch: throughMatch('q') }]), false);
+    expect(couples.links).toEqual([]);
+    expect(['partner:0.0.0', 'partner:0.1.0'].map((key) => !!box(couples.nodes, key).possible)).toEqual([false, true]);
   });
 
   it("centres each family's children on the boxes their lines join, not on the stacks under them", () => {

@@ -1,6 +1,6 @@
 import { coupleMarks } from '../core/couples';
-import { DescentFamilyView, PedigreeSlotView, PersonView, TreePersonView } from '../core/models';
-import { factWords, label, unnamedPersonName } from '../core/labels';
+import { DescentFamilyView, PedigreeSlotView, PersonView, PossibleMatchPersonView, TreePersonView } from '../core/models';
+import { factWords, joinedList, label, unnamedPersonName } from '../core/labels';
 import { lifeEventLine, lifeYears, preferredFact, relatedName } from '../persons/person-lines';
 
 /** Where a parent can be added for the person in the box beside it: one missing parent's place, or both. */
@@ -22,6 +22,15 @@ function nameWithYears(person: TreePersonView): string {
 }
 
 /**
+ * How a relative's tie names the person it is to, in a slot or family of theirs: by name, or for one they have only through
+ * a possible match by the other person of it, whose relative it is: "Maria Cruz, possibly the same person as Maria Santos".
+ */
+export function tiedName(person: TreePersonView | undefined, through: PossibleMatchPersonView | null | undefined): string {
+  const name = person ? relatedName(person) : unnamedPersonName;
+  return through ? `${relatedName(through)}, possibly the same person as ${name}` : name;
+}
+
+/**
  * An ancestor's accessible name: "Father of Eleuterio Alagon: Antonio Alagon, born about 1891", saying "Father" only for
  * a male in a father's slot and "Mother" only for a female in a mother's slot, and "Parent" otherwise; the name and
  * life years alone for the root.
@@ -34,12 +43,12 @@ export function ancestorName(slot: PedigreeSlotView, child: TreePersonView | und
   const fathersSlot = slot.number % 2 === 0;
   const word =
     fathersSlot && slot.sex === 'male' ? 'Father' : !fathersSlot && slot.sex === 'female' ? 'Mother' : 'Parent';
-  return `${word} of ${child ? relatedName(child) : unnamedPersonName}: ${self}`;
+  return `${word} of ${tiedName(child, slot.throughMatch)}: ${self}`;
 }
 
-/** A descendant's accessible name: "Child of Antonio Alagon: Eleuterio Alagon, born 1920". */
-export function descendantName(person: TreePersonView, parent: TreePersonView): string {
-  return `Child of ${relatedName(parent)}: ${nameWithYears(person)}`;
+/** The accessible name of a descendant in one of the parent's families: "Child of Antonio Alagon: Eleuterio Alagon, born 1920". */
+export function descendantName(person: TreePersonView, parent: TreePersonView, family: DescentFamilyView): string {
+  return `Child of ${tiedName(parent, family.throughMatch)}: ${nameWithYears(person)}`;
 }
 
 /** A sibling's tie to the person whose row they stand beside: "Sibling of Antonio Alagon". */
@@ -58,10 +67,11 @@ export function siblingName(sibling: TreePersonView, person: TreePersonView): st
  * Eleuterio Alagon" for other parents.
  */
 export function partnerRelation(person: TreePersonView, family: DescentFamilyView): string {
+  const name = tiedName(person, family.throughMatch);
   if (family.kind !== 'couple') {
-    return `Co-parent with ${relatedName(person)}`;
+    return `Co-parent with ${name}`;
   }
-  const tie = `${family.couple.relation === 'partner' ? 'Partner of' : 'Spouse of'} ${relatedName(person)}`;
+  const tie = `${family.couple.relation === 'partner' ? 'Partner of' : 'Spouse of'} ${name}`;
   return [tie, ...coupleMarks(family.couple.marks, 'year')].join(' · ');
 }
 
@@ -123,6 +133,12 @@ export function cardMilitaryService(person: PersonView): string | null {
   }
   const worded = services.map((f) => factWords(f.type, f.untrusted)).filter((words) => words !== null);
   return [...new Set(worded)].join('; ') || label('military_service');
+}
+
+/** Whom the person may be, by the possible matches still open: "Possibly the same person as Maria Cruz". Null when there is none. */
+export function cardPossibleMatches(person: PersonView): string | null {
+  const names = person.possibleMatches.filter((m) => m.status === null).map((m) => relatedName(m.otherPerson));
+  return names.length > 0 ? `Possibly the same person as ${joinedList(names)}` : null;
 }
 
 /**

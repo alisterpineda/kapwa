@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
 import { DescendantView, DescendantsView, PedigreeSlotView, PedigreeView, TreePersonView, TreeSiblingsView } from '../core/models';
-import { descendant, spouseCouple } from '../testing/tree';
+import { descendant, spouseCouple, throughMatch } from '../testing/tree';
 import {
   TreeCharts,
   ancestorsToRead,
@@ -125,6 +125,14 @@ describe('graftDescendants', () => {
     // An only family opens and closes with the person.
     const one = graftDescendants(descendant('r', [family(['w'], 'a')]), new Map(), new Set(['r']), new Set(['r.w']));
     expect(one.families[0].children.length).toBe(1);
+  });
+
+  it('keeps apart two families with the same other parent', () => {
+    const own = { kind: 'coParents' as const, coParents: [person('w')], children: [descendant('a')] };
+    const both = descendant('r', [own, { ...own, children: [descendant('b')], throughMatch: throughMatch('q') }]);
+    expect(both.families.map((f) => familyKey(both.person, f))).toEqual(['r.w', 'q.w']);
+    const drawn = graftDescendants(both, new Map(), new Set(['r']), new Set(['q.w']));
+    expect(drawn.families.map((f) => f.children.length)).toEqual([1, 0]);
   });
 
   it('keeps the families of a person with no children, who has no branch to close', () => {

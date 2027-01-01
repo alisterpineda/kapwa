@@ -19,7 +19,8 @@ public sealed record DrawnParents(Person? Father, Person? Mother, int Related)
 }
 
 // Reads the parents the tree draws, and from them a person's siblings in the tree: the other people the tree draws the
-// same parents for. Shared by the pedigree and the siblings reads. It masks no one: the read projection does.
+// same parents for. Both go by recorded relationships alone: the pedigree adds the parents through a possible match. Shared
+// by the pedigree and the siblings reads. It masks no one: the read projection does.
 public class DrawnParentsReader(KapwaDbContext db)
 {
     // The drawn parents of each child.

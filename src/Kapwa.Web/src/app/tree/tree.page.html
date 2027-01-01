@@ -55,7 +55,7 @@
                   <rect [attr.x]="band.x" [attr.y]="band.y" [attr.width]="band.width" [attr.height]="band.height" rx="14" class="tree-band fill-muted-foreground/7 dark:fill-muted-foreground/12 animate-in fade-in-0 duration-500 transition-none motion-reduce:animate-none" />
                 }
                 @for (link of chart.links; track link.key) {
-                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50 animate-in fade-in-0 duration-500 transition-none motion-reduce:animate-none" stroke-width="1" vector-effect="non-scaling-stroke" [attr.stroke-dasharray]="link.missing ? '4 4' : null" />
+                  <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50 animate-in fade-in-0 duration-500 transition-none motion-reduce:animate-none" stroke-width="1" vector-effect="non-scaling-stroke" [attr.stroke-dasharray]="link.missing || link.possible ? '4 4' : null" />
                 }
               </svg>
               @for (node of chart.nodes; track node.key) {

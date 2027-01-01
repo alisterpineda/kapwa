@@ -71,8 +71,11 @@ interface ToggleBase {
 
 interface BranchToggle extends ToggleBase {
   direction: 'up' | 'down';
-  /** Set when it is for the children of one of the person's several families, by `familyKey`, with the other parents. */
-  family?: { key: string; coParents: TreePersonView[] };
+  /**
+   * Set when it is for the children of one of the person's several families, by `familyKey`, with the other parents and
+   * the person of a possible match whose family it is.
+   */
+  family?: { key: string } & Pick<DescentFamilyView, 'coParents' | 'throughMatch'>;
 }
 
 export interface SiblingsToggle extends ToggleBase {
@@ -106,6 +109,8 @@ export interface PersonNode extends Drawn {
   /** The box's accessible name. */
   name: string;
   moreParents: number;
+  /** Set on a partner the person has only if they are someone else: no line says so of a couple with no children. */
+  possible?: boolean;
 }
 
 /** A missing parent's place, or both parents' when neither is recorded: a button to add one. */
@@ -138,7 +143,8 @@ export interface TreeLayout {
   /**
    * The connectors, as SVG path data: one from each person to their parents, one joining a person's sibling rows to
    * that line, one per family to its children, a dashed one, `missing`, to each missing parent's place, and a short
-   * one out to each closed toggle.
+   * one out to each closed toggle. Parents and families someone has only through a possible match have lines of their
+   * own, `possible`, which are dashed too.
    */
   links: TreeLink[];
   width: number;
@@ -151,6 +157,8 @@ export interface TreeLink {
   key: string;
   path: string;
   missing?: boolean;
+  /** Set on a line that holds only if two people who may be the same person are. */
+  possible?: boolean;
 }
 
 type UpDatum = { kind: 'person'; slot: PedigreeSlotView } | { kind: 'add'; action: AddAction };
@@ -507,17 +515,21 @@ export function layoutTree(
     }
     placedUp.set(node, ancestors[ancestors.length - 1]);
   }
-  // One line from each person to their parents, forking halfway across the gap. A missing parent's button gets its
-  // own dashed line from the fork, or from the person when no parent is drawn, so no stretch is drawn twice. The
-  // person's sibling rows join their own upright, which reaches the person's line and so the fork.
+  // One line from each person to their parents, forking halfway across the gap. Parents through a possible match get a
+  // dashed line of their own, and so does a missing parent's button: from the fork, or from the person when nothing else
+  // is drawn from there, so no stretch is drawn twice. The person's sibling rows join their own upright, which reaches
+  // the person's line and so the fork.
   for (const node of up.descendants()) {
     if (!node.children || node.data.kind !== 'person') {
       continue;
     }
     const from = edgeMiddle(placedUp.get(node)!, 'right');
     const spineX = from.x + columnGap / 2;
-    const parentBoxes = node.children.filter((c) => c.data.kind === 'person').map((c) => placedUp.get(c)!);
-    const parents = parentBoxes.map((box) => edgeMiddle(box, 'left'));
+    const branchTo = (to: Point) => `M${spineX},${from.y}V${to.y}H${to.x}`;
+    const parentBoxes = node.children.map((c) => placedUp.get(c)!).filter((box) => box.kind === 'person');
+    const leftOf = (boxes: PersonNode[]) => boxes.map((box) => edgeMiddle(box, 'left'));
+    const parents = leftOf(parentBoxes.filter((box) => !box.slot!.throughMatch));
+    const possible = leftOf(parentBoxes.filter((box) => box.slot!.throughMatch));
     if (parentBoxes.length > 1) {
       bands.push(bandBehind(`band:up:${node.data.slot.number}`, parentBoxes[0], parentBoxes[1]));
     }
@@ -529,12 +541,16 @@ export function layoutTree(
         links.push({ key: `siblings:${node.data.slot.number}`, path: fork(rowsX, [...rows, { x: rowsX, y: from.y }]) });
       }
     }
+    if (possible.length > 0) {
+      const path = parents.length > 0 ? possible.map(branchTo).join('') : fork(spineX, [from, ...possible]);
+      links.push({ key: `through:${node.data.slot.number}`, path, possible: true });
+    }
     for (const add of node.children) {
       if (add.data.kind !== 'add') {
         continue;
       }
       const to = edgeMiddle(placedUp.get(add)!, 'left');
-      const path = parents.length > 0 ? `M${spineX},${from.y}V${to.y}H${to.x}` : fork(spineX, [from, to]);
+      const path = parentBoxes.length > 0 ? branchTo(to) : fork(spineX, [from, to]);
       links.push({ key: `add:${add.data.action.slot}`, path, missing: true });
     }
   }
@@ -551,18 +567,24 @@ export function layoutTree(
 
   // Descendants, depth first, the root's box keeping its centre at 0. A person k generations down sits k pitches left
   // of the root, their partners under them. Gives the person's box, for their parents' line to join.
-  const placeBranch = ({ node, families }: Branch, middle: number, depth: number, path: string, parent: TreePersonView | null): PersonNode => {
+  const placeBranch = (
+    { node, families }: Branch,
+    middle: number,
+    depth: number,
+    path: string,
+    under: { parent: TreePersonView; family: DescentFamilyView } | null,
+  ): PersonNode => {
     const { person } = node;
     const left = -depth * pitch - boxWidth / 2;
     const spineX = left - toggleReach;
     let self = root;
-    if (parent) {
+    if (under) {
       self = {
         kind: 'person',
         side: 'down',
         key: `down:${path}`,
         person,
-        name: descendantName(person, parent),
+        name: descendantName(person, under.parent, under.family),
         moreParents: 0,
         toggles: downToggles({ node, families }, sizes),
         x: left,
@@ -592,6 +614,7 @@ export function layoutTree(
               person: partner,
               name: partnerName(partner, person, family),
               moreParents: 0,
+              possible: !!family.throughMatch,
               ...place,
             }
           : { kind: 'unrecorded', key: `unrecorded:${path}.${f}`, ...place };
@@ -608,12 +631,13 @@ export function layoutTree(
     }
     families.forEach(({ family, joined, children }, f) => {
       const from = joined.map((y) => ({ x: left, y: middle + y }));
+      const possible = !!family.throughMatch;
       if (children.length > 0) {
-        const to = children.map(({ at, branch }, i) => edgeMiddle(placeBranch(branch, middle + at, depth + 1, `${path}.${f}.${i}`, person), 'right'));
-        links.push({ key: `family:${path}.${f}`, path: fork(spineX, [...from, ...to]) });
+        const to = children.map(({ at, branch }, i) => edgeMiddle(placeBranch(branch, middle + at, depth + 1, `${path}.${f}.${i}`, { parent: person, family }), 'right'));
+        links.push({ key: `family:${path}.${f}`, path: fork(spineX, [...from, ...to]), possible });
       } else if (family.closed) {
         // The same short line for a closed family, from the other parent, or joining them when it has more.
-        links.push({ key: `closed:${path}.${f}`, path: from.length > 1 ? fork(spineX, from) : `M${left},${from[0].y}H${spineX}` });
+        links.push({ key: `closed:${path}.${f}`, path: from.length > 1 ? fork(spineX, from) : `M${left},${from[0].y}H${spineX}`, possible });
       }
     });
     return self;
@@ -690,7 +714,7 @@ function familyToggles(node: DescendantView, { family, partners, middle }: Branc
     return [];
   }
   const toggle = branchToggle('down', node.person, !family.closed, { x: -toggleReach, y: boxHeight / 2 + middle - partners[0] });
-  return [{ ...toggle, family: { key: familyKey(node.person, family), coParents: family.coParents } }];
+  return [{ ...toggle, family: { key: familyKey(node.person, family), coParents: family.coParents, throughMatch: family.throughMatch } }];
 }
 
 /** Where a box's toggles stand, so the chart has room for the ones past its outermost boxes. */

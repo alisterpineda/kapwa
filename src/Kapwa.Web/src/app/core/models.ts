@@ -709,8 +709,20 @@ export interface PedigreeSlotView {
   repeated?: boolean;
   /** The person's photo, read with `photoUrl`; null when they have none or it is withheld. */
   photoKey?: string | null;
-  /** How many other people the tree draws the same parents for, which the siblings read lists. */
+  /**
+   * How many other people the tree draws the same parents for by recorded relationships, never through a possible match,
+   * which the siblings read lists.
+   */
   siblings?: number;
+  /** Set on a parent the person below them has only if they are someone else, and says who. */
+  throughMatch?: PossibleMatchPersonView | null;
+}
+
+/** The person of a followed possible match whose parents or families the tree draws for the other. */
+export interface PossibleMatchPersonView {
+  possibleMatchId: string;
+  personId: string;
+  untrusted: UntrustedName;
 }
 
 /** A person with their siblings in the tree: `children` holds them all, the person included, in birth order. */
@@ -738,9 +750,15 @@ export interface TreePersonView {
 /**
  * One of a person's families on the descendants side: a couple (the other person in `coParents`, and in `couple` how
  * it began and ended), other parents the person forms no couple with, or the children whose other parent is not
- * recorded (`coParents` empty). `closed` is the tree's own mark on a family whose children it hides.
+ * recorded (`coParents` empty). `throughMatch` is set on a family that is the person's only if they are someone else, and
+ * says whose it is. `closed` is the tree's own mark on a family whose children it hides.
  */
-export type DescentFamilyView = { coParents: TreePersonView[]; children: DescendantView[]; closed?: boolean } & (
+export type DescentFamilyView = {
+  coParents: TreePersonView[];
+  children: DescendantView[];
+  throughMatch?: PossibleMatchPersonView | null;
+  closed?: boolean;
+} & (
   | { kind: 'couple'; couple: DescentCoupleView }
   | { kind: 'coParents' | 'unrecorded'; couple?: null }
 );

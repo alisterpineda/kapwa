@@ -11,7 +11,7 @@ import { boxLife } from './tree-lines';
 
 /**
  * A person's box in the tree: their photo, name, life years and birthplace. A sibling's is a row of one line, their
- * name and life years. A narrow box, on a phone, has no photo or birthplace, and a narrow row only the name. Clicking
+ * name and life years. A partner through a possible match has a dashed border. A narrow box, on a phone, has no photo or birthplace, and a narrow row only the name. Clicking
  * the box opens a card about the person.
  */
 @Component({
@@ -20,7 +20,7 @@ import { boxLife } from './tree-lines';
   host: { class: 'block h-full' },
   template: `
     <div hlmPopover align="start" sideOffset="6" class="block h-full" (stateChanged)="$event === 'open' && opened.emit()">
-      <div class="tree-box relative h-full rounded-lg border border-l-4 bg-card text-card-foreground {{ edge() }}">
+      <div class="tree-box relative h-full rounded-lg border border-l-4 bg-card text-card-foreground {{ edge() }}" [class.border-dashed]="node().possible">
         @if (row()) {
           <button
             type="button"

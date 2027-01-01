@@ -16,7 +16,7 @@ import { relatedName } from './person-lines';
   imports: [RouterLink, KinAbout, PersonAvatar],
   host: { class: 'block' },
   template: `
-    <div class="kin-box flex h-full items-center gap-2.5 overflow-hidden rounded-lg border border-l-4 px-2.5 {{ look() }}">
+    <div class="kin-box flex h-full items-center gap-2.5 overflow-hidden rounded-lg border border-l-4 px-2.5 {{ look() }}" [class.border-dashed]="possible()">
       @if (photo()) {
         <app-person-avatar [person]="person()" />
       }
@@ -44,6 +44,8 @@ export class KinBox {
   readonly label = input<string | null>(null);
   /** Whether this is one of the two people compared, which tints the box. */
   readonly compared = input(false);
+  /** Whether they are someone's partner only if two people who may be the same person are, which dashes the border. */
+  readonly possible = input(false);
 
   protected readonly name = computed(() => relatedName(this.person()));
   protected readonly look = computed(() => (this.compared() ? 'border-primary bg-primary/10' : `bg-card ${sexEdge(this.person().sex)}`));

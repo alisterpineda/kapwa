@@ -13,7 +13,7 @@ import { PersonView, TreePersonView } from '../core/models';
 import { Loaded, loadOn, readyValue } from '../core/route-load';
 import { PersonAvatar } from '../persons/person-avatar';
 import { relatedName } from '../persons/person-lines';
-import { cardLifeLines, cardMilitaryService, cardOccupations, lifeLine } from './tree-lines';
+import { cardLifeLines, cardMilitaryService, cardOccupations, cardPossibleMatches, lifeLine } from './tree-lines';
 
 /**
  * The card a click on a box opens: who the person is, with the way to their page and to centre the tree on them. Their
@@ -38,6 +38,9 @@ import { cardLifeLines, cardMilitaryService, cardOccupations, lifeLine } from '.
         }
         @if (militaryService(); as text) {
           <p hlmPopoverDescription class="tree-card-service line-clamp-2 text-xs">{{ text }}</p>
+        }
+        @if (possibleMatches(); as text) {
+          <p hlmPopoverDescription class="tree-card-match text-xs">{{ text }}</p>
         }
         @if (state().status === 'loading') {
           <div class="tree-card-loading py-0.5" role="status" aria-label="Loading"><hlm-skeleton class="h-3 w-32" /></div>
@@ -96,6 +99,10 @@ export class TreeCard {
   protected readonly militaryService = computed(() => {
     const details = this.details();
     return details ? cardMilitaryService(details) : null;
+  });
+  protected readonly possibleMatches = computed(() => {
+    const details = this.details();
+    return details ? cardPossibleMatches(details) : null;
   });
 
   constructor() {

@@ -32,14 +32,14 @@ interface Chart {
           }
           <g [attr.transform]="shown.mirrored ? 'translate(' + layout.width + ') scale(-1 1)' : null">
             @for (link of layout.links; track link.key) {
-              <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" />
+              <path [attr.d]="link.path" fill="none" class="stroke-muted-foreground/50" [attr.stroke-dasharray]="link.possible ? '4 4' : null" />
             }
           </g>
         </svg>
         @for (node of layout.nodes; track node.key) {
           <div class="family-node absolute" [style.left.px]="node.x" [style.top.px]="node.y" [style.width.px]="node.width" [style.height.px]="node.height">
             @if (node.kind === 'person') {
-              <app-kin-box class="h-full" [person]="node.person" [photo]="!shown.narrow" [label]="node.name">
+              <app-kin-box class="h-full" [person]="node.person" [photo]="!shown.narrow" [label]="node.name" [possible]="!!node.possible">
                 @if (lifeOf(node.person, shown.narrow); as life) {
                   <div class="line-clamp-1 text-xs leading-4 text-muted-foreground">{{ life }}</div>
                 }

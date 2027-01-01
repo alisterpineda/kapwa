@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CoupleMarkView, DateView, DescentFamilyView, FactDetails, FactView, PedigreeSlotView, PersonView } from '../core/models';
-import { addActionsFor, ancestorName, cardLifeLines, cardMilitaryService, cardOccupations, descendantName, lifeLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
+import { CoupleMarkView, DateView, DescentFamilyView, FactDetails, FactView, PedigreeSlotView, PersonView, PossibleMatchView } from '../core/models';
+import { addActionsFor, ancestorName, cardLifeLines, cardMilitaryService, cardOccupations, cardPossibleMatches, descendantName, lifeLine, partnerName, partnerRelation, siblingName, siblingRelation } from './tree-lines';
+import { personView, possibleMatchView } from '../testing/person';
+import { spouseCouple, throughMatch } from '../testing/tree';
 
 function year(sortDate: string, qualifier = 'exact'): DateView {
   return { normalized: sortDate, sortDate, qualifier, calendar: 'gregorian' };
@@ -41,7 +43,7 @@ describe('tree lines', () => {
     expect(ancestorName(root, undefined)).toBe('Eleuterio Alagon, born 1917');
     expect(ancestorName({ ...father, sex: 'unknown' }, root)).toBe('Parent of Eleuterio Alagon: Antonio Alagon, born about 1891');
     expect(ancestorName(mother, root)).toBe('Mother of Eleuterio Alagon: Aleja Ramasola');
-    expect(descendantName(root, father)).toBe('Child of Antonio Alagon: Eleuterio Alagon, born 1917');
+    expect(descendantName(root, father, { kind: 'unrecorded', coParents: [], children: [] })).toBe('Child of Antonio Alagon: Eleuterio Alagon, born 1917');
   });
 
   it('names a partner by the couple and its marks', () => {
@@ -66,6 +68,22 @@ describe('tree lines', () => {
     expect(partnerRelation(person, coParents)).toBe('Co-parent with Eleuterio Alagon');
     expect(partnerName(wife, person, married)).toBe('Spouse of Eleuterio Alagon · m. 1914 · div. 1930: Test Wife One, born about 1890');
     expect(partnerName({ personId: 'u', sex: 'unknown', untrusted: { nameAsWritten: null } }, person, coParents)).toBe('Co-parent with Eleuterio Alagon: Unnamed person');
+  });
+
+  it('names both people where a box rests on a possible match', () => {
+    const [child, parent] = family;
+    const match = throughMatch('q', 'Eleuterio Ramasola');
+    expect(ancestorName({ ...parent, throughMatch: match }, child)).toBe(
+      'Father of Eleuterio Ramasola, possibly the same person as Eleuterio Alagon: Antonio Alagon, born about 1891',
+    );
+    const wife = { personId: 'w1', sex: 'female', untrusted: { nameAsWritten: 'Test Wife One' } };
+    const own: DescentFamilyView = { ...spouseCouple, coParents: [wife], children: [] };
+    expect(descendantName(wife, child, own)).toBe('Child of Eleuterio Alagon: Test Wife One');
+    expect(descendantName(wife, child, { ...own, throughMatch: match })).toBe('Child of Eleuterio Ramasola, possibly the same person as Eleuterio Alagon: Test Wife One');
+    expect(partnerName(wife, child, { ...own, throughMatch: match })).toBe('Spouse of Eleuterio Ramasola, possibly the same person as Eleuterio Alagon: Test Wife One');
+    expect(partnerRelation(child, { kind: 'coParents', coParents: [wife], children: [], throughMatch: match })).toBe(
+      'Co-parent with Eleuterio Ramasola, possibly the same person as Eleuterio Alagon',
+    );
   });
 
   it('offers one "Add parents" for a person with neither parent, however deep, and names the one missing otherwise', () => {
@@ -139,6 +157,16 @@ describe("the card about a person", () => {
     const farmer = fact('occupation', {}, 'Farmer');
     expect(cardMilitaryService(person({ facts: [farmer] }))).toBeNull();
     expect(cardOccupations(person({ facts: [first, farmer] }))).toBe('Farmer');
+  });
+});
+
+describe('whom the person on the card may be', () => {
+  it('names the other person of each open match', () => {
+    const match = (id: string, name: string, status: string | null = null) => possibleMatchView(id, { personId: id, sex: 'male', untrusted: { nameAsWritten: name } }, { status });
+    const withMatches = (...possibleMatches: PossibleMatchView[]) => personView('p', 'Juan Santos', { possibleMatches });
+    expect(cardPossibleMatches(withMatches(match('a', 'Juan Cruz'), match('b', 'Juan Lim', 'disproven')))).toBe('Possibly the same person as Juan Cruz');
+    expect(cardPossibleMatches(withMatches(match('a', 'Juan Cruz'), match('b', 'Juan Lim')))).toBe('Possibly the same person as Juan Cruz and Juan Lim');
+    expect(cardPossibleMatches(withMatches(match('b', 'Juan Lim', 'disproven')))).toBeNull();
   });
 });
 

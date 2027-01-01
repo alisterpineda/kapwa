@@ -24,4 +24,8 @@ public static class PossibleMatches
             .SelectMany(m => new FollowedMatch[] { new(m.Id, m.FirstPersonId, m.SecondPersonId), new(m.Id, m.SecondPersonId, m.FirstPersonId) })
             .ToDictionary(m => m.PersonId);
     }
+
+    // These people and everyone they may be, each once.
+    public static Guid[] WithOthers(IReadOnlyDictionary<Guid, FollowedMatch> followed, IReadOnlyCollection<Guid> personIds) =>
+        [.. personIds.Union(personIds.Select(id => followed.GetValueOrDefault(id)?.OtherPersonId).OfType<Guid>())];
 }

@@ -13,7 +13,8 @@ import { DescendantsView, PedigreeSlotView, PedigreeView, PersonView } from '../
 import { dialogDrawn, findButton } from '../testing/dialog';
 import { signInAs } from '../testing/session';
 import { pendingRequest } from '../testing/http';
-import { descendant, spouseCouple } from '../testing/tree';
+import { possibleMatchView } from '../testing/person';
+import { descendant, spouseCouple, throughMatch } from '../testing/tree';
 import { missingRecordNotice } from '../testing/missing-record';
 import { personHit, pickPerson } from '../testing/person-picker';
 
@@ -674,6 +675,51 @@ describe('TreePage', () => {
     expect(service?.textContent).toBe('Private, Squadron 203, Luzon Guerrilla Army Forces');
     expect(card()!.querySelector('.tree-card-occupations')?.nextElementSibling).toBe(service);
     closeCards();
+  });
+
+  it('says on the card whom the person may be the same as', async () => {
+    const { harness, el } = await open();
+    await openCard(harness, atSlot(el, '2')!);
+    const match = (id: string, name: string, status: string | null) => possibleMatchView(id, { personId: id, sex: 'male', untrusted: { nameAsWritten: name } }, { status });
+    await answerCard(harness, 'p2', details({ possibleMatches: [match('a', 'Juan Cruz', null), match('b', 'Juan Lim', 'disproven')] }));
+    expect(card()!.querySelector('.tree-card-match')?.textContent).toBe('Possibly the same person as Juan Cruz');
+    closeCards();
+  });
+
+  it('draws what rests on a possible match by dashed lines, its boxes and toggles naming both people', async () => {
+    const harness = await RouterTestingHarness.create('/persons/p1/tree');
+    const wife = { personId: 'w1', sex: 'female', untrusted: { nameAsWritten: 'First Wife' } };
+    const own = { ...spouseCouple, coParents: [wife], children: [descendant('c1', [], false, 'Child One')] };
+    const through = throughMatch('q', 'Other Name');
+    await answerRoot('p1', 'Root Name', {
+      pedigree: { rootPersonId: 'p1', slots: [slot(1, 'p1', 'Root Name'), slot(2, 'p2', 'Father Name', { throughMatch: through })] },
+      descendants: {
+        rootPersonId: 'p1',
+        root: descendant('p1', [own, { ...own, children: [descendant('c2', [], false, 'Child Two')], throughMatch: through }], false, 'Root Name'),
+      },
+    });
+    await settle(harness);
+    const el = harness.routeNativeElement as HTMLElement;
+    const both = 'Other Name, possibly the same person as Root Name';
+    const name = (key: string) => node(el, key)!.querySelector('app-tree-box button')!.getAttribute('aria-label');
+    expect(['up:2', 'partner:0.0.0', 'partner:0.1.0', 'down:0.1.0'].map(name)).toEqual([
+      `Father of ${both}: Father Name`,
+      'Spouse of Root Name: First Wife',
+      `Spouse of ${both}: First Wife`,
+      `Child of ${both}: Child Two`,
+    ]);
+    expect(toggle(el, 'partner:0.0.0', 'down').getAttribute('aria-label')).toBe('Hide children of Root Name and First Wife');
+    expect(toggle(el, 'partner:0.1.0', 'down').getAttribute('aria-label')).toBe(`Hide children of First Wife and ${both}`);
+    const dashed = (key: string) => node(el, key)!.querySelector('.tree-box')!.classList.contains('border-dashed');
+    expect(['partner:0.0.0', 'partner:0.1.0', 'down:0.1.0'].map(dashed)).toEqual([false, true, false]);
+    // The father's line, the button's for the missing mother and for his own parents, and the second family's.
+    expect(el.querySelectorAll('.tree-viewport svg path[stroke-dasharray="4 4"]').length).toBe(4);
+
+    toggle(el, 'partner:0.1.0', 'down').click();
+    await settle(harness);
+    expect(url()).toContain('closed=q.w1');
+    expect(node(el, 'down:0.0.0')).not.toBeNull();
+    expect(node(el, 'down:0.1.0')).toBeNull();
   });
 
   it('brings a box partly out of view into it when its card opens', async () => {

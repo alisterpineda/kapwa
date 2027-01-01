@@ -121,6 +121,7 @@
       "lastName": "Owner",
       "enabled": true,
       "groups": ["/kapwa-admins"],
+      "realmRoles": ["default-roles-kapwa"],
       "credentials": [
         {
           "type": "password",
@@ -137,6 +138,7 @@
       "lastName": "Editor",
       "enabled": true,
       "groups": ["/kapwa-editors"],
+      "realmRoles": ["default-roles-kapwa"],
       "credentials": [
         {
           "type": "password",
@@ -153,6 +155,7 @@
       "lastName": "Viewer",
       "enabled": true,
       "groups": ["/kapwa-viewers"],
+      "realmRoles": ["default-roles-kapwa"],
       "credentials": [
         {
           "type": "password",
@@ -169,6 +172,7 @@
       "lastName": "Guest",
       "enabled": true,
       "groups": ["/kapwa-guests"],
+      "realmRoles": ["default-roles-kapwa"],
       "credentials": [
         {
           "type": "password",

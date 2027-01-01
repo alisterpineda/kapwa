@@ -323,4 +323,40 @@ public class CreateToolTests(PostgresFixture postgres)
         Assert.Equal("state", Fact("occupation").GetProperty("kind").GetString());
         Assert.Equal(3, facts.Length);
     }
+
+    [Fact]
+    public async Task A_confirmation_and_a_classification_are_created_and_read_back()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (string token, _) = await TestTokens.MintAsync(factory);
+        await using McpClient client = await McpTestClient.ConnectAsync(factory, token);
+        Guid personId = await McpTestClient.CreatePersonAsync(client, "Ana Cruz", ct);
+        Guid place = await McpTestClient.CreatePlaceAsync(client, "Maribojoc", null, ct);
+
+        string FactJson(string type, string details) => $$$"""
+            {"type": "{{{type}}}",{{{details}}},
+              "participants": [{"personId": "{{{personId}}}", "role": "subject"}]}
+            """;
+
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("confirmation", $$$""" "date": "1899-05-02", "placeId": "{{{place}}}" """), ct);
+        await McpTestClient.CallOkAsync(client, "create_fact", FactJson("classification", """ "value": "Yeoman" """), ct);
+        await McpTestClient.AssertRefusedAsync(client, "create_fact", FactJson("confirmation", """ "value": "x" """), "invalid_value", ct);
+
+        JsonElement person = await McpTestClient.GetPersonAsync(client, personId, ct);
+        JsonElement[] facts = person.GetProperty("facts").EnumerateArray().ToArray();
+        Assert.Equal(2, facts.Length);
+        JsonElement Fact(string type) => facts.Single(f => f.GetProperty("type").GetString() == type);
+
+        JsonElement confirmation = Fact("confirmation");
+        Assert.Equal("event", confirmation.GetProperty("kind").GetString());
+        Assert.Equal("subject", Assert.Single(confirmation.GetProperty("participants").EnumerateArray()).GetProperty("role").GetString());
+        Assert.Equal("1899-05-02", confirmation.GetProperty("date").GetProperty("normalized").GetString());
+        Assert.Equal(place, confirmation.GetProperty("place").GetProperty("id").GetGuid());
+        JsonElement classification = Fact("classification");
+        Assert.Equal("state", classification.GetProperty("kind").GetString());
+        Assert.Equal("subject", Assert.Single(classification.GetProperty("participants").EnumerateArray()).GetProperty("role").GetString());
+        Assert.Equal("Yeoman", classification.GetProperty("untrusted").GetProperty("value").GetString());
+    }
 }

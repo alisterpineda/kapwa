@@ -2696,8 +2696,8 @@ describe('PersonPage', () => {
       it('opens Add fact on the type chosen in its menu', async () => {
         const el = await open(person());
         const items = openMenuFrom(buttonIn(el, 'Add fact'));
-        expect(items.map(textOf)).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Military service', 'Death', 'Burial']);
-        items[3].click();
+        expect(items.map(textOf)).toEqual(['Baptism', 'Birth', 'Confirmation', 'Residence', 'Occupation', 'Classification', 'Military service', 'Death', 'Burial']);
+        items[4].click();
         await settle(el);
         expect(document.body.querySelector<HTMLSelectElement>('app-add-fact-dialog #add-fact-type')!.value).toBe('occupation');
         expect(addFactIn('label[for="fact-value"]')!.textContent).toBe('Occupation');
@@ -2719,7 +2719,7 @@ describe('PersonPage', () => {
         await addFact(el, 'Baptism');
         expect(addFactIn('h2')!.textContent!.trim()).toBe('Add fact to Juan Cruz');
         const options = Array.from(document.body.querySelectorAll('app-add-fact-dialog #add-fact-type option')).map((o) => o.textContent!.trim());
-        expect(options).toEqual(['Baptism', 'Birth', 'Residence', 'Occupation', 'Military service', 'Death', 'Burial']);
+        expect(options).toEqual(['Baptism', 'Birth', 'Confirmation', 'Residence', 'Occupation', 'Classification', 'Military service', 'Death', 'Burial']);
       });
 
       it('shows the boxes of the chosen type', async () => {

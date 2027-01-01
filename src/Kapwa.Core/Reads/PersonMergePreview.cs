@@ -6,7 +6,7 @@ public sealed record PersonMergePreview(
     PersonView Person, PersonView Into, string Fingerprint, PersonMergeDifferences Differences,
     PersonMergeTies Removed, IReadOnlyList<Guid> CitationIdsNamingBoth, PersonMergeMoves Moved, PersonMergeCombined Combined);
 
-// Facts holds each fact type whose preferred fact differs, in the order birth, baptism, death, burial.
+// Facts holds each fact type whose preferred fact differs, in the order birth, baptism, confirmation, death, burial.
 public sealed record PersonMergeDifferences(bool Sex, bool Photo, bool Name, bool Notes, IReadOnlyList<PersonMergeFactChoice> Facts);
 
 public sealed record PersonMergeFactChoice(string Type, Guid PersonFactId, Guid IntoFactId);

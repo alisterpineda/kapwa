@@ -115,7 +115,7 @@ export interface PersonMergePreview {
   combined: PersonMergeCombined;
 }
 
-/** `facts` holds each fact type whose preferred fact differs, in the order birth, baptism, death, burial. */
+/** `facts` holds each fact type whose preferred fact differs, in the order birth, baptism, confirmation, death, burial. */
 export interface PersonMergeDifferences {
   sex: boolean;
   photo: boolean;

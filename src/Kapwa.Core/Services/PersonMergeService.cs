@@ -16,7 +16,14 @@ namespace Kapwa.Core.Services;
 // who stays.
 public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbContext db, PersonService persons, PersonEditService edits)
 {
-    private static readonly string[] ChosenFactTypes = [Vocabulary.Birth, Vocabulary.Baptism, Vocabulary.Death, Vocabulary.Burial];
+    // The types one person has once, whose preferred fact a merge chooses: birth first, then in the vocabulary's order.
+    private static readonly string[] ChosenFactTypes =
+    [
+        .. Vocabulary.FactTypeDefinitions
+            .Where(d => d.Once && d.People == Vocabulary.Each)
+            .Select(d => d.Type)
+            .OrderBy(type => type != Vocabulary.Birth),
+    ];
 
     // The words a choice is given in: the value of the person merged, that of the one kept and, for notes, the two joined.
     private const string ChoosePerson = "person";

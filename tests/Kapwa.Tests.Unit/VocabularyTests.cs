@@ -36,13 +36,13 @@ public partial class VocabularyTests
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Birth)!.TakesValue);
         Assert.False(Vocabulary.FactTypeDefinitionOf(Vocabulary.Residence)!.TakesValue);
         Assert.Equal(
-            [Vocabulary.Marriage, Vocabulary.MarriageIntention, Vocabulary.Partnership, Vocabulary.Occupation, Vocabulary.Death],
+            [Vocabulary.Marriage, Vocabulary.MarriageIntention, Vocabulary.Partnership, Vocabulary.Occupation, Vocabulary.Classification, Vocabulary.Death],
             definitions.Where(d => d.TakesValue).Select(d => d.Type));
         Assert.Equal(
             [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Partnership],
             definitions.Where(d => d.People == Vocabulary.Pair).Select(d => d.Type));
         Assert.Equal(
-            [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Residence, Vocabulary.Partnership, Vocabulary.Occupation, "military_service"],
+            [Vocabulary.Marriage, Vocabulary.Engagement, Vocabulary.MarriageIntention, Vocabulary.Separation, Vocabulary.Divorce, Vocabulary.Annulment, Vocabulary.Residence, Vocabulary.Partnership, Vocabulary.Occupation, Vocabulary.Classification, "military_service"],
             definitions.Where(d => !d.Once).Select(d => d.Type));
         Assert.Null(Vocabulary.FactTypeDefinitionOf("christening"));
         Assert.Equal(Vocabulary.State, Vocabulary.FactKindOf("christening"));

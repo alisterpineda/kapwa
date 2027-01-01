@@ -771,6 +771,7 @@ describe('CitationPage', () => {
     expect(items.filter((item) => item.hasAttribute('data-fact-type')).map((item) => item.textContent?.trim())).toEqual([
       'Baptism',
       'Birth',
+      'Confirmation',
       'Marriage',
       'Engagement',
       'Intention to marry',
@@ -780,6 +781,7 @@ describe('CitationPage', () => {
       'Residence',
       'Partnership',
       'Occupation',
+      'Classification',
       'Military service',
       'Death',
       'Burial',

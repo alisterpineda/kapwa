@@ -32,6 +32,7 @@ export const externalIdSystems: readonly string[] = ['familysearch'];
 export const factTypes: readonly string[] = [
   'baptism',
   'birth',
+  'confirmation',
   'marriage',
   'engagement',
   'marriage_intention',
@@ -41,6 +42,7 @@ export const factTypes: readonly string[] = [
   'residence',
   'partnership',
   'occupation',
+  'classification',
   'military_service',
   'death',
   'burial',
@@ -49,6 +51,7 @@ export const factTypes: readonly string[] = [
 export const eventFactTypes: readonly string[] = [
   'baptism',
   'birth',
+  'confirmation',
   'marriage',
   'engagement',
   'marriage_intention',
@@ -107,6 +110,7 @@ export interface FactTypeDefinition {
 export const factTypeDefinitions: readonly FactTypeDefinition[] = [
   { type: 'baptism', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child', valueTerms: null, couple: 'none' },
   { type: 'birth', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'child', valueTerms: null, couple: 'none' },
+  { type: 'confirmation', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'marriage', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Kind', people: 'pair', once: false, role: 'spouse', valueTerms: ['civil', 'religious', 'customary', 'civil_union'], couple: 'begins' },
   { type: 'engagement', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'none' },
   { type: 'marriage_intention', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Kind', people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'none' },
@@ -116,6 +120,7 @@ export const factTypeDefinitions: readonly FactTypeDefinition[] = [
   { type: 'residence', kind: 'state', boxes: ['place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'partnership', kind: 'state', boxes: ['value', 'place', 'date'], valueLabel: 'Kind', people: 'pair', once: false, role: 'partner', valueTerms: null, couple: 'begins' },
   { type: 'occupation', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Occupation', people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
+  { type: 'classification', kind: 'state', boxes: ['value', 'date'], valueLabel: 'Classification', people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'military_service', kind: 'state', boxes: ['militaryForce', 'unit', 'rank', 'place', 'date'], valueLabel: null, people: 'each', once: false, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'death', kind: 'event', boxes: ['value', 'date', 'place'], valueLabel: 'Cause', people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },
   { type: 'burial', kind: 'event', boxes: ['date', 'place'], valueLabel: null, people: 'each', once: true, role: 'subject', valueTerms: null, couple: 'none' },

@@ -48,9 +48,10 @@ function pairKey(person: PersonView, fact: FactView): string {
 
 /**
  * The person's facts in the server's order, each that is not an alternative with its alternatives: every later own
- * fact of a type the person has once (birth, baptism, death, burial) under the first of its type, and a fact of a pair
- * type had once (no pair type is today: a couple may have several marriages) under the first earlier own one with the
- * same other participants (one with no other participant never nests). Every other fact, and any fact that is not the person's own, stands alone.
+ * fact of a type the person has once (birth, baptism, confirmation, death, burial) under the first of its type, and a
+ * fact of a pair type had once (no pair type is today: a couple may have several marriages) under the first earlier own
+ * one with the same other participants (one with no other participant never nests). Every other fact, and any fact that
+ * is not the person's own, stands alone.
  */
 export function withAlternatives(person: PersonView): FactWithAlternatives[] {
   const result: FactWithAlternatives[] = [];

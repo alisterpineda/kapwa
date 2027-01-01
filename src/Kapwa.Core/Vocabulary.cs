@@ -6,6 +6,8 @@ public static class Vocabulary
 
     public const string Birth = "birth";
 
+    public const string Confirmation = "confirmation";
+
     public const string Adopted = "adopted";
 
     public const string Step = "step";
@@ -31,6 +33,8 @@ public static class Vocabulary
     public const string Residence = "residence";
 
     public const string Occupation = "occupation";
+
+    public const string Classification = "classification";
 
     public const string MilitaryService = "military_service";
 
@@ -148,6 +152,7 @@ public static class Vocabulary
     [
         new(Baptism, Event, EventBoxes, null, null, Each, true, Child, CoupleNone),
         new(Birth, Event, EventBoxes, null, null, Each, true, Child, CoupleNone),
+        new(Confirmation, Event, EventBoxes, null, null, Each, true, Subject, CoupleNone),
         new(Marriage, Event, KindEventBoxes, "Kind", MarriageKinds, Pair, false, Spouse, CoupleBegins),
         new(Engagement, Event, EventBoxes, null, null, Pair, false, Partner, CoupleNone),
         new(MarriageIntention, Event, KindEventBoxes, "Kind", null, Pair, false, Partner, CoupleNone),
@@ -157,6 +162,7 @@ public static class Vocabulary
         new(Residence, State, ["place", "date"], null, null, Each, false, Subject, CoupleNone),
         new(Partnership, State, [ValueBox, "place", "date"], "Kind", null, Pair, false, Partner, CoupleBegins),
         new(Occupation, State, ValueAndDateBoxes, "Occupation", null, Each, false, Subject, CoupleNone),
+        new(Classification, State, ValueAndDateBoxes, "Classification", null, Each, false, Subject, CoupleNone),
         new(MilitaryService, State, [MilitaryForceBox, UnitBox, RankBox, "place", "date"], null, null, Each, false, Subject, CoupleNone),
         new(Death, Event, KindEventBoxes, "Cause", null, Each, true, Subject, CoupleNone),
         new(Burial, Event, EventBoxes, null, null, Each, true, Subject, CoupleNone),
@@ -172,17 +178,17 @@ public static class Vocabulary
     public static IReadOnlyList<string> CoupleFactTypes { get; } = [.. FactTypeDefinitions.Where(d => d.Couple != CoupleNone).Select(d => d.Type)];
 
     // The type lists above written out for the MCP tool descriptions, which take only constants. A test holds them to the definitions.
-    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Residence}, {Partnership}, {Occupation}, {MilitaryService}, {Death}, {Burial}";
+    public const string FactTypeTerms = $"{Baptism}, {Birth}, {Confirmation}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Residence}, {Partnership}, {Occupation}, {Classification}, {MilitaryService}, {Death}, {Burial}";
 
-    public const string EventFactTypeTerms = $"{Baptism}, {Birth}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Death}, {Burial}";
+    public const string EventFactTypeTerms = $"{Baptism}, {Birth}, {Confirmation}, {Marriage}, {Engagement}, {MarriageIntention}, {Separation}, {Divorce}, {Annulment}, {Death}, {Burial}";
 
-    public const string StateFactTypeTerms = $"{Residence}, {Partnership}, {Occupation}, {MilitaryService}";
+    public const string StateFactTypeTerms = $"{Residence}, {Partnership}, {Occupation}, {Classification}, {MilitaryService}";
 
     public const string SpouseFactTypeTerms = $"{Marriage}, {Separation}, {Divorce}, {Annulment}";
 
     public const string PartnerFactTypeTerms = $"{Engagement}, {MarriageIntention}, {Partnership}";
 
-    public const string ValueFactTypeTerms = $"{Marriage}, {MarriageIntention}, {Partnership}, {Occupation}, {Death}";
+    public const string ValueFactTypeTerms = $"{Marriage}, {MarriageIntention}, {Partnership}, {Occupation}, {Classification}, {Death}";
 
     // The definition of a fact type, or null for a type the vocabulary does not hold.
     public static FactTypeDefinition? FactTypeDefinitionOf(string type) => FactTypeDefinitions.FirstOrDefault(d => d.Type == type);

@@ -495,6 +495,35 @@ public class PersonMergeTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_merge_prefers_the_confirmation_chosen()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using KapwaApiFactory factory = new(connectionString);
+        (_, User user) = await TestTokens.MintAsync(factory);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, user.Id);
+
+        Guid a = await PersonAsync(web, "Maria Cruz", ct);
+        Guid b = await PersonAsync(web, "Maria Cruz", ct);
+        Guid aConfirmation = await FactAsync(web, a, new { type = "confirmation", date = "1899-05-02" }, ct);
+        Guid bConfirmation = await FactAsync(web, b, new { type = "confirmation", date = "1901-06-09" }, ct);
+
+        JsonElement difference = Assert.Single(
+            (await PreviewAsync(web, a, b, ct)).GetProperty("differences").GetProperty("facts").EnumerateArray());
+        Assert.Equal("confirmation", difference.GetProperty("type").GetString());
+        Assert.Equal(aConfirmation, difference.GetProperty("personFactId").GetGuid());
+        Assert.Equal(bConfirmation, difference.GetProperty("intoFactId").GetGuid());
+
+        await MergeOkAsync(web, a, b, ct, new { personFactTypes = new[] { "confirmation" } });
+
+        JsonElement kept = await ReadAsync(web, b, ct);
+        Assert.Equal([aConfirmation, bConfirmation], FactIds(kept, "confirmation"));
+        Assert.Equal(
+            ["1899-05-02", "1901-06-09"],
+            kept.GetProperty("facts").EnumerateArray().Select(f => f.GetProperty("date").GetProperty("normalized").GetString()));
+    }
+
+    [Fact]
     public async Task A_merge_with_no_choices_keeps_the_kept_persons_values_and_joins_the_notes()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

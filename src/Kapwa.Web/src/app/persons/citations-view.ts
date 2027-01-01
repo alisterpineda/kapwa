@@ -18,10 +18,10 @@ import {
   ownRole,
   citationCards,
   citationLine,
-  relatedName,
   relationshipKin,
   yearText,
 } from './person-lines';
+import { TiedName } from './tied-name';
 
 /** What a row of the view shows: a citation, how it writes the person's name and the facts and relationships it supports. */
 type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 'sourceTitle' | 'names' | 'supports'>;
@@ -34,7 +34,7 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
  */
 @Component({
   selector: 'app-citations-view',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmButton, HlmCollapsibleImports, ClampedNotes],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmButton, HlmCollapsibleImports, ClampedNotes, TiedName],
   providers: [provideIcons({ lucideChevronDown, lucideChevronRight })],
   template: `
     <section class="citations-view">
@@ -123,7 +123,7 @@ type CitationRow = Pick<CitationCard, 'citationId' | 'recordDate' | 'locator' | 
                   } @else {
                     @let rel = support.relationship;
                     {{ relationshipKin(person(), rel) }} of
-                    <a [routerLink]="['/persons', rel.otherPerson.personId]">@if (rel.status === 'disproven') {<s>{{ relatedName(rel.otherPerson) }}</s>} @else {{{ relatedName(rel.otherPerson) }}}</a>
+                    <a [routerLink]="['/persons', rel.otherPerson.personId]"><app-tied-name [person]="rel.otherPerson" [status]="rel.status" /></a>
                     @if (rel.relationshipType !== 'birth') {
                       {{ ' (' + label(rel.relationshipType) + ')' }}
                     }
@@ -180,7 +180,6 @@ export class CitationsView {
   protected readonly ageAt = ageAt;
   protected readonly longLocator = longLocator;
   protected readonly relationshipKin = relationshipKin;
-  protected readonly relatedName = relatedName;
   protected readonly label = label;
   /** A supporting fact's line as Life words it, with whom an event was with and the role the record writes. */
   protected readonly factLine = factLine;

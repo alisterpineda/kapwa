@@ -1,5 +1,5 @@
 import { AssociationView, FactView, PersonMergePreview, PersonView, RelationshipView } from '../core/models';
-import { associationView, personView, relationshipView } from '../testing/person';
+import { associationView, personView, possibleMatchView, relationshipView } from '../testing/person';
 import { mergeSummary, tieSentences } from './merge-lines';
 
 const kept = { personId: 'p2', sex: 'female', untrusted: { nameAsWritten: 'Anna Weber' } };
@@ -44,10 +44,10 @@ function preview(
     into: personView('p2', 'Anna Weber'),
     fingerprint: 'abc',
     differences: { sex: false, photo: false, name: false, notes: false, facts: [] },
-    removed: { relationshipIds: [], factIds: [], associationIds: [], ...removed },
+    removed: { relationshipIds: [], factIds: [], associationIds: [], possibleMatchIds: [], ...removed },
     citationIdsNamingBoth: [],
-    moved: { facts: 0, relationships: 0, associations: 0, names: 0, externalIds: 0, citations: 0, memos: 0, ...moved },
-    combined: { facts: 0, relationships: 0, associations: 0, ...combined },
+    moved: { facts: 0, relationships: 0, associations: 0, possibleMatches: 0, names: 0, externalIds: 0, citations: 0, memos: 0, ...moved },
+    combined: { facts: 0, relationships: 0, associations: 0, possibleMatches: 0, ...combined },
   };
 }
 
@@ -97,5 +97,20 @@ describe('merge lines', () => {
       'Moves 1 association, 2 names, 1 external ID and 2 memos. Combines 2 repeated facts, 1 repeated relationship and 1 repeated association.',
     );
     expect(mergeSummary(preview())).toBe('Nothing moves.');
+  });
+
+  it('says what a merge does with possible matches', () => {
+    const matched = (notes: string | null, removed = ['m1']) =>
+      preview({ possibleMatches: [possibleMatchView('m1', kept, { untrusted: { notes } })] }, { possibleMatchIds: removed }, { possibleMatches: 2 }, { possibleMatches: 2 });
+    expect(tieSentences(matched(null))).toEqual(['Will be removed: the note that Anna Keller and Anna Weber may be the same person.']);
+    expect(tieSentences(matched('Same age.'))).toEqual([
+      'Will be removed: the note that Anna Keller and Anna Weber may be the same person. Notes: "Same age."',
+    ]);
+    expect(tieSentences(matched(null, []))).toEqual([]);
+
+    expect(mergeSummary(matched(null))).toBe('Moves 2 possible matches. Combines 2 repeated possible matches.');
+    expect(mergeSummary(preview({}, {}, { associations: 2, possibleMatches: 1, names: 1 }, { associations: 1, possibleMatches: 1 }))).toBe(
+      'Moves 2 associations, 1 possible match and 1 name. Combines 1 repeated association and 1 repeated possible match.',
+    );
   });
 });

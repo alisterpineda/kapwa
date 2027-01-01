@@ -1,7 +1,7 @@
 namespace Kapwa.Core.Reads;
 
 // Masked says that the reader is given only the name, sex and family ties of the person, as one shown as living.
-public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<AssociationView> Associations, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null, bool Masked = false);
+public sealed record PersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<FactView> Facts, IReadOnlyList<RelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<NamedInCitationView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<AssociationView> Associations, IReadOnlyList<PossibleMatchView> PossibleMatches, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus = null, bool Masked = false);
 
 public sealed record UntrustedPersonText(string? Notes);
 
@@ -25,6 +25,11 @@ public sealed record AssociationView(string Kind, string Role, string Side, Guid
 public sealed record AssociationNameView(Guid CitationNameId, RelatedPersonView? Person, UntrustedName Untrusted);
 
 public sealed record UntrustedAssociationText(string? SourceTitle, string? Notes);
+
+// Someone the person may be the same as. Status is disproven, or null while it is open, and Followed says whether the reads follow it.
+public sealed record PossibleMatchView(Guid Id, RelatedPersonView OtherPerson, string? Status, bool Followed, UntrustedPossibleMatchText Untrusted);
+
+public sealed record UntrustedPossibleMatchText(string? Notes);
 
 public sealed record FamilyEventView(Guid FactId, string Type, string Relation, RelatedPersonView Person, DateView Date);
 

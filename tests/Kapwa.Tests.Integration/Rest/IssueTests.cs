@@ -1776,6 +1776,64 @@ public class IssueTests(PostgresFixture postgres)
         Assert.Equal(ById("person", fathers), Records(Assert.Single(Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct)))));
     }
 
+    [Fact]
+    public async Task People_with_a_possible_match_are_not_listed_as_possible_duplicates()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using FamilyTree tree = await FamilyTree.CreateAsync(postgres, ct);
+        Guid[] parents = [await tree.PersonAsync("Rosa Cruz"), await tree.PersonAsync("Rosa Cruz")];
+        Guid child = await tree.PersonAsync("Ben Child");
+        await tree.ParentAsync(parents[0], child);
+        await tree.ParentAsync(parents[1], child);
+
+        async Task<JsonElement[]> ListedAsync() => Duplicates(await IssuesAsync(tree.Factory, tree.Web, ct));
+
+        Assert.Equal(ById("person", parents), Records(Assert.Single(await ListedAsync())));
+
+        // Recorded from the one with the higher ID.
+        Guid match = await WebTestClient.CreateAsync(tree.Web, $"/api/persons/{parents[1]}/possible-matches", new { otherPersonId = parents[0] }, ct);
+        Assert.Empty(await ListedAsync());
+
+        await WebTestClient.SendOkAsync(tree.Web, HttpMethod.Put, $"/api/possible-matches/{match}", new { status = "disproven" }, ct);
+        Assert.Empty(await ListedAsync());
+
+        await WebTestClient.SendOkAsync(tree.Web, HttpMethod.Delete, $"/api/possible-matches/{match}", null, ct);
+        Assert.Equal(ById("person", parents), Records(Assert.Single(await ListedAsync())));
+    }
+
+    [Fact]
+    public async Task A_living_persons_name_in_the_notes_of_a_possible_match_is_listed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using KapwaApiFactory factory = new(await postgres.CreateEmptyDatabaseAsync());
+        (_, User admin) = await TestTokens.MintAsync(factory, role: UserRole.Admin);
+        using HttpClient web = await WebTestClient.SignedInAsync(factory, admin.Id);
+        await SetPublicAsync(web, Audience("masked"), ct);
+
+        async Task<Guid> PersonAsync(string name, params (string Type, string Date)[] facts)
+        {
+            Guid id = await WebTestClient.CreateAsync(web, "/api/persons", new { nameAsWritten = name }, ct);
+            foreach ((string type, string date) in facts)
+            {
+                await WebTestClient.SendOkAsync(web, HttpMethod.Post, $"/api/persons/{id}/facts", new { type, date }, ct);
+            }
+
+            return id;
+        }
+
+        Guid ana = await PersonAsync("Ana Cruz", ("birth", "1990"));
+        Guid carlos = await PersonAsync("Carlos Lim", ("birth", "1850"), ("death", "1900"));
+        Guid dolores = await PersonAsync("Dolores Lim", ("birth", "1850"), ("death", "1900"));
+        Guid match = await WebTestClient.CreateAsync(
+            web, $"/api/persons/{dolores}/possible-matches", new { otherPersonId = carlos, notes = "Told by Ana Cruz." }, ct);
+        // A match of a living person is read by no one from whom they are masked.
+        await WebTestClient.CreateAsync(web, $"/api/persons/{ana}/possible-matches", new { otherPersonId = carlos, notes = "Told by Ana Cruz." }, ct);
+
+        JsonElement issue = Assert.Single(await IssuesAsync(factory, web, ct));
+        Assert.Equal("living_name_in_text | notes | person | Carlos Lim | Ana Cruz", Row(issue));
+        Assert.Contains($"possible_match {match}", Records(issue));
+    }
+
     private static JsonElement[] Duplicates(IEnumerable<JsonElement> issues) =>
         [.. issues.Where(i => i.GetProperty("kind").GetString() == "possible_duplicate_people")];
 

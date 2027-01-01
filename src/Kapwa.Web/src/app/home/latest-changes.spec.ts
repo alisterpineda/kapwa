@@ -108,6 +108,17 @@ describe('LatestChangesWidget', () => {
     ]);
   });
 
+  it('words possible matches', async () => {
+    const el = await draw([
+      change({ action: 'added', subject: edith, counts: { possible_match: 1 } }),
+      change({ action: 'removed', subject: edith, counts: { possible_match: 2, association: 1 } }),
+    ]);
+    expect(rows(el).map(([line]) => line)).toEqual([
+      'You added 1 possible match to Edith Pell',
+      'You removed 1 association, 2 possible matches from Edith Pell',
+    ]);
+  });
+
   it('says so when nothing was saved, and is offered to whoever reads everything', async () => {
     const el = await draw([]);
     expect(textOf(el)).toContain('Nothing has been saved to the tree yet.');

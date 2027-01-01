@@ -66,6 +66,9 @@ export const parentChildTypes: readonly string[] = ['birth', 'adopted', 'foster'
 
 export const parentChildStatuses: readonly string[] = ['challenged', 'disproven'];
 
+/** A possible match with none of these is open. */
+export const possibleMatchStatuses: readonly string[] = ['disproven'];
+
 /** Whether the question a memo asks is still open; a memo may leave it unsaid. */
 export const memoStates: readonly string[] = ['open', 'closed'];
 

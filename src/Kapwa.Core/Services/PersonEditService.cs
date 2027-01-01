@@ -263,6 +263,11 @@ public class PersonEditService(TreeWriter writer, TreeWrites writes, KapwaDbCont
                     await AssociationService.DeleteAssociationRecordsAsync(writes, db, associationId, ct);
                 }
 
+                foreach (Guid possibleMatchId in await db.PossibleMatches.Where(m => m.FirstPersonId == personId || m.SecondPersonId == personId).Select(m => m.Id).ToListAsync(ct))
+                {
+                    await writes.DeleteAsync(RecordTypes.PossibleMatch, possibleMatchId, ct);
+                }
+
                 foreach (Guid externalIdId in await db.ExternalIds.Where(e => e.PersonId == personId).Select(e => e.Id).ToListAsync(ct))
                 {
                     await writes.DeleteAsync(RecordTypes.ExternalId, externalIdId, ct);

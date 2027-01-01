@@ -282,6 +282,7 @@ app.MapHome();
 app.MapFacts();
 app.MapRelationships();
 app.MapAssociations();
+app.MapPossibleMatches();
 app.MapCitations();
 app.MapLanguages();
 app.MapPlaces();

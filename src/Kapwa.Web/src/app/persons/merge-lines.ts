@@ -4,8 +4,8 @@ import { PersonMergePreview } from '../core/models';
 import { factDate, factPlace, joinKnown, longLocator, personName } from './person-lines';
 
 /**
- * One sentence for each tie between the two that a merge removes, relationships first, then facts, then associations,
- * each from the side of the person merged, with the tie's notes when it has some.
+ * One sentence for each tie between the two that a merge removes, relationships first, then facts, associations and
+ * possible matches, each from the side of the person merged, with the tie's notes when it has some.
  */
 export function tieSentences(preview: PersonMergePreview): string[] {
   const { person, removed } = preview;
@@ -31,7 +31,11 @@ export function tieSentences(preview: PersonMergePreview): string[] {
     const tie = person.associations.find((a) => a.associationId === id)!;
     return sentence(`${merged}, ${associationPhrase(tie.role, tie.side).toLowerCase()} ${kept}`, tie.untrusted.notes);
   });
-  return [...relationships, ...facts, ...associations];
+  const possibleMatches = removed.possibleMatchIds.map((id) => {
+    const tie = person.possibleMatches.find((m) => m.id === id)!;
+    return sentence(`the note that ${merged} and ${kept} may be the same person`, tie.untrusted.notes);
+  });
+  return [...relationships, ...facts, ...associations, ...possibleMatches];
 }
 
 /** Each citation that names both people, as a link to it reads: its source's title and where in the source it is. */
@@ -45,12 +49,13 @@ export function citationsNamingBoth(preview: PersonMergePreview): { citationId: 
 
 /** How many records of each kind a merge moves and how many repeats it combines, leaving out what is none. */
 export function mergeSummary({ moved, combined }: PersonMergePreview): string {
-  const counted = (counts: [number, string][]) =>
-    joinedList(counts.filter(([count]) => count > 0).map(([count, noun]) => countText(count, noun)));
+  const counted = (counts: [count: number, one: string, several?: string][]) =>
+    joinedList(counts.filter(([count]) => count > 0).map(([count, one, several]) => countText(count, one, several)));
   const moves = counted([
     [moved.facts, 'fact'],
     [moved.relationships, 'relationship'],
     [moved.associations, 'association'],
+    [moved.possibleMatches, 'possible match', 'possible matches'],
     [moved.names, 'name'],
     [moved.externalIds, 'external ID'],
     [moved.citations, 'citation'],
@@ -60,6 +65,7 @@ export function mergeSummary({ moved, combined }: PersonMergePreview): string {
     [combined.facts, 'repeated fact'],
     [combined.relationships, 'repeated relationship'],
     [combined.associations, 'repeated association'],
+    [combined.possibleMatches, 'repeated possible match', 'repeated possible matches'],
   ]);
   const sentences = [moves && `Moves ${moves}.`, combines && `Combines ${combines}.`].filter((s) => s !== '');
   return sentences.join(' ') || 'Nothing moves.';

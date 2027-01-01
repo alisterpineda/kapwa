@@ -94,11 +94,11 @@ public class ToolsTests(PostgresFixture postgres)
 
         Assert.Equal([
             "add_citation", "attach_citation_image", "create_association", "create_citation_image_upload", "create_fact", "create_memo",
-            "create_person", "create_place", "create_relationship", "create_source_file_upload", "delete_association", "delete_citation",
-            "delete_fact", "delete_memo", "delete_relationship", "delete_source", "find_issues", "find_memos",
-            "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source", "search",
+            "create_person", "create_place", "create_possible_match", "create_relationship", "create_source_file_upload", "delete_association",
+            "delete_citation", "delete_fact", "delete_memo", "delete_possible_match", "delete_relationship", "delete_source", "find_issues",
+            "find_memos", "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source", "search",
             "update_association", "update_citation", "update_fact", "update_memo", "update_person", "update_place",
-            "update_relationship", "update_source", "who_am_i",
+            "update_possible_match", "update_relationship", "update_source", "who_am_i",
         ], tools.Select(t => t.Name).Order(StringComparer.Ordinal));
     }
 

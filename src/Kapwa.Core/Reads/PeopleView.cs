@@ -53,6 +53,7 @@ public sealed record PeopleView(IReadOnlyList<ReadPersonView> People, IReadOnlyL
             p.FamilyEvents,
             p.Couples,
             [.. p.Associations.Select(a => new ReadAssociationView(a.Kind, a.Role, a.Side, a.CitationId, a.CitationNameId, a.AssociationId, a.EventType, a.About, a.Names, a.OtherPerson, Point(a.Citations), a.Date, a.Untrusted))],
+            p.PossibleMatches,
             p.Photo,
             p.Untrusted,
             p.LifeStatus))];
@@ -66,7 +67,7 @@ public sealed record ReadCitationView(Guid CitationId, Guid SourceId, UntrustedC
 
 public sealed record CitationPointerView(Guid CitationLinkId, Guid CitationId);
 
-public sealed record ReadPersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<ReadFactView> Facts, IReadOnlyList<ReadRelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<ReadNamedInView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<ReadAssociationView> Associations, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus);
+public sealed record ReadPersonView(Guid Id, string Sex, int Version, IReadOnlyList<NameView> Names, IReadOnlyList<ReadFactView> Facts, IReadOnlyList<ReadRelationshipView> Relationships, IReadOnlyList<ExternalIdView> ExternalIds, IReadOnlyList<ReadNamedInView> NamedIn, IReadOnlyList<SiblingView> Siblings, IReadOnlyList<FamilyEventView> FamilyEvents, IReadOnlyList<CoupleView> Couples, IReadOnlyList<ReadAssociationView> Associations, IReadOnlyList<PossibleMatchView> PossibleMatches, PersonPhotoView? Photo, UntrustedPersonText Untrusted, LifeStatusView? LifeStatus);
 
 public sealed record ReadFactView(Guid Id, string Type, string Kind, UntrustedFactText Untrusted, IReadOnlyList<FactParticipantView> Participants, DateView? Date, PlaceView? Place, int Order, bool Unsourced, IReadOnlyList<CitationPointerView> Citations);
 

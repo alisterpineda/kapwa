@@ -228,6 +228,16 @@ public static class Vocabulary
 
     public static IReadOnlyList<string> RelationshipStatuses { get; } = SplitTerms(RelationshipStatusTerms);
 
+    public const string PossibleMatchStatusTerms = Disproven;
+
+    // What a possible match's status means and when the match is followed, for the MCP tool descriptions.
+    public const string PossibleMatchStatusMeaning =
+        "left out while it is open, and " + Disproven + " when the two have been shown to be different people, which keeps it on record";
+
+    public const string PossibleMatchFollowed = "while it is open and neither of its two people has another open one";
+
+    public static IReadOnlyList<string> PossibleMatchStatuses { get; } = SplitTerms(PossibleMatchStatusTerms);
+
     public const string MemoStateTerms = $"{Open}, {Closed}";
 
     public static IReadOnlyList<string> MemoStates { get; } = SplitTerms(MemoStateTerms);

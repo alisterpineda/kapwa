@@ -181,6 +181,29 @@ public class LatestChangesTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_saved_possible_match_is_counted_and_is_about_one_of_its_people()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        HttpClient web = instance.Editor;
+        Guid henry = await PersonAsync(web, "Henry Venthorpe", ct);
+        Guid harry = await PersonAsync(web, "Harry Venthorpe", ct);
+
+        Guid match = await WebTestClient.CreateAsync(web, $"/api/persons/{harry}/possible-matches", new { otherPersonId = henry }, ct);
+        JsonElement added = await NewestAsync(web, ct);
+        AssertChange(added, "added", "person", henry);
+        Assert.Equal([KeyValuePair.Create("possible_match", 1)], CountsOf(added));
+
+        await WebTestClient.SendOkAsync(web, HttpMethod.Put, $"/api/possible-matches/{match}", new { status = "disproven" }, ct);
+        AssertChange(await NewestAsync(web, ct), "changed", "person", henry);
+
+        await WebTestClient.SendOkAsync(web, HttpMethod.Delete, $"/api/possible-matches/{match}", null, ct);
+        JsonElement removed = await NewestAsync(web, ct);
+        AssertChange(removed, "removed", "person", henry);
+        Assert.Equal([KeyValuePair.Create("possible_match", 1)], CountsOf(removed));
+    }
+
+    [Fact]
     public async Task A_save_of_a_part_is_about_the_record_with_a_page_it_belongs_to()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

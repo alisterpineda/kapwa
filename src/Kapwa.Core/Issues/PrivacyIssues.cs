@@ -351,6 +351,14 @@ internal static class PrivacyIssues
             .Where(a => !ties.Living.Contains(a.FromPersonId) && !ties.Living.Contains(a.ToPersonId))
             .Select(a => new Text(Notes, new(RecordTypes.Association, a.Id), new(RecordTypes.Person, a.FromPersonId), a.Notes)));
 
+        var possibleMatches = await db.PossibleMatches.AsNoTracking()
+            .Where(m => m.Notes != null)
+            .Select(m => new { m.Id, m.FirstPersonId, m.SecondPersonId, m.Notes })
+            .ToListAsync(ct);
+        texts.AddRange(possibleMatches
+            .Where(m => !ties.Living.Contains(m.FirstPersonId) && !ties.Living.Contains(m.SecondPersonId))
+            .Select(m => new Text(Notes, new(RecordTypes.PossibleMatch, m.Id), new(RecordTypes.Person, m.FirstPersonId), m.Notes)));
+
         var memos = await db.Memos.AsNoTracking()
             .Where(m => !m.IsPrivate)
             .Select(m => new { m.Id, m.Title, m.Text })

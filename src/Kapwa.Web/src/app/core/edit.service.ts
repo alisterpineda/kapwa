@@ -23,6 +23,7 @@ import {
   PersonMerge,
   PhotoFrameView,
   PlaceDetails,
+  PossibleMatchEdit,
   RecordRef,
   RepositoryDetails,
   MemoDetails,
@@ -485,6 +486,19 @@ export class EditService {
 
   deleteAssociation(associationId: string): Observable<void> {
     return this.http.delete<void>(`/api/associations/${associationId}`);
+  }
+
+  /** Records that the person given may be the same as another. */
+  addPossibleMatch(personId: string, match: { otherPersonId: string } & PossibleMatchEdit): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(`/api/persons/${personId}/possible-matches`, match);
+  }
+
+  updatePossibleMatch(possibleMatchId: string, match: PossibleMatchEdit): Observable<void> {
+    return this.http.put<void>(`/api/possible-matches/${possibleMatchId}`, match);
+  }
+
+  deletePossibleMatch(possibleMatchId: string): Observable<void> {
+    return this.http.delete<void>(`/api/possible-matches/${possibleMatchId}`);
   }
 
   addCitedFact(citationId: string, fact: NewCitedFact): Observable<{ factId: string; citationLinkId: string; created: boolean }> {

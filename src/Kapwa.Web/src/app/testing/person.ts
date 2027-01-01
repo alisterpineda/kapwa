@@ -1,4 +1,4 @@
-import { AssociationView, PersonView, RelationshipView } from '../core/models';
+import { AssociationView, PersonView, PossibleMatchView, RelationshipView } from '../core/models';
 
 /** A woman of one name with nothing else recorded about her, unless more is given. */
 export function personView(id: string, name: string, overrides: Partial<PersonView> = {}): PersonView {
@@ -16,6 +16,7 @@ export function personView(id: string, name: string, overrides: Partial<PersonVi
     namedIn: [],
     couples: [],
     associations: [],
+    possibleMatches: [],
     masked: false,
     ...overrides,
   };
@@ -56,4 +57,9 @@ export function associationView(id: string, role: string, otherPerson: Associati
     untrusted: { sourceTitle: null, notes: null },
     ...overrides,
   };
+}
+
+/** An open possible match with `otherPerson` that the Tree follows, with no notes, unless more is given. */
+export function possibleMatchView(id: string, otherPerson: PossibleMatchView['otherPerson'], overrides: Partial<PossibleMatchView> = {}): PossibleMatchView {
+  return { id, otherPerson, status: null, followed: true, untrusted: { notes: null }, ...overrides };
 }

@@ -17,6 +17,7 @@ internal static class RecordTypes
     internal const string FactParticipant = "fact_participant";
     internal const string Relationship = "relationship";
     internal const string Association = "association";
+    internal const string PossibleMatch = "possible_match";
     internal const string Repository = "repository";
     internal const string Holding = "holding";
     internal const string Place = "place";
@@ -48,6 +49,7 @@ internal static class RecordTypes
         [typeof(Model.FactParticipant)] = FactParticipant,
         [typeof(Model.Relationship)] = Relationship,
         [typeof(Model.Association)] = Association,
+        [typeof(Model.PossibleMatch)] = PossibleMatch,
         [typeof(Model.Repository)] = Repository,
         [typeof(Model.Holding)] = Holding,
         [typeof(Model.Place)] = Place,

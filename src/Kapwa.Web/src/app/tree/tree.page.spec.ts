@@ -633,7 +633,7 @@ describe('TreePage', () => {
 
   /** The parts of a person read that the card uses. */
   const details = (extra: Partial<PersonView>): PersonView => ({
-    id: 'p2', sex: 'male', untrusted: { notes: null }, lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [], photo: null, couples: [], associations: [], masked: false, ...extra,
+    id: 'p2', sex: 'male', untrusted: { notes: null }, lifeStatus: null, version: 1, names: [], facts: [], relationships: [], externalIds: [], namedIn: [], photo: null, couples: [], associations: [], possibleMatches: [], masked: false, ...extra,
   });
   const answerCard = async (harness: RouterTestingHarness, id: string, view: PersonView) => {
     (await pendingRequest(http, `/api/persons/${id}`)).flush(view);

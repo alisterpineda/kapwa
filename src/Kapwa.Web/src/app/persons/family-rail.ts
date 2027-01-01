@@ -16,6 +16,7 @@ import { coupleFactTypes } from './couple-fact-dialog';
 import { EvidencePanel, EvidenceToggle, evidenceLabel } from './evidence';
 import { MemoLine } from './memo-line';
 import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown, lifeYears, relatedName, SiblingRow, siblingRows } from './person-lines';
+import { TiedName } from './tied-name';
 
 /**
  * The person's family: parents, siblings, then each couple with the children they share. Every row gives the name and
@@ -24,7 +25,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
  */
 @Component({
   selector: 'app-family-rail',
-  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmCollapsibleImports, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu, MemoLine],
+  imports: [NgTemplateOutlet, RouterLink, NgIcon, HlmBadge, HlmButton, HlmCollapsibleImports, HlmDropdownMenuImports, EvidencePanel, EvidenceToggle, RowMenu, MemoLine, TiedName],
   providers: [provideIcons({ lucidePlus })],
   host: { class: 'block' },
   template: `
@@ -118,7 +119,7 @@ import { backingOf, families, firstLinkPerCitation, Family, hasParent, joinKnown
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             <div class="text-sm leading-snug">
-              <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', rel.otherPerson.personId]">@if (rel.status === 'disproven') {<s>{{ name(rel.otherPerson) }}</s>} @else {{{ name(rel.otherPerson) }}}</a>
+              <a class="font-medium no-underline hover:underline" [routerLink]="['/persons', rel.otherPerson.personId]"><app-tied-name [person]="rel.otherPerson" [status]="rel.status" /></a>
               <ng-container *ngTemplateOutlet="years; context: { $implicit: rel.otherPerson.life }" />
             </div>
             <div class="meta text-xs text-muted-foreground">

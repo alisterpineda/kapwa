@@ -177,7 +177,8 @@ internal static class DataIssues
             FactType: type);
 
     // People who share a name, ignoring case and accents, and a relative, and whose dates allow that they are one. Each group of
-    // relatives holds those who share one person in one way, so only they are compared, and by name.
+    // relatives holds those who share one person in one way, so only they are compared, and by name. Two people with a possible match
+    // between them, open or disproven, are left out, since someone has looked at them already.
     private static async Task<IEnumerable<Issue>> PossibleDuplicatePeopleAsync(
         KapwaDbContext db, IEnumerable<IEnumerable<Guid>> relatives, Dictionary<Guid, Life> lives, CancellationToken ct)
     {
@@ -199,6 +200,9 @@ internal static class DataIssues
                 pairs.UnionWith(PairsOf(named));
             }
         }
+
+        var matched = await db.PossibleMatches.AsNoTracking().Select(m => new { m.FirstPersonId, m.SecondPersonId }).ToListAsync(ct);
+        pairs.ExceptWith(matched.Select(m => (m.FirstPersonId, m.SecondPersonId)));
 
         return pairs
             .Where(p => !CannotBeOne(lives.GetValueOrDefault(p.First), lives.GetValueOrDefault(p.Second)))

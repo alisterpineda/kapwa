@@ -92,6 +92,11 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
                 await CitingLinks.DeleteTargetAsync(writes, db, target, id, ct);
             }
         }
+
+        foreach (Guid id in ties.PossibleMatchIds)
+        {
+            await writes.DeleteAsync(RecordTypes.PossibleMatch, id, ct);
+        }
     }
 
     // Folds the merged person's row of each repeat into the kept person's, which takes the notes of both and every citation and
@@ -126,6 +131,16 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             }
 
             await FoldLinksAsync(plan, LinkTarget.Association, association.Id, kept.Id, ct);
+        }
+
+        // The kept person's match keeps its status.
+        foreach ((PossibleMatch match, PossibleMatch kept) in plan.PossibleMatches.Repeats)
+        {
+            await writes.DeleteAsync(RecordTypes.PossibleMatch, match.Id, ct);
+            if (MergedNotes.Join(kept.Notes, match.Notes) is var notes && notes != kept.Notes)
+            {
+                await writes.UpdatePossibleMatchAsync(kept.Id, kept.Status, notes, ct);
+            }
         }
     }
 
@@ -179,6 +194,11 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         foreach (Association association in plan.Associations.Moving)
         {
             await writes.MoveAssociationAsync(association.Id, Merged(association.FromPersonId), Merged(association.ToPersonId), ct);
+        }
+
+        foreach (PossibleMatch match in plan.PossibleMatches.Moving)
+        {
+            await writes.MovePossibleMatchAsync(match.Id, Merged(match.FirstPersonId), Merged(match.SecondPersonId), ct);
         }
 
         foreach ((PersonName name, _) in plan.Names.Repeats)
@@ -349,6 +369,10 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         List<Association> associations = InOrder(
             await db.Associations.AsNoTracking().Where(a => both.Contains(a.FromPersonId) || both.Contains(a.ToPersonId)).ToListAsync(ct),
             a => a.Order);
+        List<PossibleMatch> possibleMatches = await db.PossibleMatches.AsNoTracking()
+            .Where(m => both.Contains(m.FirstPersonId) || both.Contains(m.SecondPersonId))
+            .OrderBy(m => m.Id)
+            .ToListAsync(ct);
         List<ExternalId> externalIds = await db.ExternalIds.AsNoTracking().Where(e => both.Contains(e.PersonId)).OrderBy(e => e.Id).ToListAsync(ct);
         List<CitationName> citationNames = await db.CitationNames.AsNoTracking()
             .Where(n => n.PersonId != null && both.Contains(n.PersonId.Value))
@@ -365,7 +389,8 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         PersonMergeTies ties = new(
             [.. relationships.Where(r => Ties(r.FromPersonId, r.ToPersonId)).Select(r => r.Id)],
             [.. facts.Where(f => tiedFacts.Contains(f.Id)).Select(f => f.Id)],
-            [.. associations.Where(a => Ties(a.FromPersonId, a.ToPersonId)).Select(a => a.Id)]);
+            [.. associations.Where(a => Ties(a.FromPersonId, a.ToPersonId)).Select(a => a.Id)],
+            [.. possibleMatches.Where(m => Ties(m.FirstPersonId, m.SecondPersonId)).Select(m => m.Id)]);
 
         List<Fact> FactsWith(Guid id) => [.. facts.Where(f => !tiedFacts.Contains(f.Id) && participantsOfFact[f.Id].Any(p => p.PersonId == id))];
         List<Fact> OwnFactsOf(Guid id) =>
@@ -374,6 +399,9 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             [.. relationships.Where(r => !ties.RelationshipIds.Contains(r.Id) && (r.FromPersonId == id || r.ToPersonId == id))];
         List<Association> AssociationsWith(Guid id) =>
             [.. associations.Where(a => !ties.AssociationIds.Contains(a.Id) && (a.FromPersonId == id || a.ToPersonId == id))];
+
+        List<PossibleMatch> PossibleMatchesWith(Guid id) =>
+            [.. possibleMatches.Where(m => !ties.PossibleMatchIds.Contains(m.Id) && (m.FirstPersonId == id || m.SecondPersonId == id))];
 
         // A row's values with the person read as the one they are merged into, so two rows that would be the same have one key.
         Guid Merged(Guid id) => id == personId ? intoPersonId : id;
@@ -400,6 +428,11 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             AssociationsWith(intoPersonId),
             a => JsonSerializer.Serialize(new object?[] { Merged(a.FromPersonId), Merged(a.ToPersonId), a.Role }),
             a => a.Notes);
+
+        // Two people have one match between them, so whoever both may be is a repeat whatever the two matches say.
+        Guid ThirdOf(PossibleMatch match) => both.Contains(match.FirstPersonId) ? match.SecondPersonId : match.FirstPersonId;
+        MergeRows<PossibleMatch> possibleMatchRows = AlreadyThere(
+            PossibleMatchesWith(personId), PossibleMatchesWith(intoPersonId), (a, b) => ThirdOf(a) == ThirdOf(b));
 
         // The links of a tie are removed with it and those of a repeat move, so a link added to either since the preview changes the merge.
         Guid[] endingFactIds = [.. ties.FactIds, .. factRows.Repeats.SelectMany(r => new[] { r.Person.Id, r.Into.Id })];
@@ -462,6 +495,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             factRows.Moving.Count,
             relationshipRows.Moving.Count,
             associationRows.Moving.Count,
+            possibleMatchRows.Moving.Count,
             nameRows.Moving.Count,
             externalIdRows.Moving.Count,
             personCitationNames.Select(n => n.CitationId).Distinct().Count(),
@@ -469,7 +503,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
 
         TreeRecord[] read =
         [
-            person, into, .. names, .. facts, .. participants, .. relationships, .. associations, .. externalIds, .. citationNames,
+            person, into, .. names, .. facts, .. participants, .. relationships, .. associations, .. possibleMatches, .. externalIds, .. citationNames,
             .. memoLinks, .. citationLinks, .. rowMemoLinks,
         ];
         string fingerprint = Issue.FingerprintOf(
@@ -482,6 +516,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             Facts: factRows,
             Relationships: relationshipRows,
             Associations: associationRows,
+            PossibleMatches: possibleMatchRows,
             Names: nameRows,
             ExternalIds: externalIdRows,
             MemoLinks: memoLinkRows,
@@ -494,7 +529,8 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
             Differences: differences,
             CitationIdsNamingBoth: namingBoth,
             Moved: moved,
-            Combined: new PersonMergeCombined(factRows.Repeats.Count, relationshipRows.Repeats.Count, associationRows.Repeats.Count),
+            Combined: new PersonMergeCombined(
+                factRows.Repeats.Count, relationshipRows.Repeats.Count, associationRows.Repeats.Count, possibleMatchRows.Repeats.Count),
             Fingerprint: fingerprint);
     }
 
@@ -564,6 +600,7 @@ public class PersonMergeService(TreeWriter writer, TreeWrites writes, KapwaDbCon
         MergeRows<Fact> Facts,
         MergeRows<Relationship> Relationships,
         MergeRows<Association> Associations,
+        MergeRows<PossibleMatch> PossibleMatches,
         MergeRows<PersonName> Names,
         MergeRows<ExternalId> ExternalIds,
         MergeRows<MemoLink> MemoLinks,

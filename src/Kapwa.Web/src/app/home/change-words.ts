@@ -26,6 +26,7 @@ const countNouns: [type: CountedRecordType, one: string, several?: string][] = [
   ['fact', 'fact'],
   ['relationship', 'relationship'],
   ['association', 'association'],
+  ['possible_match', 'possible match', 'possible matches'],
   ['media', 'file'],
 ];
 

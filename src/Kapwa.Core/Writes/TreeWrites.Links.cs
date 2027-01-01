@@ -21,6 +21,7 @@ public partial class TreeWrites
         [RecordTypes.FactParticipant] = (w, id, ct) => w.DeleteRowAsync<FactParticipant>(id, null, ct),
         [RecordTypes.Relationship] = (w, id, ct) => w.DeleteRowAsync<Relationship>(id, w.RelationshipInUseAsync, ct),
         [RecordTypes.Association] = (w, id, ct) => w.DeleteRowAsync<Association>(id, w.AssociationInUseAsync, ct),
+        [RecordTypes.PossibleMatch] = (w, id, ct) => w.DeleteRowAsync<PossibleMatch>(id, null, ct),
         [RecordTypes.CitationName] = (w, id, ct) => w.DeleteRowAsync<CitationName>(id, null, ct),
         [RecordTypes.CitationLink] = (w, id, ct) => w.DeleteRowAsync<CitationLink>(id, null, ct),
         [RecordTypes.CitationTranslation] = (w, id, ct) => w.DeleteRowAsync<CitationTranslation>(id, null, ct),
@@ -248,6 +249,7 @@ public partial class TreeWrites
         || await db.FactParticipants.AnyAsync(p => p.PersonId == person.Id)
         || await db.Relationships.AnyAsync(r => r.FromPersonId == person.Id || r.ToPersonId == person.Id)
         || await db.Associations.AnyAsync(a => a.FromPersonId == person.Id || a.ToPersonId == person.Id)
+        || await db.PossibleMatches.AnyAsync(m => m.FirstPersonId == person.Id || m.SecondPersonId == person.Id)
         || await db.ExternalIds.AnyAsync(e => e.PersonId == person.Id)
         || await db.CitationNames.AnyAsync(e => e.PersonId == person.Id);
 

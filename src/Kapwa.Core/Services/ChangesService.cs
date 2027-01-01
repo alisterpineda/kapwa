@@ -37,7 +37,7 @@ public sealed class ChangesService(KapwaDbContext db, ReadAudience audience)
 
     // The records a save is said to add or remove. The others are parts of one of these.
     private static readonly HashSet<string> CountedTypes =
-        [.. SubjectTypes, RecordTypes.Fact, RecordTypes.Relationship, RecordTypes.Association, RecordTypes.Media];
+        [.. SubjectTypes, RecordTypes.Fact, RecordTypes.Relationship, RecordTypes.Association, RecordTypes.PossibleMatch, RecordTypes.Media];
 
     // The newest changes first. A write by a migration or by the check for issues is none, and neither is a save of the
     // instance's settings or of an issue set aside.
@@ -170,6 +170,7 @@ public sealed class ChangesService(KapwaDbContext db, ReadAudience audience)
             RecordTypes.Fact => From(RecordTypes.Person, owners.FactPeople, row.RecordId),
             RecordTypes.Relationship => By(RecordTypes.Person, nameof(Relationship.ToPersonId)),
             RecordTypes.Association => By(RecordTypes.Person, nameof(Association.FromPersonId)),
+            RecordTypes.PossibleMatch => By(RecordTypes.Person, nameof(PossibleMatch.FirstPersonId)),
             RecordTypes.CitationName or RecordTypes.CitationLink or RecordTypes.CitationHolding or RecordTypes.CitationTranslation
                 or RecordTypes.CitationImage => By(RecordTypes.Citation, nameof(CitationName.CitationId)),
             RecordTypes.Holding or RecordTypes.Media => By(RecordTypes.Source, nameof(Holding.SourceId)),

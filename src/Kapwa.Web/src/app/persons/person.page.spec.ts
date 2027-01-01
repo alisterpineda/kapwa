@@ -18,6 +18,7 @@ import { SessionService } from '../core/session.service';
 import { Site } from '../core/site';
 import { answerLinkedMemos, memoItem as memo } from '../testing/memo';
 import { missingRecordNotice } from '../testing/missing-record';
+import { possibleMatchView } from '../testing/person';
 import { choosePersonOption, personHit, personOptions, pickPerson, searchPeople } from '../testing/person-picker';
 import { Toasts } from '../core/toasts';
 
@@ -108,6 +109,7 @@ function person(overrides: Partial<PersonView> = {}): PersonView {
     ],
     couples: [],
     associations: [],
+    possibleMatches: [],
     masked: false,
     ...overrides,
   };
@@ -978,10 +980,10 @@ describe('PersonPage', () => {
     await answerMemos([]);
   });
 
-  it('lays the person out as Life, then a flat rail of Family, Names, External IDs and Memos', async () => {
+  it('lays the person out as Life, then a flat rail of Family, Possibly the same person, Associations, Names, External IDs and Memos', async () => {
     const el = await open(person());
     const titles = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim());
-    expect(titles).toEqual(['Family', 'Associations', 'Names', 'External IDs', 'Memos']);
+    expect(titles).toEqual(['Family', 'Possibly the same person', 'Associations', 'Names', 'External IDs', 'Memos']);
     expect(el.querySelectorAll('[hlmCard]').length).toBe(0);
     const grid = el.querySelector('.rail')!.parentElement!;
     expect(grid.className).toContain('lg:grid-cols-[minmax(0,1fr)_19rem]');
@@ -1827,6 +1829,55 @@ describe('PersonPage', () => {
     expect(el.querySelector('app-associations-rail section')).toBeNull();
   });
 
+  it('lists whom the person may be the same as', async () => {
+    const other = (personId: string, nameAsWritten: string, life: LifeDatesView | null = null): RelatedPersonView =>
+      ({ personId, sex: 'male', untrusted: { nameAsWritten }, life });
+    const born = { birth: dated('1891', '1891-01-01')!, death: null };
+    const el = await open(
+      person({
+        possibleMatches: [
+          possibleMatchView('m1', other('p5', 'Juan Reyes', born), { untrusted: { notes: 'Same trade and village.' } }),
+          possibleMatchView('m2', other('p6', 'Juan Lim'), { followed: false }),
+          possibleMatchView('m3', other('p7', 'Juan Santos', born), { status: 'disproven', followed: false }),
+        ],
+      }),
+    );
+    const section = el.querySelector('app-possible-matches-rail')!;
+    expect(textOf(section.querySelector('h2')!)).toBe('Possibly the same person');
+    const rows = Array.from(section.querySelectorAll('li'));
+    expect(rows.map((row) => textOf(row.querySelector('a')!))).toEqual(['Juan Reyes', 'Juan Lim', 'Juan Santos']);
+    expect(rows.flatMap(hrefs)).toEqual(['/persons/p5', '/persons/p6', '/persons/p7']);
+    expect(rows.map((row) => textOf(row.querySelector('.meta') ?? document.createElement('p')))).toEqual([
+      'b. 1891 · Notes',
+      'not followed in the Tree',
+      'b. 1891 · disproven',
+    ]);
+    expect(rows.map((row) => row.querySelector('a s') !== null)).toEqual([false, false, true]);
+
+    expect(rows[0].querySelector('.evidence')).toBeNull();
+    openEvidence(rows[0]);
+    expect(textOf(rows[0].querySelector('.evidence .notes')!)).toBe('Same trade and village.');
+  });
+
+  it('offers an editor to add a possible match where there is none, and leaves the section out for a viewer', async () => {
+    const el = await open(person());
+    const section = el.querySelector('app-possible-matches-rail section')!;
+    expect(textOf(section)).toContain('None recorded');
+    expect(findButton(section, 'Add')).toBeTruthy();
+
+    signInAs('viewer');
+    harness.detectChanges();
+    expect(el.querySelector('app-possible-matches-rail section')).toBeNull();
+  });
+
+  it('shows a viewer a possible match with no way to change it', async () => {
+    signInAs('viewer');
+    const el = await open(person({ possibleMatches: [possibleMatchView('m1', { personId: 'p5', sex: 'male', untrusted: { nameAsWritten: 'Juan Reyes' } })] }));
+    const section = el.querySelector('app-possible-matches-rail section')!;
+    expect(textOf(section.querySelector('li')!)).toBe('Juan Reyes');
+    expect(section.querySelectorAll('button')).toHaveLength(0);
+  });
+
   describe('editing', () => {
     const twoNames = (): PersonView => {
       const base = person();
@@ -1840,7 +1891,7 @@ describe('PersonPage', () => {
 
     const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => findButton(root, text)!;
 
-    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-couple-fact-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog, app-association-dialog`;
+    const dialogs = `app-person-details-dialog, app-person-name-dialog, app-external-id-dialog, ${confirmDialog}, app-relative-dialog, app-couple-fact-dialog, app-add-fact-dialog, app-fact-dialog, app-relationship-dialog, app-citation-link-dialog, app-association-dialog, app-possible-match-dialog`;
     const dialog = () => document.body.querySelector(dialogs);
 
     const saveIn = (dialogTag: string) =>
@@ -2097,6 +2148,9 @@ describe('PersonPage', () => {
       menuItem(el.querySelector('header')!, 'Delete person')!.click();
       await settle(el);
       http.expectNone(url);
+      expect(textOf(document.body.querySelector(confirmDialog)!)).toContain(
+        "with their names, external IDs and possible matches, the facts, relationships and associations they are on and those rows' citation links",
+      );
       buttonIn(document.body.querySelector(confirmDialog)!, 'Delete person').click();
       const del = await pendingRequest(http, url);
       expect(del.request.method).toBe('DELETE');
@@ -2262,6 +2316,65 @@ describe('PersonPage', () => {
         relation: 'spouse',
         person: { nameAsWritten: 'Pedro Santos', sex: 'unknown' },
         factType: 'partnership',
+      });
+    });
+
+    describe('possible matches', () => {
+      const reyes: RelatedPersonView = { personId: 'p5', sex: 'male', untrusted: { nameAsWritten: 'Juan Reyes' }, life: null };
+      const matched = (): PersonView => person({ possibleMatches: [possibleMatchView('m1', reyes, { untrusted: { notes: 'Same trade.' } })] });
+      const matchDialog = () => document.body.querySelector('app-possible-match-dialog')!;
+
+      it('adds a possible match', async () => {
+        const el = await open(person());
+        findButton(el.querySelector('app-possible-matches-rail')!, 'Add')!.click();
+        await settle(el);
+        expect(textOf(matchDialog().querySelector('h2')!)).toBe('Add possible match');
+        await pickPerson(http, matchDialog(), 'juan', personHit('p5', 'Juan Reyes'));
+        saveIn('app-possible-match-dialog').click();
+        const post = http.expectOne('/api/persons/p1/possible-matches');
+        expect(post.request.body).toEqual({ otherPersonId: 'p5', status: null, notes: null });
+        post.flush({ id: 'm1' });
+        (await pendingRequest(http, url)).flush(matched());
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(el.querySelector('app-possible-matches-rail li')).not.toBeNull();
+        });
+      });
+
+      it('edits, merges and deletes a possible match from its menu', async () => {
+        const el = await open(matched());
+        const row = () => el.querySelector('app-possible-matches-rail li')!;
+        const items = openRowMenu(row());
+        expect(items.map(textOf)).toEqual(['Edit', 'Merge into this person…', 'Delete']);
+        items[0].click();
+        await settle(el);
+        expect(textOf(matchDialog().querySelector('h2')!)).toBe('Edit possible match');
+        choose('#possible-match-status', 'disproven');
+        saveIn('app-possible-match-dialog').click();
+        const put = http.expectOne('/api/possible-matches/m1');
+        expect(put.request.method).toBe('PUT');
+        expect(put.request.body).toEqual({ status: 'disproven', notes: 'Same trade.' });
+        put.flush(null, noContent);
+        (await pendingRequest(http, url)).flush(matched());
+        await vi.waitFor(() => {
+          TestBed.tick();
+          expect(matchDialog()).toBeNull();
+        });
+
+        menuItem(row(), 'Delete')!.click();
+        await settle(el);
+        http.expectNone('/api/possible-matches/m1');
+        buttonIn(document.body.querySelector(confirmDialog)!, 'Delete').click();
+        const del = await pendingRequest(http, '/api/possible-matches/m1');
+        expect(del.request.method).toBe('DELETE');
+        del.flush(null, noContent);
+        (await pendingRequest(http, url)).flush(matched());
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+
+        // The other person is the one removed, and the one whose page this is stays.
+        menuItem(row(), 'Merge into this person…')!.click();
+        await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/persons/p5/merge?into=p1'));
       });
     });
 

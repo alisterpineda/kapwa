@@ -66,10 +66,10 @@ function preview(): PersonMergePreview {
     into: annaWeber,
     fingerprint: 'abc',
     differences: { sex: false, photo: true, name: true, notes: false, facts: [] },
-    removed: { relationshipIds: [], factIds: [], associationIds: [] },
+    removed: { relationshipIds: [], factIds: [], associationIds: [], possibleMatchIds: [] },
     citationIdsNamingBoth: [],
-    moved: { facts: 1, relationships: 2, associations: 0, names: 1, externalIds: 0, citations: 0, memos: 0 },
-    combined: { facts: 0, relationships: 0, associations: 0 },
+    moved: { facts: 1, relationships: 2, associations: 0, possibleMatches: 0, names: 1, externalIds: 0, citations: 0, memos: 0 },
+    combined: { facts: 0, relationships: 0, associations: 0, possibleMatches: 0 },
   };
 }
 
@@ -389,7 +389,7 @@ describe('MergePersonPage', () => {
           },
         ],
       },
-      removed: { relationshipIds: [], factIds: [], associationIds: ['a1'] },
+      removed: { relationshipIds: [], factIds: [], associationIds: ['a1'], possibleMatchIds: [] },
       citationIdsNamingBoth: ['c1'],
     });
 

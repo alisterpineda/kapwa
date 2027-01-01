@@ -44,6 +44,8 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
 
     public DbSet<Association> Associations => Set<Association>();
 
+    public DbSet<PossibleMatch> PossibleMatches => Set<PossibleMatch>();
+
     public DbSet<Repository> Repositories => Set<Repository>();
 
     public DbSet<Holding> Holdings => Set<Holding>();
@@ -228,6 +230,16 @@ public class KapwaDbContext(DbContextOptions<KapwaDbContext> options) : Identity
             association.HasOne<Person>().WithMany().HasForeignKey(a => a.ToPersonId).OnDelete(DeleteBehavior.Restrict);
             association.HasIndex(a => a.FromPersonId);
             association.HasIndex(a => a.ToPersonId);
+        });
+
+        ConfigureTreeRecord<PossibleMatch>(modelBuilder, match =>
+        {
+            match.Property(m => m.Status).HasMaxLength(TextLimits.Short);
+            match.HasOne<Person>().WithMany().HasForeignKey(m => m.FirstPersonId).OnDelete(DeleteBehavior.Restrict);
+            match.HasOne<Person>().WithMany().HasForeignKey(m => m.SecondPersonId).OnDelete(DeleteBehavior.Restrict);
+            // Two people have one match between them.
+            match.HasIndex(m => new { m.FirstPersonId, m.SecondPersonId }).IsUnique().HasFilter("\"DeletedAt\" IS NULL");
+            match.HasIndex(m => m.SecondPersonId);
         });
 
         ConfigureTreeRecord<Repository>(modelBuilder, repository =>

@@ -14,7 +14,7 @@ import { RecordActions } from '../edit/record-actions';
 import { RowMenu } from '../edit/row-menu';
 import { ApiService } from '../core/api.service';
 import { EditService, writeMessage } from '../core/edit.service';
-import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, MemoTableItem } from '../core/models';
+import { AssociationView, CoupleView, ExternalIdView, NameView, NewRelative, PersonView, PossibleMatchView, MemoTableItem } from '../core/models';
 import { isDeadByOwnFacts, label } from '../core/labels';
 import { SessionService } from '../core/session.service';
 import { Site } from '../core/site';
@@ -43,6 +43,8 @@ import { PhotoDialog } from './photo-dialog';
 import { NameWithParts } from './name-with-parts';
 import { PersonNameDialog } from './person-name-dialog';
 import { PersonAvatar } from './person-avatar';
+import { PossibleMatchDialog } from './possible-match-dialog';
+import { PossibleMatchesRail } from './possible-matches-rail';
 import { ExternalIdDialog } from './external-id-dialog';
 import { externalIdUrl } from './external-ids';
 import { AddFactDialog, personFactTypes } from './add-fact-dialog';
@@ -51,7 +53,7 @@ import { RelativeDialog } from './relative-dialog';
 import { IssueNotice } from '../issues/issue-notice';
 
 @Component({
-  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, PinButton, RecordActions, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, AssociationsRail, RailNotes, LinkedMemos],
+  imports: [IssueNotice, NameWithParts, PersonAvatar, LoadFailed, MissingRecord, RouterLink, NgIcon, HlmButton, HlmDropdownMenuImports, HlmSeparator, HlmTabsImports, PinButton, RecordActions, RowMenu, PersonHeader, LifeList, CitationsView, FamilyRail, PossibleMatchesRail, AssociationsRail, RailNotes, LinkedMemos],
   providers: [provideIcons({ lucideCamera, lucideExternalLink, lucideMap, lucidePlus, lucideTreeDeciduous, lucideWaypoints })],
   templateUrl: './person.page.html',
 })
@@ -256,6 +258,32 @@ export class PersonPage {
     );
   }
 
+  protected addPossibleMatch(person: PersonView): void {
+    this.open(PossibleMatchDialog, { personId: person.id, personName: personName(person) });
+  }
+
+  protected editPossibleMatch(person: PersonView, match: PossibleMatchView): void {
+    this.open(PossibleMatchDialog, { personId: person.id, personName: personName(person), match });
+  }
+
+  /** Opens the merge of the other person of a match into the one shown: the merge page removes the one in its path. */
+  protected mergeMatched(person: PersonView, match: PossibleMatchView): void {
+    void this.router.navigate(['/persons', match.otherPerson.personId, 'merge'], { queryParams: { into: person.id } });
+  }
+
+  protected deletePossibleMatch(person: PersonView, match: PossibleMatchView): void {
+    this.confirm(
+      {
+        title: 'Delete possible match',
+        text: `Delete the possible match between ${personName(person)} and ${relatedName(match.otherPerson)}? Both people stay as they are.`,
+        confirmLabel: 'Delete',
+      },
+      () => this.edits.deletePossibleMatch(match.id),
+      () => this.again.next(),
+      'Could not delete the possible match',
+    );
+  }
+
   protected editFact(person: PersonView, fact: Fact): void {
     this.open(FactDialog, factContext(fact, factTitle(person, fact), person.id));
   }
@@ -272,7 +300,7 @@ export class PersonPage {
     this.confirm(
       {
         title: 'Delete person',
-        text: 'This deletes the person with their names, their external IDs, the facts and relationships they are on and those rows\' citation links. Names in citations that point at them are unlinked and stay in their citations.',
+        text: 'This deletes the person with their names, external IDs and possible matches, the facts, relationships and associations they are on and those rows\' citation links. Names in citations that point at them are unlinked and stay in their citations.',
         confirmLabel: 'Delete person',
       },
       () => this.edits.deletePerson(person.id),

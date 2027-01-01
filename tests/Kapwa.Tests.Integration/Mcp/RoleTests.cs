@@ -36,7 +36,7 @@ public class RoleTests(PostgresFixture postgres)
         await using McpClient guest = await McpTestClient.ConnectAsync(factory, guestToken);
         await using McpClient none = await McpTestClient.ConnectAsync(factory, noneToken);
 
-        Assert.Equal(35, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
+        Assert.Equal(38, (await editor.ListToolsAsync(cancellationToken: ct)).Count);
         string[] readTools =
         [
             "find_memos", "get_citation", "get_kinship", "get_media", "get_memo", "get_people", "get_place", "get_source",

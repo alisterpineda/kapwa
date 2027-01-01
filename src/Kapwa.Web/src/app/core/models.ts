@@ -39,6 +39,8 @@ export interface PersonView {
   couples: CoupleView[];
   /** Ties drawn from the roles on citation names, in both directions, in date order with the undated last. */
   associations: AssociationView[];
+  /** Whom the person may be the same as, the open ones first. */
+  possibleMatches: PossibleMatchView[];
   /** Whether the reader is given only the person's name, sex and family ties, as of someone shown as living. */
   masked: boolean;
 }
@@ -77,6 +79,18 @@ export interface AssociationNameView {
 export interface UntrustedAssociationText {
   sourceTitle: string | null;
   notes: string | null;
+}
+
+/**
+ * Someone the person may be the same as. `status` is null while the match is open, and the Tree follows one that is `followed`:
+ * an open one whose two people have no other open one.
+ */
+export interface PossibleMatchView {
+  id: string;
+  otherPerson: RelatedPersonView;
+  status: string | null;
+  followed: boolean;
+  untrusted: { notes: string | null };
 }
 
 /** A couple the person forms with another person: spouse or partner, how it began and ended, and the facts behind it. */
@@ -134,6 +148,7 @@ export interface PersonMergeTies {
   relationshipIds: string[];
   factIds: string[];
   associationIds: string[];
+  possibleMatchIds: string[];
 }
 
 /** `citations` and `memos` count each citation that names the person and each memo that links to them once. */
@@ -141,6 +156,7 @@ export interface PersonMergeMoves {
   facts: number;
   relationships: number;
   associations: number;
+  possibleMatches: number;
   names: number;
   externalIds: number;
   citations: number;
@@ -151,6 +167,7 @@ export interface PersonMergeCombined {
   facts: number;
   relationships: number;
   associations: number;
+  possibleMatches: number;
 }
 
 /** Whose value a merge keeps: the merged person's (`person`) or that of the person kept (`into`). */
@@ -785,6 +802,12 @@ export interface NewAssociation {
 /** An association's role and notes, saved whole, with the changes to its citation links. */
 export type AssociationEdit = { role: string; notes: string | null } & CitationChanges;
 
+/** A possible match's status, null while it is open, and notes, saved whole. */
+export interface PossibleMatchEdit {
+  status: string | null;
+  notes: string | null;
+}
+
 /** A fact about a person, saved from their page: the person is its only participant, and it may cite several citations. */
 export interface NewPersonFact extends FactDetails {
   type: string;
@@ -1318,7 +1341,7 @@ export interface AskedRecordView extends NamedRecordView {
 }
 
 /** A kind of record that a change counts. */
-export type CountedRecordType = PageRecordType | 'fact' | 'relationship' | 'association' | 'media';
+export type CountedRecordType = PageRecordType | 'fact' | 'relationship' | 'association' | 'possible_match' | 'media';
 
 /**
  * One save of the tree's records. `subject` is the record with a page it is about, null when there is none, and `into` the one
@@ -1616,6 +1639,7 @@ export interface IssueRecordView {
     | 'fact'
     | 'relationship'
     | 'association'
+    | 'possible_match'
     | 'holding'
     | 'media'
     | 'citation_name'

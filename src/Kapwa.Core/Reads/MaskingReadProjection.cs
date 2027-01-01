@@ -96,6 +96,8 @@ public class MaskingReadProjection : IReadProjection
             Siblings = [.. person.Siblings.Select(s => s with { Person = MaskRelated(rules, s.Person), Through = [.. s.Through.Select(t => t with { Parent = MaskRelated(rules, t.Parent) })] })],
             FamilyEvents = [.. person.FamilyEvents.Where(e => !rules.IsMasked(e.Person.PersonId)).Select(e => e with { Person = MaskRelated(rules, e.Person) })],
             Associations = [.. person.Associations.Select(a => MaskAssociation(rules, a))],
+            // Who a masked person may be says who they are, so the match is left out whole.
+            PossibleMatches = [.. person.PossibleMatches.Where(m => !rules.IsMasked(m.OtherPerson.PersonId))],
         };
 
     // A line by its people's masked names, with the names a citation writes as they are. An association record is masked as a
@@ -289,7 +291,7 @@ public class MaskingReadProjection : IReadProjection
         [.. participants.Select(p => MaskParticipant(rules, p))];
 
     // A masked person's own page: the masked name and sex, their family ties and association records without notes or
-    // citations, and nothing of their facts, photo, notes, external IDs or the citations naming them.
+    // citations, and nothing of their facts, photo, notes, external IDs, possible matches or the citations naming them.
     private static PersonView MaskOwnPage(PersonView person, MaskedPersonName masked)
     {
         NameView? preferred = person.Names.FirstOrDefault();
@@ -312,6 +314,7 @@ public class MaskingReadProjection : IReadProjection
             Associations = [.. person.Associations
                 .Where(a => a.Kind != Vocabulary.CitationRoleAssociation)
                 .Select(a => a with { Citations = [], Untrusted = a.Untrusted with { Notes = null } })],
+            PossibleMatches = [],
             Photo = null,
             Untrusted = new UntrustedPersonText(null),
             Masked = true,

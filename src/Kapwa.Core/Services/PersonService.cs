@@ -104,11 +104,18 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
             .OrderBy(a => a.Order)
             .ThenBy(a => a.Id)
             .ToListAsync(ct);
+        // Whom the person may be, the open ones first.
+        List<PossibleMatch> matchRecords = await db.PossibleMatches.AsNoTracking()
+            .Where(m => m.FirstPersonId == personId || m.SecondPersonId == personId)
+            .OrderBy(m => m.Status != null)
+            .ThenBy(m => m.Id)
+            .ToListAsync(ct);
         Guid[] otherIds = relationships.Select(r => r.FromPersonId == personId ? r.ToPersonId : r.FromPersonId)
             .Concat(siblingParents.Select(r => r.FromPersonId))
             .Concat(siblingTies.Select(r => r.ToPersonId))
             .Concat(spouseIds)
             .Concat(associationRecords.Select(a => a.FromPersonId == personId ? a.ToPersonId : a.FromPersonId))
+            .Concat(matchRecords.Select(OtherOf))
             .Distinct()
             .ToArray();
         Dictionary<Guid, string?> otherNames = await ReadQueries.FirstNamesAsync(db, otherIds, ct);
@@ -133,6 +140,7 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
         ILookup<Guid, CitationHoldingView> copies = await ReadQueries.CopiesAsync(db, citationIds, ct);
         CitedNames named = await ReadQueries.CitedNamesAsync(db, citationIds, ct);
 
+        Guid OtherOf(PossibleMatch match) => match.FirstPersonId == personId ? match.SecondPersonId : match.FirstPersonId;
         RelatedPersonView RelatedPerson(Guid id) => ReadQueries.ViewRelated(id, otherNames, otherSexes, lives);
 
         List<RelationshipView> relationshipViews = relationships
@@ -243,11 +251,17 @@ public class PersonService(KapwaDbContext db, IReadProjection projection, ReadAu
                 new UntrustedAssociationText(null, a.Notes));
         }));
 
+        Guid? followedId = matchRecords.Count == 0
+            ? null
+            : (await PossibleMatches.FollowedAsync(db, rules, ct)).GetValueOrDefault(personId)?.PossibleMatchId;
+        List<PossibleMatchView> possibleMatches =
+            [.. matchRecords.Select(m => new PossibleMatchView(m.Id, RelatedPerson(OtherOf(m)), m.Status, m.Id == followedId, new UntrustedPossibleMatchText(m.Notes)))];
+
         PersonPhotoView? photo = person.PhotoKey is null ? null : await PhotoAsync(person, ct);
 
         DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         LifeStatusView? lifeStatus = (await ReadQueries.LifeStatusesAsync(db, [personId], today, ct)).GetValueOrDefault(personId);
-        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, couples, associations, photo, new UntrustedPersonText(person.Notes), lifeStatus));
+        return projection.Project(rules, new PersonView(person.Id, person.Sex, person.Version, names, factViews, relationshipViews, externalIds, namedIn, siblings, familyEvents, couples, associations, possibleMatches, photo, new UntrustedPersonText(person.Notes), lifeStatus));
     }
 
     // The person's photo, naming the original it was taken from only when the reader may see what that sits on.

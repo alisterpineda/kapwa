@@ -11,9 +11,9 @@ public sealed record PersonMergeDifferences(bool Sex, bool Photo, bool Name, boo
 
 public sealed record PersonMergeFactChoice(string Type, Guid PersonFactId, Guid IntoFactId);
 
-public sealed record PersonMergeTies(IReadOnlyList<Guid> RelationshipIds, IReadOnlyList<Guid> FactIds, IReadOnlyList<Guid> AssociationIds);
+public sealed record PersonMergeTies(IReadOnlyList<Guid> RelationshipIds, IReadOnlyList<Guid> FactIds, IReadOnlyList<Guid> AssociationIds, IReadOnlyList<Guid> PossibleMatchIds);
 
 // Citations and Memos count each citation that names the person and each memo that links to them once.
-public sealed record PersonMergeMoves(int Facts, int Relationships, int Associations, int Names, int ExternalIds, int Citations, int Memos);
+public sealed record PersonMergeMoves(int Facts, int Relationships, int Associations, int PossibleMatches, int Names, int ExternalIds, int Citations, int Memos);
 
-public sealed record PersonMergeCombined(int Facts, int Relationships, int Associations);
+public sealed record PersonMergeCombined(int Facts, int Relationships, int Associations, int PossibleMatches);

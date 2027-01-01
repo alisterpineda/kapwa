@@ -25,6 +25,7 @@ using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
+using ModelContextProtocol.Server;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -204,6 +205,8 @@ builder.Services
     .WithRequestFilters(filters => filters.AddCallToolFilter(KapwaTools.CheckArguments));
 
 WebApplication app = builder.Build();
+
+ToolOutputSchema.LeaveNullsOptional(app.Services.GetServices<McpServerTool>());
 
 app.Logger.LogInformation("Kapwa {Version} is starting.", BuildVersion.Current);
 

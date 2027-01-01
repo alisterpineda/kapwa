@@ -57,7 +57,9 @@ public static class McpTestClient
             arguments[property.Name] = property.Value.Clone();
         }
 
-        return await client.CallToolAsync(tool, arguments, cancellationToken: ct);
+        CallToolResult result = await client.CallToolAsync(tool, arguments, cancellationToken: ct);
+        await ToolOutputSchemas.AssertMatchesAsync(client, tool, result, ct);
+        return result;
     }
 
     public static async Task<JsonElement> CallOkAsync(McpClient client, string tool, string argumentsJson, CancellationToken ct)

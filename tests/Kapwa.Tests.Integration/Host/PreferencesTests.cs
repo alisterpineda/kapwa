@@ -255,9 +255,6 @@ public class PreferencesTests(PostgresFixture postgres)
             """UPDATE "Users" SET "FullName" = @name WHERE "Id" = @id""", ct, ("name", fullName), ("id", userId));
     }
 
-    private static async Task<Guid> UserIdAsync(HttpClient web, CancellationToken ct) =>
-        (await WebTestClient.GetOkAsync(web, "/api/auth/me", ct)).GetProperty("userId").GetGuid();
-
     private static async Task<JsonElement> SuggestionAsync(HttpClient web, CancellationToken ct) =>
         (await WebTestClient.GetOkAsync(web, "/api/preferences", ct)).GetProperty("self").GetProperty("suggestion");
 
@@ -266,13 +263,4 @@ public class PreferencesTests(PostgresFixture postgres)
 
     private static async Task<JsonElement> ChosenAsync(HttpClient web, CancellationToken ct, string? sent = null) =>
         (await WebTestClient.GetOkAsync(web, "/api/preferences" + Sent(sent), ct)).GetProperty("self").GetProperty("person");
-
-    private static async Task<Guid?> SessionPersonIdAsync(HttpClient web, CancellationToken ct, string? sent = null)
-    {
-        JsonElement personId = (await WebTestClient.GetOkAsync(web, "/api/auth/me" + Sent(sent), ct)).GetProperty("personId");
-        return personId.ValueKind == JsonValueKind.Null ? null : personId.GetGuid();
-    }
-
-    // What a browser sends of the choice it keeps.
-    private static string Sent(string? personId) => personId is null ? "" : $"?personId={personId}";
 }

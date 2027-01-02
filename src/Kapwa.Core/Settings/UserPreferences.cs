@@ -20,6 +20,17 @@ public sealed class UserPreferences(KapwaDbContext db)
         return AreaJson.Read<T>(value);
     }
 
+    // One area for several users, by user ID. A user with no row is left out.
+    public async Task<Dictionary<Guid, T>> GetManyAsync<T>(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+        where T : IPreferencesArea, new()
+    {
+        string key = T.Key;
+        Dictionary<Guid, string> values = await db.UserPreferenceRows.AsNoTracking()
+            .Where(p => userIds.Contains(p.UserId) && p.Key == key)
+            .ToDictionaryAsync(p => p.UserId, p => p.Value, ct);
+        return values.ToDictionary(v => v.Key, v => AreaJson.Read<T>(v.Value));
+    }
+
     // Reads the area and applies the change under a lock, so two changes to different parts of one area at once both stay.
     public Task UpdateAsync<T>(Guid userId, Action<T> change, CancellationToken ct)
         where T : IPreferencesArea, new() =>

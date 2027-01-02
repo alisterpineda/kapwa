@@ -116,6 +116,23 @@ describe('PreferencesPage', () => {
     expect(localStorage.getItem('kapwa.self')).toBeNull();
   });
 
+  it('says who is told of the choice', async () => {
+    await open(null);
+    expect(textOf(root)).toContain('Only you, the admins and the agents signed in as you are told, and an admin can change it.');
+    expect(root.textContent).not.toContain('kept in this browser only');
+
+    await harness.navigateByUrl('/waiting');
+    TestBed.inject(SessionService).forget();
+    const navigation = harness.navigateByUrl('/preferences');
+    (await pendingRequest(http, '/api/auth/me')).flush({ userId: null, userName: null, role: 'viewer', sharedPassword: true, personId: null });
+    (await pendingRequest(http, '/api/preferences')).flush({ self: { person: null } });
+    await navigation;
+    await draw();
+    root = harness.routeNativeElement as HTMLElement;
+    expect(root.textContent).toContain('This is kept in this browser only.');
+    expect(root.textContent).not.toContain('admin');
+  });
+
   it('names the person picked with their years, before and after saving', async () => {
     await open(null);
     await pick('p2', 'Mabel Whitlock', { life: { birth: { sortDate: '1961-01-01', year: 1961 } as never, death: null } });

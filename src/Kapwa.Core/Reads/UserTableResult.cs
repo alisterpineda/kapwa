@@ -10,6 +10,7 @@ public sealed record UserTableResult(
     bool RolesFromGroups,
     UserListFacets Facets);
 
-public sealed record UserTableItem(Guid Id, string UserName, string Role, DateTimeOffset CreatedAt);
+// Person is who the user is in the tree, whoever chose it, or null for nobody.
+public sealed record UserTableItem(Guid Id, string UserName, string Role, DateTimeOffset CreatedAt, RelatedPersonView? Person);
 
 public sealed record UserListFacets(IReadOnlyDictionary<string, int> Role);

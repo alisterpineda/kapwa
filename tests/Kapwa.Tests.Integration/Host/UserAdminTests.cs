@@ -2,12 +2,15 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Kapwa.Core;
 using Kapwa.Core.Model;
 using Kapwa.Core.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
+
+using static Kapwa.Tests.Integration.Support.SelfChoice;
 
 namespace Kapwa.Tests.Integration.Host;
 
@@ -68,6 +71,98 @@ public class UserAdminTests(PostgresFixture postgres)
 
         Assert.True((await WebTestClient.GetOkAsync(adminWeb, "/api/admin/users", ct)).GetProperty("rolesFromGroups").GetBoolean());
         Assert.Equal("roles_from_groups", await CodeAsync(await SetRoleAsync(adminWeb, admin.Id, "viewer", ct), HttpStatusCode.BadRequest, ct));
+
+        // Who a user is has nothing to do with their role, so it is still the admin's to set.
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        Guid ana = await TestTrees.AddPersonAsync(scope.ServiceProvider, new Actor(admin.Id, admin.UserName!, "test"), "Ana Cruz", "female", ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(adminWeb, admin.Id, ana, ct)).StatusCode);
+        Assert.Equal(ana, await SessionPersonIdAsync(adminWeb, ct));
+    }
+
+    [Fact]
+    public async Task An_admin_sets_who_a_user_is_and_the_latest_choice_wins()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        TestDb testDb = new(instance.ConnectionString);
+        Guid ana = await instance.PersonAsync("Ana Cruz", "female", ct);
+        Guid ben = await instance.PersonAsync("Ben Cruz", "male", ct);
+        long audited = await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct);
+        Guid admin = await UserIdAsync(instance.Admin, ct);
+        Guid editor = await UserIdAsync(instance.Editor, ct);
+        Guid guest = await UserIdAsync(instance.Guest, ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, guest, ana, ct)).StatusCode);
+        await AssertIsAsync(instance.Guest, ana, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, ben, ct)).StatusCode);
+        await AssertIsAsync(instance.Guest, ben, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, guest, ana, ct)).StatusCode);
+        await AssertIsAsync(instance.Guest, ana, ct);
+
+        // Two users may be the same person, and an admin sets their own as anyone's.
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, editor, ana, ct)).StatusCode);
+        await AssertIsAsync(instance.Editor, ana, ct);
+        await AssertIsAsync(instance.Guest, ana, ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, admin, ben, ct)).StatusCode);
+        await AssertIsAsync(instance.Admin, ben, ct);
+
+        Assert.Equal("record_not_found", await CodeAsync(await SetPersonOfAsync(instance.Admin, guest, Guid.NewGuid(), ct), HttpStatusCode.NotFound, ct));
+        Assert.Equal("record_not_found", await CodeAsync(await SetPersonOfAsync(instance.Admin, Guid.NewGuid(), ben, ct), HttpStatusCode.NotFound, ct));
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetPersonOfAsync(instance.Editor, guest, ben, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetPersonOfAsync(instance.Guest, editor, ben, ct)).StatusCode);
+        using HttpClient anonymous = WebTestClient.Anonymous(instance.Factory);
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymous.PutAsJsonAsync($"/api/admin/users/{guest}/person", new { personId = ben }, ct)).StatusCode);
+        HttpResponseMessage forged = await WebTestClient.SendAsync(
+            instance.Admin, HttpMethod.Put, $"/api/admin/users/{guest}/person", JsonContent.Create(new { personId = ben }), withToken: false, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        await AssertIsAsync(instance.Guest, ana, ct);
+        await AssertIsAsync(instance.Editor, ana, ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, guest, null, ct)).StatusCode);
+        await AssertIsAsync(instance.Guest, null, ct);
+        Assert.Equal(audited, await testDb.CountAsync("""SELECT count(*) FROM "AuditEntries" """, ct));
+    }
+
+    [Fact]
+    public async Task The_list_names_each_users_person_through_merges_and_deletions()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        Guid ana = await instance.PersonAsync("Ana Cruz", "female", ct);
+        Guid anna = await instance.PersonAsync("Anna Santos Cruz", "female", ct);
+        Guid ben = await instance.PersonAsync("Ben Cruz", "male", ct);
+        Guid admin = await UserIdAsync(instance.Admin, ct);
+        Guid editor = await UserIdAsync(instance.Editor, ct);
+        Guid guest = await UserIdAsync(instance.Guest, ct);
+        await AssertPeopleAsync(null, null);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ChooseAsync(instance.Guest, ana, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, editor, ben, ct)).StatusCode);
+        await AssertPeopleAsync((ana, "Ana Cruz"), (ben, "Ben Cruz"));
+
+        await WebTestClient.MergePersonAsync(instance.Editor, ana, anna, ct);
+        await AssertPeopleAsync((anna, "Anna Santos Cruz"), (ben, "Ben Cruz"));
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await WebTestClient.SendJsonAsync(instance.Editor, HttpMethod.Delete, $"/api/persons/{anna}", null, ct)).StatusCode);
+        await AssertPeopleAsync(null, (ben, "Ben Cruz"));
+
+        // Checks who the list says the guest and the editor are. The admin is nobody throughout.
+        async Task AssertPeopleAsync((Guid Id, string Name)? guestIs, (Guid Id, string Name)? editorIs)
+        {
+            JsonElement list = await WebTestClient.GetOkAsync(instance.Admin, "/api/admin/users", ct);
+            Dictionary<Guid, (Guid, string)?> people = list.GetProperty("results").EnumerateArray()
+                .ToDictionary(u => u.GetProperty("id").GetGuid(), u => PersonIn(u.GetProperty("person")));
+            Assert.Equal(new Dictionary<Guid, (Guid, string)?> { [admin] = null, [editor] = editorIs, [guest] = guestIs }, people);
+        }
+
+        static (Guid, string)? PersonIn(JsonElement person) =>
+            person.ValueKind == JsonValueKind.Null
+                ? null
+                : (person.GetProperty("personId").GetGuid(), person.GetProperty("untrusted").GetProperty("nameAsWritten").GetString()!);
     }
 
     [Fact]
@@ -118,6 +213,14 @@ public class UserAdminTests(PostgresFixture postgres)
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await web.GetAsync($"/api/admin/users?{bad}", ct)).StatusCode);
         }
+    }
+
+    // Checks who the user is, as their session and their own preferences both say.
+    private static async Task AssertIsAsync(HttpClient web, Guid? personId, CancellationToken ct)
+    {
+        Assert.Equal(personId, await SessionPersonIdAsync(web, ct));
+        JsonElement chosen = (await WebTestClient.GetOkAsync(web, "/api/preferences", ct)).GetProperty("self").GetProperty("person");
+        Assert.Equal(personId, chosen.ValueKind == JsonValueKind.Null ? null : chosen.GetProperty("personId").GetGuid());
     }
 
     private static Guid[] Ids(JsonElement list) => [.. list.GetProperty("results").EnumerateArray().Select(u => u.GetProperty("id").GetGuid())];

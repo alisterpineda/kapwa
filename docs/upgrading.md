@@ -79,6 +79,10 @@ Kapwa can now infer that people with no recorded death, birth or baptism date ha
 
 A birth or baptism date now counts as the last day it can mean, so a few people who showed in full can show as living: "about 1915" counts as 1925.
 
+## Admins see who a user is
+
+Admin › Users now shows the person in the tree each user chose under "Who you are" in Preferences, including choices made before the upgrade. Preferences used to say that only the user and the agents signed in as them were told. An admin can now also set, change or clear it. It gives the user no access.
+
 ## Upgrade
 
 Make a backup first: the database and the media folder, taken together, as the README's "Self-hosting with

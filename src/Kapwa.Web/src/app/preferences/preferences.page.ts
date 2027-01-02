@@ -28,7 +28,7 @@ import { SelfSuggestion, suggestionTitle } from './self-suggestion';
         } @else if (current.status === 'ready') {
           <app-person-choice-card #card heading="Who you are" [searchLabel]="offered(card) ? 'Or find yourself' : 'Find yourself'" [given]="current.value.self.person" [save]="save" [refusal]="refusal">
             Each person's page then says how they are related to you.
-            {{ keptInBrowser() ? 'This is kept in this browser only.' : 'Only you and the agents signed in as you are told.' }}
+            {{ keptInBrowser() ? 'This is kept in this browser only.' : 'Only you, the admins and the agents signed in as you are told, and an admin can change it.' }}
             @if (offered(card); as suggestion) {
               <div suggested class="space-y-2">
                 <h3 class="text-sm font-medium">{{ titleOf(suggestion) }}</h3>

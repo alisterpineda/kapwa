@@ -1,6 +1,6 @@
-import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, afterRenderEffect, booleanAttribute, computed, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronDown, lucideUserRound } from '@ng-icons/lucide';
+import { lucideChevronDown, lucideUserRound, lucideX } from '@ng-icons/lucide';
 import { BrnCommand } from '@spartan-ng/brain/command';
 import { BrnDialogState } from '@spartan-ng/brain/dialog';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
@@ -26,13 +26,14 @@ export interface PickedPerson {
 const keepEvery = () => true;
 
 /**
- * The place of one person on a page that compares two: a button that shows who they are, or asks for someone, and opens
- * a search of the tree to put another there. Before anything is typed the list offers the user themselves.
+ * The place of one person, such as on a page that compares two or in a row of a table: a button that shows who they are,
+ * or asks for someone, and opens a search of the tree to put another there. Before anything is typed the list offers the
+ * user themselves, and, where the slot may be emptied, to clear it.
  */
 @Component({
   selector: 'app-person-slot',
   imports: [HlmAvatarImports, HlmButton, HlmCommandImports, HlmFieldImports, HlmPopoverImports, HlmSkeletonImports, NgIcon, PersonAvatar, PersonHit],
-  providers: [provideIcons({ lucideChevronDown, lucideUserRound })],
+  providers: [provideIcons({ lucideChevronDown, lucideUserRound, lucideX })],
   host: { class: 'block min-w-0' },
   template: `
     @if (loading()) {
@@ -44,22 +45,26 @@ const keepEvery = () => true;
           hlmPopoverTrigger
           type="button"
           variant="outline"
-          class="slot h-14 w-full justify-start gap-2.5 px-3 text-left font-normal"
+          class="slot w-full justify-start text-left font-normal"
+          [class]="compact() ? '' : 'h-14 gap-2.5 px-3'"
+          [size]="compact() ? 'sm' : 'default'"
           [attr.aria-label]="label() + ': ' + (name() ?? 'choose a person')"
         >
-          @if (person(); as person) {
-            <app-person-avatar [person]="person" />
-          } @else {
-            <span hlmAvatar aria-hidden="true"><span hlmAvatarFallback><ng-icon name="lucideUserRound" /></span></span>
+          @if (!compact()) {
+            @if (person(); as person) {
+              <app-person-avatar [person]="person" />
+            } @else {
+              <span hlmAvatar aria-hidden="true"><span hlmAvatarFallback><ng-icon name="lucideUserRound" /></span></span>
+            }
           }
-          <span class="grid min-w-0 flex-1">
+          <span class="min-w-0 flex-1" [class]="compact() ? 'flex items-baseline gap-1.5' : 'grid'">
             @if (name(); as name) {
               <span class="slot-name truncate font-medium">{{ name }}</span>
             } @else {
               <span class="truncate text-muted-foreground">Choose a person</span>
             }
             @if (years(); as years) {
-              <span class="truncate text-xs text-muted-foreground">{{ years }}</span>
+              <span class="text-xs text-muted-foreground" [class]="compact() ? 'shrink-0' : 'truncate'">{{ years }}</span>
             }
           </span>
           <ng-icon name="lucideChevronDown" class="text-muted-foreground" aria-hidden="true" />
@@ -81,6 +86,14 @@ const keepEvery = () => true;
                       <app-person-hit [hit]="hit" />
                     </button>
                   }
+                </hlm-command-group>
+              }
+              @if (offersClear()) {
+                <hlm-command-group>
+                  <button hlmCommandItem value="clear" (selected)="clear()">
+                    <ng-icon name="lucideX" aria-hidden="true" />
+                    Clear
+                  </button>
                 </hlm-command-group>
               }
               @if (search.failed()) {
@@ -110,8 +123,14 @@ export class PersonSlot implements OnDestroy {
   readonly except = input<string | null>(null);
   /** The ID of the person in the tree the user has said they are, or null while they have not. */
   readonly selfId = input<string | null>(null);
+  /** Whether the button is one small line with no photo, as for a row of a table. */
+  readonly compact = input(false, { transform: booleanAttribute });
+  /** Whether the list offers to take the person out of the slot. */
+  readonly clearable = input(false, { transform: booleanAttribute });
   /** The person chosen to take the slot. */
   readonly picked = output<PickedPerson>();
+  /** The person is to be taken out of the slot. */
+  readonly cleared = output<void>();
 
   protected readonly keepEvery = keepEvery;
   protected readonly search = new PickerSearch(inject(ApiService), 'person');
@@ -134,23 +153,30 @@ export class PersonSlot implements OnDestroy {
     return this.typed() === '' && selfId !== null && !this.taken(selfId);
   });
 
+  protected readonly offersClear = computed(() => this.clearable() && this.person() !== null && this.typed() === '');
+
   private readonly command = viewChild(BrnCommand);
 
   constructor() {
-    // Spartan highlights the first row as the text changes, before the search has answered. The first of the rows that
-    // can be chosen is highlighted once they are drawn, for Enter to take, and none while there are none. The key manager
-    // reads the highlighted row, so it is called untracked: otherwise moving to another row would run this again and go
-    // back to the first.
-    afterRenderEffect(() => {
-      const ready = this.offersSelf() || (!this.pending() && this.hits().length > 0);
-      const keys = this.command()?.keyManager;
-      untracked(() => {
-        if (ready) {
-          keys?.setFirstItemActive();
-        } else {
-          keys?.setActiveItem(-1);
-        }
-      });
+    // Spartan highlights the first row by itself when the list opens and when its text is emptied, and as the text changes
+    // before the search has answered. The first of the people who can be chosen is highlighted once they are drawn, for
+    // Enter to take, and nothing while there are none, so that Enter alone never takes Clear. Spartan does its part as or
+    // before the list is drawn, so this runs in the read phase, which comes after, and again on every change of the text.
+    // The key manager reads the highlighted row, so it is called untracked: otherwise moving to another row would run this
+    // again and go back to the first.
+    afterRenderEffect({
+      read: () => {
+        this.query();
+        const ready = this.offersSelf() || (!this.pending() && this.hits().length > 0);
+        const keys = this.command()?.keyManager;
+        untracked(() => {
+          if (ready) {
+            keys?.setFirstItemActive();
+          } else {
+            keys?.setActiveItem(-1);
+          }
+        });
+      },
     });
   }
 
@@ -178,6 +204,11 @@ export class PersonSlot implements OnDestroy {
     }
     this.changed('closed');
     this.picked.emit(person);
+  }
+
+  protected clear(): void {
+    this.changed('closed');
+    this.cleared.emit();
   }
 
   private taken(personId: string): boolean {

@@ -11,9 +11,11 @@ import { ListControllerColumn, createListController } from '../core/list-control
 import { ListFailed } from '../core/list-failed';
 import { createListLoader } from '../core/list-loader';
 import { ListQuerySpec } from '../core/list-query';
-import { UserTableItem } from '../core/models';
+import { TreePersonView, UserTableItem } from '../core/models';
 import { Role, roleLabels, SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
+import { personOfHit } from '../persons/person-lines';
+import { PersonSlot } from '../persons/person-slot';
 
 /** How many users a page of the list holds. */
 export const usersPageSize = 50;
@@ -25,7 +27,7 @@ export const usersColumnsKey = 'kapwa.users.columns';
 const roles = (['admin', 'editor', 'viewer', 'guest', 'none'] as const).map((value) => ({ value, label: roleLabels[value] }));
 
 type SortKey = 'name' | 'role' | 'created';
-type ColumnKey = 'role' | 'created';
+type ColumnKey = 'role' | 'person' | 'created';
 
 const querySpec: ListQuerySpec<SortKey, never> = {
   sorts: ['name', 'role', 'created'],
@@ -37,14 +39,15 @@ const querySpec: ListQuerySpec<SortKey, never> = {
 
 const columns: ListControllerColumn<ColumnKey, SortKey>[] = [
   { key: 'role', label: 'Role', sort: 'role' },
+  { key: 'person', label: 'Person', sort: null },
   { key: 'created', label: 'Created', sort: 'created' },
 ];
 
-const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
+const defaultColumns: readonly ColumnKey[] = ['role', 'person', 'created'];
 
 /**
  * The users who have signed in as a searchable, sortable, paged table, with each one's role, which an admin changes
- * here unless roles come from groups.
+ * here unless roles come from groups, and the person in the tree each one is, which an admin always can change.
  */
 @Component({
   imports: [
@@ -57,6 +60,7 @@ const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
     ListFailed,
     ListPager,
     ListSearch,
+    PersonSlot,
     ResetFilters,
     SortHeader,
   ],
@@ -138,6 +142,17 @@ const defaultColumns: readonly ColumnKey[] = ['role', 'created'];
                             </hlm-native-select>
                           }
                         }
+                        @case ('person') {
+                          <app-person-slot
+                            compact
+                            clearable
+                            class="w-56"
+                            [label]="'Person of ' + user.userName"
+                            [person]="user.person"
+                            (picked)="setPerson(user, personOfHit($event.hit!))"
+                            (cleared)="setPerson(user, null)"
+                          />
+                        }
                         @case ('created') {
                           <span class="text-muted-foreground">{{ user.createdAt | date: 'mediumDate' }}</span>
                         }
@@ -162,6 +177,7 @@ export class UsersPage {
   private readonly toasts = inject(Toasts);
 
   protected readonly roles = roles;
+  protected readonly personOfHit = personOfHit;
 
   protected readonly ctrl = createListController<SortKey, never, ColumnKey>({
     spec: querySpec,
@@ -178,7 +194,7 @@ export class UsersPage {
   });
   protected readonly loaded = this.list.loaded;
 
-  /** The users of this page as loaded, with each role changed here since. */
+  /** The users of this page as loaded, with each role and person changed here since. */
   protected readonly users = linkedSignal<UserTableItem[]>(() => this.loaded()?.result?.results ?? []);
 
   /** Whether the identity provider's groups set the roles, as the list says. */
@@ -211,6 +227,20 @@ export class UsersPage {
         // The picker goes back to the role the user still has, which an earlier change may have set since.
         picker.writeValue(this.users().find((u) => u.id === user.id)?.role ?? user.role);
       },
+    });
+  }
+
+  /** Saves who the user is as soon as it is chosen, or with null that they are nobody. */
+  protected setPerson(user: UserTableItem, person: TreePersonView | null): void {
+    this.edit.setUserPerson(user.id, person?.personId ?? null).subscribe({
+      next: () => {
+        this.users.update((all) => all.map((u) => (u.id === user.id ? { ...u, person } : u)));
+        if (user.id === this.session.user()?.userId) {
+          this.session.setPerson(person?.personId ?? null);
+        }
+        this.list.reload();
+      },
+      error: (error: unknown) => this.toasts.error(`Could not change ${user.userName}'s person`, writeMessage(error)),
     });
   }
 }

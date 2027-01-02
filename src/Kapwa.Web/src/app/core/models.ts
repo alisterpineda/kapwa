@@ -1472,12 +1472,16 @@ export interface AdminAccessView {
   defaults?: LivingPeopleDefaultsView;
 }
 
-/** One user in the admin's list, with the role the user has. */
+/**
+ * One user in the admin's list, with the role the user has and who they are in the tree, whoever chose it, or null for
+ * nobody. An admin is given everyone in full, living people included.
+ */
 export interface UserTableItem {
   id: string;
   userName: string;
   role: Role;
   createdAt: string;
+  person: TreePersonView | null;
 }
 
 /**

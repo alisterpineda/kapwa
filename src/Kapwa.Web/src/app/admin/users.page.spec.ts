@@ -1,16 +1,22 @@
+import '../testing/layout';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { expect, vi } from 'vitest';
-import { UserTableItem, UserTableResult } from '../core/models';
+import { TreePersonView, UserTableItem, UserTableResult } from '../core/models';
 import { SessionService } from '../core/session.service';
 import { Toasts } from '../core/toasts';
 import { clearOverlays, findButton, noContent } from '../testing/dialog';
 import { pendingRequest } from '../testing/http';
 import { address, openListPage } from '../testing/list-page';
+import { personHit } from '../testing/person-picker';
+import { personInSlot, personSlots } from '../testing/person-slot';
 import { usersColumnsKey } from './users.page';
 
-const owner: UserTableItem = { id: 'u1', userName: 'owner', role: 'admin', createdAt: '2026-12-01T10:00:00Z' };
-const maria: UserTableItem = { id: 'u2', userName: 'maria', role: 'editor', createdAt: '2026-12-02T10:00:00Z' };
+const owner: UserTableItem = { id: 'u1', userName: 'owner', role: 'admin', createdAt: '2026-12-01T10:00:00Z', person: null };
+const maria: UserTableItem = { id: 'u2', userName: 'maria', role: 'editor', createdAt: '2026-12-02T10:00:00Z', person: null };
+
+const ana: TreePersonView = { personId: 'p1', sex: 'female', untrusted: { nameAsWritten: 'Ana Cruz' }, life: null };
+const ben: TreePersonView = { personId: 'p2', sex: 'male', untrusted: { nameAsWritten: 'Ben Cruz' }, life: null };
 
 const page = (results: UserTableItem[], more: Partial<UserTableResult> = {}): UserTableResult => ({
   results,
@@ -24,6 +30,7 @@ const page = (results: UserTableItem[], more: Partial<UserTableResult> = {}): Us
 
 const headers = (root: HTMLElement) => Array.from(root.querySelectorAll('.users th')).map((th) => th.textContent!.trim());
 const rows = (root: HTMLElement) => Array.from(root.querySelectorAll('tbody tr'));
+const slotIn = (row: Element) => row.querySelector<HTMLElement>('app-person-slot')!;
 const openUsersPage = (url = '/admin/users') => openListPage<UserTableResult>(url, '/api/admin/users', 'admin');
 
 function pick(select: HTMLSelectElement, value: string): void {
@@ -38,7 +45,7 @@ describe('UsersPage', () => {
   it('lists the newest users first with their roles and when each was created', async () => {
     const { root, answer } = await openUsersPage();
     expect(await answer(page([maria, owner]))).toEqual({ pageSize: '50' });
-    expect(headers(root)).toEqual(['Name', 'Role', 'Created']);
+    expect(headers(root)).toEqual(['Name', 'Role', 'Person', 'Created']);
     expect(rows(root).map((r) => r.querySelector('td')!.textContent!.trim())).toEqual(['maria', 'owner']);
     expect(root.querySelector('.range')?.textContent?.trim()).toBe('1–2 of 2 users');
   });
@@ -140,6 +147,72 @@ describe('UsersPage', () => {
     expect(root.querySelector('select')).toBeNull();
     expect(root.textContent).toContain('Roles come from the identity provider');
     expect(rows(root)[1].textContent).toContain('Editor');
+    expect(rows(root).map((row) => personInSlot(slotIn(row)))).toEqual([null, null]);
+  });
+
+  it('sets, changes and clears who a user is', async () => {
+    const { root, answer, http, harness } = await openUsersPage();
+    const session = TestBed.inject(SessionService);
+    const { open, search, pick: choose } = personSlots(http, async () => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    });
+    await answer(page([owner, { ...maria, person: ana }]));
+    const people = () => rows(root).map((row) => personInSlot(slotIn(row)));
+    expect(people()).toEqual([null, 'Ana Cruz']);
+    expect(slotIn(rows(root)[1]).querySelector('button')!.getAttribute('aria-label')).toBe('Person of maria: Ana Cruz');
+
+    /** Answers the change of the user's person and gives what it sent. */
+    const saved = async (userId: string): Promise<unknown> => {
+      const request = await pendingRequest(http, `/api/admin/users/${userId}/person`);
+      expect(request.request.method).toBe('PUT');
+      request.flush(null, noContent);
+      return request.request.body;
+    };
+
+    await open(slotIn(rows(root)[1]));
+    await search('Ben', [personHit('p2', 'Ben Cruz')]);
+    await choose('Ben Cruz');
+    expect(await saved('u2')).toEqual({ personId: 'p2' });
+    harness.detectChanges();
+    expect(people()).toEqual([null, 'Ben Cruz']);
+    await answer(page([owner, { ...maria, person: ben }]));
+    expect(people()).toEqual([null, 'Ben Cruz']);
+    expect(session.user()!.personId).toBeUndefined();
+
+    await open(slotIn(rows(root)[1]));
+    await choose('Clear');
+    expect(await saved('u2')).toEqual({ personId: null });
+    await answer(page([owner, maria]));
+    expect(people()).toEqual([null, null]);
+
+    await open(slotIn(rows(root)[0]));
+    await search('Ana', [personHit('p1', 'Ana Cruz')]);
+    await choose('Ana Cruz');
+    expect(await saved('u1')).toEqual({ personId: 'p1' });
+    await answer(page([{ ...owner, person: ana }, maria]));
+    expect(people()).toEqual(['Ana Cruz', null]);
+    expect(session.user()!.personId).toBe('p1');
+  });
+
+  it('keeps the person and says why when a change is refused', async () => {
+    const { root, answer, http, harness } = await openUsersPage();
+    const shown = vi.spyOn(TestBed.inject(Toasts), 'error').mockImplementation(() => undefined);
+    const { open, search, pick: choose } = personSlots(http, async () => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    });
+    await answer(page([owner, { ...maria, person: ana }]));
+    await open(slotIn(rows(root)[1]));
+    await search('Ben', [personHit('p2', 'Ben Cruz')]);
+    await choose('Ben Cruz');
+    (await pendingRequest(http, '/api/admin/users/u2/person')).flush(
+      { code: 'record_not_found', message: 'The person does not exist.' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    harness.detectChanges();
+    expect(shown).toHaveBeenCalledExactlyOnceWith("Could not change maria's person", 'The person does not exist.');
+    expect(personInSlot(slotIn(rows(root)[1]))).toBe('Ana Cruz');
   });
 
   it('says so when the list cannot be loaded', async () => {

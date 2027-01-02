@@ -147,6 +147,27 @@ public class HomeFamilyTests(PostgresFixture postgres)
         AssertStarting(tree, await FamilyAsync(instance.Editor, ct, $"?personId={tree.Clara}"));
     }
 
+    [Fact]
+    public async Task A_person_set_by_an_admin_answers_the_question()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using TestInstance instance = await TestInstance.CreateAsync(postgres);
+        Tree tree = await TreeAsync(instance, ct);
+        await StartFromAsync(instance, tree.Henry, ct);
+        Guid editor = await UserIdAsync(instance.Editor, ct);
+        Assert.True(AsksWho(await FamilyAsync(instance.Editor, ct)));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, editor, tree.Clara, ct)).StatusCode);
+        JsonElement own = await FamilyAsync(instance.Editor, ct);
+        AssertOwn(tree, own);
+        Assert.False(AsksWho(own));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPersonOfAsync(instance.Admin, editor, null, ct)).StatusCode);
+        JsonElement cleared = await FamilyAsync(instance.Editor, ct);
+        AssertStarting(tree, cleared);
+        Assert.False(AsksWho(cleared));
+    }
+
     // Henry and Edith, long dead, with a child and a grandchild, and Clara, who is living, with her two parents.
     private static async Task<Tree> TreeAsync(TestInstance instance, CancellationToken ct)
     {
@@ -226,6 +247,5 @@ public class HomeFamilyTests(PostgresFixture postgres)
 
     // Another client signed in as the same user.
     private static async Task<HttpClient> ElsewhereAsync(TestInstance instance, HttpClient web, CancellationToken ct) =>
-        await WebTestClient.SignedInAsync(
-            instance.Factory, (await WebTestClient.GetOkAsync(web, "/api/auth/me", ct)).GetProperty("userId").GetGuid());
+        await WebTestClient.SignedInAsync(instance.Factory, await UserIdAsync(web, ct));
 }

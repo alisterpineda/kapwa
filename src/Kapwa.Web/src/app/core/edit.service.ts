@@ -89,6 +89,11 @@ export class EditService {
     return this.http.put<void>(`/api/admin/users/${userId}/role`, { role });
   }
 
+  /** Sets who a user is in the tree, or with null that they are nobody. An admin only; the user sets the same with `setSelf`. */
+  setUserPerson(userId: string, personId: string | null): Observable<void> {
+    return this.http.put<void>(`/api/admin/users/${userId}/person`, { personId });
+  }
+
   /** Turns public access on or off: whether anyone may read the tree without signing in. An admin only. */
   setPublicAccess(publicAccess: boolean): Observable<void> {
     return this.http.put<void>('/api/admin/access', { publicAccess });

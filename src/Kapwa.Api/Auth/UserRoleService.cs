@@ -12,8 +12,8 @@ using Microsoft.Extensions.Options;
 
 namespace Kapwa.Api.Auth;
 
-// Lists users and sets their roles from the Users page. When groups are configured the identity provider owns the roles.
-public sealed class UserRoleService(KapwaDbContext db, IOptions<GroupOptions> groupOptions)
+// Lists users, each with who they are in the tree, and sets their roles from the Users page. When groups are configured the identity provider owns the roles.
+public sealed class UserRoleService(KapwaDbContext db, IOptions<GroupOptions> groupOptions, PreferencesService preferences)
 {
     public bool RolesFromGroups => groupOptions.Value.Configured;
 
@@ -41,8 +41,9 @@ public sealed class UserRoleService(KapwaDbContext db, IOptions<GroupOptions> gr
             ? []
             : await Ordered(matching, query).Skip((int)skip).Take(query.PageSize).ToListAsync(ct);
 
+        Dictionary<Guid, RelatedPersonView> people = await preferences.SelfPeopleAsync([.. page.Select(u => u.Id)], ct);
         return new UserTableResult(
-            [.. page.Select(u => new UserTableItem(u.Id, u.UserName!, UserRoles.Wire(u.Role), u.CreatedAt))],
+            [.. page.Select(u => new UserTableItem(u.Id, u.UserName!, UserRoles.Wire(u.Role), u.CreatedAt, people.GetValueOrDefault(u.Id)))],
             total,
             query.Page,
             query.PageSize,
